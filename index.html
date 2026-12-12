@@ -1480,12 +1480,12 @@
 
           const promptText = `Tu es un chef cuisinier français. Extrais et structure proprement UNIQUEMENT la recette culinaire depuis cette page web (${cleanUrl}), en recalibrant toutes les quantités d'ingrédients pour 4 personnes (si la page est pour 2 personnes, multiplie par 2). Choisis obligatoirement 2 à 4 tags pertinents parmi : Asiatique, Italien, Mexicain, Méditerranéen, Français, Indien, Volaille, Bœuf, Porc, Canard, Poisson, Végétarien, Rapide, Familial, Printemps, Été, Automne, Hiver. Si une URL d'image de plat claire est présente dans le texte, indique-la dans imageUrl. Supprime tout le bruit web (menus, publicités, allergènes, tableau nutritionnel, mentions légales). Réponds UNIQUEMENT en JSON valide (sans markdown) : {"title":"...","subtitle":"...","prepTime":30,"categories":["Volaille","Familial"],"imageUrl":"","ingredients":[{"name":"Blancs de poulet","quantity":500,"unit":"g"}],"steps":[{"text":"...","timerMinutes":5}]}.${structuredHint}\nContenu de la page :\n${aiSourceText}`;
 
-          for (const modelName of geminiModels.slice(0, 2)) {
+          for (const modelName of geminiModels.slice(0, 4)) {
             let modelSucceeded = false;
             for (let attempt = 0; attempt < 2; attempt++) {
               try {
                 if (attempt > 0) {
-                  await new Promise((r) => setTimeout(r, 1200));
+                  await new Promise((r) => setTimeout(r, 1800 * attempt));
                 }
                 const gemCtrl = new AbortController();
                 const gemTimer = setTimeout(() => gemCtrl.abort(new Error("Délai dépassé côté Gemini")), 35000);
@@ -1505,13 +1505,27 @@
 
                 if (!gemRes.ok) {
                   const errBody = await gemRes.text();
-                  geminiDiagnostic = `Erreur API Gemini (${gemRes.status}) : ${errBody.slice(0, 140)}`;
+                  let cleanErr = errBody.slice(0, 140);
+                  try {
+                    const parsedErr = JSON.parse(errBody);
+                    if (parsedErr?.error?.message) cleanErr = parsedErr.error.message;
+                  } catch {
+                    // Conserver l'extrait brut
+                  }
+                  geminiDiagnostic = `Erreur API Gemini (${gemRes.status} sur ${modelName}) : ${cleanErr}`;
                   if (gemRes.status === 401 || gemRes.status === 403) {
                     attempt = 2;
-                    modelName;
                     break;
                   }
-                  if ((gemRes.status === 429 || gemRes.status >= 500) && attempt === 0) {
+                  if (gemRes.status === 503 || gemRes.status === 429) {
+                    if (attempt === 0) {
+                      await new Promise((r) => setTimeout(r, 1400));
+                      continue;
+                    }
+                    // Passer directement au modèle suivant en cas de pic de charge (503)
+                    break;
+                  }
+                  if (gemRes.status >= 500 && attempt === 0) {
                     continue;
                   }
                   break;
