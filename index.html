@@ -632,40 +632,133 @@
     let cloudUnsub = null;
     let isApplyingRemote = false;
 
-    async function connectCloudSync() {
+    function normalizeHouseholdCode(raw) {
+      const cleaned = String(raw || "")
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, "-")
+        .replace(/-+/g, "-")
+        .replace(/^-|-$/g, "");
+      return cleaned || "FAMILLE-POPOTE";
+    }
+
+    function waitForFirebaseSdk(timeoutMs = 5000) {
+      if (window.__FB_SDK__) return Promise.resolve(window.__FB_SDK__);
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          window.removeEventListener("fb-sdk-ready", onReady);
+          resolve(window.__FB_SDK__ || null);
+        }, timeoutMs);
+        function onReady() {
+          clearTimeout(timer);
+          window.removeEventListener("fb-sdk-ready", onReady);
+          resolve(window.__FB_SDK__ || null);
+        }
+        window.addEventListener("fb-sdk-ready", onReady);
+      });
+    }
+
+    async function connectCloudSync(explicitConfigJson = null, explicitCode = null) {
+      const rawCfg = (explicitConfigJson !== null ? explicitConfigJson : state.firebaseConfigJson || "").trim();
+      const activeCode = normalizeHouseholdCode(explicitCode !== null ? explicitCode : state.householdCode);
+      state.householdCode = activeCode;
+
       if (cloudUnsub) {
-        cloudUnsub();
+        try { cloudUnsub(); } catch { /* ignorer */ }
         cloudUnsub = null;
       }
-      if (!state.firebaseConfigJson.trim() || !window.__FB_SDK__) {
+      cloudDb = null;
+
+      if (!rawCfg) {
         state.syncStatus = "local";
-        return;
+        if (state.modal?.type === "sync") {
+          state.modal.syncDiagnostic = "Mode local uniquement (collez une configuration Firebase JSON pour synchroniser vos appareils).";
+        }
+        return false;
       }
+
+      const sdk = await waitForFirebaseSdk(5000);
+      if (!sdk) {
+        state.syncStatus = "error";
+        if (state.modal?.type === "sync") {
+          state.modal.syncDiagnostic = "Impossible de charger le module Firebase depuis le réseau.";
+        }
+        return false;
+      }
+
       try {
-        const cfg = JSON.parse(state.firebaseConfigJson);
-        const { initializeApp, getAuth, signInAnonymously, getFirestore, doc, onSnapshot } = window.__FB_SDK__;
-        const appName = `popote-${state.householdCode}`;
+        const cfg = JSON.parse(rawCfg);
+        if (!cfg || typeof cfg !== "object" || !cfg.projectId) {
+          throw new Error("Champ 'projectId' manquant dans la configuration Firebase JSON.");
+        }
+
+        const { initializeApp, getAuth, signInAnonymously, getFirestore, doc, getDoc, setDoc, onSnapshot } = sdk;
+        const appName = `popote-${activeCode}-${(cfg.projectId || "app").slice(0, 12)}`;
         const fbApp = initializeApp(cfg, appName);
         const auth = getAuth(fbApp);
         await signInAnonymously(auth);
-        cloudDb = getFirestore(fbApp);
-        const ref = doc(cloudDb, "popote_households", state.householdCode);
-        state.syncStatus = "connected";
-        cloudUnsub = onSnapshot(ref, (snap) => {
-          if (!snap.exists()) return;
-          const remote = snap.data();
+        const db = getFirestore(fbApp);
+        cloudDb = db;
+        const ref = doc(db, "popote_households", activeCode);
+
+        // Vérifier/initialiser le document distant et récupérer l'état actuel si présent
+        const initialSnap = await getDoc(ref);
+        if (initialSnap.exists()) {
+          const remote = initialSnap.data() || {};
           isApplyingRemote = true;
-          if (Array.isArray(remote.recipes)) state.recipes = remote.recipes;
-          if (remote.weeklyPlans) state.weeklyPlans = remote.weeklyPlans;
+          if (Array.isArray(remote.recipes) && remote.recipes.length) state.recipes = remote.recipes;
+          if (remote.weeklyPlans && typeof remote.weeklyPlans === "object") state.weeklyPlans = remote.weeklyPlans;
           if (Array.isArray(remote.shoppingList)) state.shoppingList = remote.shoppingList;
           if (Array.isArray(remote.savedShoppingLists)) state.savedShoppingLists = remote.savedShoppingLists;
           saveLocalSnapshot();
           isApplyingRemote = false;
-          render();
-        });
+        } else {
+          await setDoc(ref, {
+            recipes: state.recipes,
+            weeklyPlans: state.weeklyPlans,
+            shoppingList: state.shoppingList,
+            savedShoppingLists: state.savedShoppingLists,
+            updatedAt: new Date().toISOString()
+          }, { merge: true });
+        }
+
+        state.syncStatus = "connected";
+        if (state.modal?.type === "sync") {
+          state.modal.syncDiagnostic = `✅ Synchronisation active sur le foyer « ${activeCode} » (${cfg.projectId}).`;
+        }
+
+        cloudUnsub = onSnapshot(
+          ref,
+          (snap) => {
+            if (!snap.exists()) return;
+            const remote = snap.data() || {};
+            isApplyingRemote = true;
+            if (Array.isArray(remote.recipes) && remote.recipes.length) state.recipes = remote.recipes;
+            if (remote.weeklyPlans && typeof remote.weeklyPlans === "object") state.weeklyPlans = remote.weeklyPlans;
+            if (Array.isArray(remote.shoppingList)) state.shoppingList = remote.shoppingList;
+            if (Array.isArray(remote.savedShoppingLists)) state.savedShoppingLists = remote.savedShoppingLists;
+            saveLocalSnapshot();
+            isApplyingRemote = false;
+            render();
+          },
+          (snapErr) => {
+            console.warn("Erreur écoute Firestore :", snapErr);
+            state.syncStatus = "error";
+            if (state.modal?.type === "sync") {
+              state.modal.syncDiagnostic = `❌ Écoute temps réel interrompue : ${snapErr?.message || "vérifiez les règles Firestore"}`;
+            }
+            render();
+          }
+        );
+        return true;
       } catch (err) {
         console.warn("Erreur connexion Firebase :", err);
+        cloudDb = null;
         state.syncStatus = "error";
+        if (state.modal?.type === "sync") {
+          state.modal.syncDiagnostic = `❌ Connexion impossible : ${err?.message || "JSON invalide ou règles Firestore"}`;
+        }
+        return false;
       }
     }
 
@@ -684,19 +777,29 @@
 
     async function persistState(pushCloud = false) {
       saveLocalSnapshot();
-      if (pushCloud && !isApplyingRemote && cloudDb && window.__FB_SDK__) {
-        try {
-          const { doc, setDoc } = window.__FB_SDK__;
-          const ref = doc(cloudDb, "popote_households", state.householdCode);
-          await setDoc(ref, {
-            recipes: state.recipes,
-            weeklyPlans: state.weeklyPlans,
-            shoppingList: state.shoppingList,
-            savedShoppingLists: state.savedShoppingLists,
-            updatedAt: new Date().toISOString()
-          }, { merge: true });
-        } catch (err) {
-          console.warn("Erreur synchronisation foyer :", err);
+      if (pushCloud && !isApplyingRemote && state.firebaseConfigJson.trim()) {
+        if (!cloudDb) {
+          await connectCloudSync();
+        }
+        if (cloudDb) {
+          try {
+            const sdk = window.__FB_SDK__ || (await waitForFirebaseSdk(2000));
+            if (sdk) {
+              const { doc, setDoc } = sdk;
+              const ref = doc(cloudDb, "popote_households", state.householdCode);
+              await setDoc(ref, {
+                recipes: state.recipes,
+                weeklyPlans: state.weeklyPlans,
+                shoppingList: state.shoppingList,
+                savedShoppingLists: state.savedShoppingLists,
+                updatedAt: new Date().toISOString()
+              }, { merge: true });
+              state.syncStatus = "connected";
+            }
+          } catch (err) {
+            console.warn("Erreur synchronisation foyer :", err);
+            state.syncStatus = "error";
+          }
         }
       }
     }
@@ -1480,12 +1583,16 @@
 
           const promptText = `Tu es un chef cuisinier français. Extrais et structure proprement UNIQUEMENT la recette culinaire depuis cette page web (${cleanUrl}), en recalibrant toutes les quantités d'ingrédients pour 4 personnes (si la page est pour 2 personnes, multiplie par 2). Choisis obligatoirement 2 à 4 tags pertinents parmi : Asiatique, Italien, Mexicain, Méditerranéen, Français, Indien, Volaille, Bœuf, Porc, Canard, Poisson, Végétarien, Rapide, Familial, Printemps, Été, Automne, Hiver. Si une URL d'image de plat claire est présente dans le texte, indique-la dans imageUrl. Supprime tout le bruit web (menus, publicités, allergènes, tableau nutritionnel, mentions légales). Réponds UNIQUEMENT en JSON valide (sans markdown) : {"title":"...","subtitle":"...","prepTime":30,"categories":["Volaille","Familial"],"imageUrl":"","ingredients":[{"name":"Blancs de poulet","quantity":500,"unit":"g"}],"steps":[{"text":"...","timerMinutes":5}]}.${structuredHint}\nContenu de la page :\n${aiSourceText}`;
 
-          for (const modelName of geminiModels.slice(0, 4)) {
+          const modelsToTry = geminiModels.slice(0, 5);
+          for (let mIdx = 0; mIdx < modelsToTry.length; mIdx++) {
+            const modelName = modelsToTry[mIdx];
             let modelSucceeded = false;
-            for (let attempt = 0; attempt < 2; attempt++) {
+            const maxAttempts = mIdx === 0 ? 2 : 1;
+
+            for (let attempt = 0; attempt < maxAttempts; attempt++) {
               try {
                 if (attempt > 0) {
-                  await new Promise((r) => setTimeout(r, 1800 * attempt));
+                  await new Promise((r) => setTimeout(r, 1500));
                 }
                 const gemCtrl = new AbortController();
                 const gemTimer = setTimeout(() => gemCtrl.abort(new Error("Délai dépassé côté Gemini")), 35000);
@@ -1514,18 +1621,14 @@
                   }
                   geminiDiagnostic = `Erreur API Gemini (${gemRes.status} sur ${modelName}) : ${cleanErr}`;
                   if (gemRes.status === 401 || gemRes.status === 403) {
-                    attempt = 2;
+                    attempt = maxAttempts;
                     break;
                   }
                   if (gemRes.status === 503 || gemRes.status === 429) {
-                    if (attempt === 0) {
-                      await new Promise((r) => setTimeout(r, 1400));
-                      continue;
-                    }
-                    // Passer directement au modèle suivant en cas de pic de charge (503)
+                    // Basculer immédiatement vers un autre modèle disponible plutôt que d'insister sur un modèle saturé
                     break;
                   }
-                  if (gemRes.status >= 500 && attempt === 0) {
+                  if (gemRes.status >= 500 && attempt + 1 < maxAttempts) {
                     continue;
                   }
                   break;
@@ -2608,6 +2711,12 @@
 
       if (state.modal.type === "sync") {
         const shareUrl = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(state.householdCode)}`;
+        const statusBadge =
+          state.syncStatus === "connected"
+            ? { cls: "bg-emerald-50 border-emerald-200 text-emerald-800", txt: "🟢 Connecté en temps réel" }
+            : state.syncStatus === "error"
+            ? { cls: "bg-rose-50 border-rose-200 text-rose-800", txt: "🔴 Erreur de synchronisation" }
+            : { cls: "bg-slate-100 border-slate-200 text-slate-700", txt: "⚪ Local uniquement" };
         return `
           <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
             <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
@@ -2616,12 +2725,21 @@
                 <button data-action="close-modal" class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 font-bold">✕</button>
               </div>
               <div class="p-5 overflow-y-auto space-y-4 text-sm">
+                <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${statusBadge.cls} text-xs font-bold">
+                  <span>${statusBadge.txt}</span>
+                  <button data-action="force-sync-now" type="button" class="underline font-extrabold">Synchroniser</button>
+                </div>
                 <div>
-                  <label class="block text-xs font-bold text-slate-600 mb-1">Code du foyer</label>
+                  <label class="block text-xs font-bold text-slate-600 mb-1">Code du foyer (identique sur tous vos appareils)</label>
                   <div class="flex gap-2">
                     <input id="sync-household-code" type="text" value="${escapeHtml(state.householdCode)}" class="flex-1 h-10 rounded-xl border border-slate-200 px-3 font-bold uppercase" />
                     <button data-action="copy-share-link" data-link="${escapeHtml(shareUrl)}" class="h-10 px-3 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold">Copier lien</button>
                   </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-600 mb-1">Configuration Firebase JSON (Sync temps réel entre appareils)</label>
+                  <textarea id="sync-firebase-json" rows="3" placeholder='{"apiKey":"...","authDomain":"...","projectId":"..."}' class="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-mono">${escapeHtml(state.firebaseConfigJson)}</textarea>
+                </div>
                 </div>
                 <div>
                   <label class="block text-xs font-bold text-slate-600 mb-1">Configuration Firebase JSON (Sync temps réel optionnelle)</label>
@@ -2637,15 +2755,15 @@
                     <div class="flex gap-1.5">
                       <input id="sync-gemini-key" type="password" value="${escapeHtml(state.geminiApiKey)}" class="flex-1 h-10 rounded-xl border border-slate-200 px-3 text-xs" />
                       <button data-action="test-gemini-key" type="button" class="h-10 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold shrink-0">
-                        ${state.modal.testingGemini ? "..." : "Tester"}
-                      </button>
-                    </div>
+                ${state.modal.syncDiagnostic ? `
+                  <div class="p-3 rounded-xl border text-xs font-semibold ${
+                    state.modal.syncDiagnostic.startsWith("✅")
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                      : "bg-amber-50 border-amber-200 text-amber-800"
+                  }">
+                    ${escapeHtml(state.modal.syncDiagnostic)}
                   </div>
-                </div>
-                <div>
-                  <label class="block text-xs font-bold text-slate-600 mb-1">Modèle Gemini (détection auto des nouveaux modèles si vide)</label>
-                  <input id="sync-gemini-model" type="text" value="${escapeHtml(state.geminiModelOverride)}" placeholder="Auto (ex. gemini-3.8-flash)" class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-mono" />
-                </div>
+                ` : ""}
                 ${state.modal.geminiTestResult ? `
                   <div class="p-3 rounded-xl border text-xs font-semibold ${
                     state.modal.geminiTestOk
@@ -3330,7 +3448,21 @@
             showToast("Liste sauvegardée supprimée.");
             render();
           } else if (action === "open-sync") {
-            state.modal = { type: "sync", notice: "", geminiTestResult: "", geminiTestOk: false, testingGemini: false };
+            state.modal = { type: "sync", notice: "", syncDiagnostic: "", geminiTestResult: "", geminiTestOk: false, testingGemini: false };
+            render();
+          } else if (action === "force-sync-now") {
+            const codeEl = document.getElementById("sync-household-code");
+            const fbEl = document.getElementById("sync-firebase-json");
+            if (codeEl && codeEl.value.trim()) state.householdCode = normalizeHouseholdCode(codeEl.value);
+            if (fbEl) state.firebaseConfigJson = fbEl.value.trim();
+            persistConfig();
+            const ok = await connectCloudSync(state.firebaseConfigJson, state.householdCode);
+            if (ok) {
+              await persistState(true);
+              showToast(`Foyer « ${state.householdCode} » synchronisé !`);
+            } else {
+              showToast("Vérifiez la configuration ou la connexion de synchro.", "amber");
+            }
             render();
           } else if (action === "copy-share-link") {
             const link = el.getAttribute("data-link");
@@ -3347,14 +3479,17 @@
             const tavEl = document.getElementById("sync-tavily-key");
             const gemEl = document.getElementById("sync-gemini-key");
             const gemModelEl = document.getElementById("sync-gemini-model");
-            if (codeEl && codeEl.value.trim()) state.householdCode = codeEl.value.trim().toUpperCase();
+            if (codeEl && codeEl.value.trim()) state.householdCode = normalizeHouseholdCode(codeEl.value);
             if (fbEl) state.firebaseConfigJson = fbEl.value.trim();
             if (tavEl) state.tavilyApiKey = tavEl.value.trim();
             if (gemEl) state.geminiApiKey = gemEl.value.trim();
             if (gemModelEl) state.geminiModelOverride = gemModelEl.value.trim();
             persistConfig();
-            await connectCloudSync();
-            showToast("Paramètres enregistrés !");
+            const ok = await connectCloudSync(state.firebaseConfigJson, state.householdCode);
+            if (ok) {
+              await persistState(true);
+            }
+            showToast(ok ? `Paramètres enregistrés & foyer « ${state.householdCode} » connecté !` : "Paramètres enregistrés.");
             render();
           } else if (action === "test-gemini-key") {
             const gemEl = document.getElementById("sync-gemini-key");
@@ -3576,10 +3711,12 @@
     }
 
     // Démarrage immédiat de l'application autonome
-    window.addEventListener("DOMContentLoaded", () => {
+    window.addEventListener("DOMContentLoaded", async () => {
+      state.householdCode = normalizeHouseholdCode(state.householdCode);
       render();
-      if (window.__FB_SDK__) {
-        connectCloudSync();
+      if (state.firebaseConfigJson && state.firebaseConfigJson.trim()) {
+        await connectCloudSync();
+        render();
       }
     });
   </script>
