@@ -575,6 +575,7 @@
       firebaseConfigJson: savedCfg.firebaseConfigJson || "",
       tavilyApiKey: savedCfg.tavilyApiKey || "",
       geminiApiKey: savedCfg.geminiApiKey || "",
+      geminiModelOverride: savedCfg.geminiModelOverride || "",
       syncStatus: "local",
       modal: null,
       cookOverlay: null,
@@ -588,7 +589,8 @@
           householdCode: state.householdCode,
           firebaseConfigJson: state.firebaseConfigJson,
           tavilyApiKey: state.tavilyApiKey,
-          geminiApiKey: state.geminiApiKey
+          geminiApiKey: state.geminiApiKey,
+          geminiModelOverride: state.geminiModelOverride
         }));
       } catch (err) {
         console.warn("Impossible de sauvegarder la configuration locale :", err);
@@ -816,14 +818,82 @@
     }
 
     function extractBestImageFromHtml(htmlText, fallback = "") {
+      const candidates = [];
+      const pushCandidate = (url, score) => {
+        if (!url || typeof url !== "string") return;
+        const clean = url.trim().replace(/&amp;/g, "&");
+        if (!/^https?:\/\//i.test(clean)) return;
+        if (/icon|logo|sprite|avatar|badge|svg|pixel|tracking|favicon|banner|promo/i.test(clean)) return;
+        if (/1x1|16x16|24x24|32x32|48x48|64x64|80x80/i.test(clean)) return;
+        candidates.push({ url: clean, score });
+      };
+
       const ogMatch = htmlText.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)
         || htmlText.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
-      if (ogMatch && ogMatch[1]) return ogMatch[1];
+      if (ogMatch?.[1]) pushCandidate(ogMatch[1], 100);
 
-      const hfMedia = htmlText.match(/https:\/\/media\.hellofresh\.com\/[^"'\s)]+\.(?:jpg|jpeg|png|webp)/i);
-      if (hfMedia && hfMedia[0]) return hfMedia[0];
+      const twMatch = htmlText.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i)
+        || htmlText.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image["']/i);
+      if (twMatch?.[1]) pushCandidate(twMatch[1], 85);
+
+      const hfRecipeImgs = Array.from(
+        htmlText.matchAll(/https:\/\/media\.hellofresh\.com\/[^"'\s)<>]+(?:recipes|hellofresh_s3)[^"'\s)<>]*\.(?:jpg|jpeg|png|webp)/gi)
+      );
+      for (const m of hfRecipeImgs) {
+        const isMain = /main|hero|1920|1200/i.test(m[0]);
+        pushCandidate(m[0], isMain ? 95 : 70);
+      }
+
+      const anyImgMatches = Array.from(
+        htmlText.matchAll(/https?:\/\/[^"'\s)<>]+\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s)<>]*)?/gi)
+      );
+      for (const m of anyImgMatches) {
+        const bonus = /hellofresh|unsplash|recipe|recette|food|plat/i.test(m[0]) ? 55 : 25;
+        pushCandidate(m[0], bonus);
+      }
+
+      candidates.sort((a, b) => b.score - a.score);
+      if (candidates.length > 0) return candidates[0].url;
 
       return fallback || "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80";
+    }
+
+    function inferRecipeTags(title = "", subtitle = "", ingredients = [], prepTime = 30, rawCats = []) {
+      const fromAi = filterCulinaryCategories(rawCats);
+      const inferred = new Set(fromAi);
+      const ingNames = (Array.isArray(ingredients) ? ingredients : [])
+        .map((i) => (typeof i === "string" ? i : i?.name || ""))
+        .join(" ");
+      const blob = `${title} ${subtitle} ${ingNames}`.toLowerCase();
+
+      if (/poulet|dinde|volaille|cuisse|blanc de poulet|aiguillette/.test(blob)) inferred.add("Volaille");
+      if (/bœuf|boeuf|steak|haché|hache|rumsteck|entrecôte/.test(blob)) inferred.add("Bœuf");
+      if (/porc|lardon|jambon|saucisse|filet mignon/.test(blob)) inferred.add("Porc");
+      if (/canard|magret/.test(blob)) inferred.add("Canard");
+      if (/saumon|cabillaud|thon|truite|crevette|poisson|colin|lieu|merlu/.test(blob)) inferred.add("Poisson");
+      if (
+        !/poulet|dinde|volaille|bœuf|boeuf|porc|lardon|jambon|saucisse|canard|magret|saumon|cabillaud|thon|truite|crevette|poisson|steak/.test(blob)
+      ) {
+        inferred.add("Végétarien");
+      }
+      if (/nouille|soja|sésame|sesame|gingembre|citronnelle|wok|thaï|thai|riz cantonais|teriyaki/.test(blob)) {
+        inferred.add("Asiatique");
+      }
+      if (/pâte|pate|risotto|parmesan|mozzarella|burrata|gnocchi|basilic|pesto/.test(blob)) {
+        inferred.add("Italien");
+      }
+      if (/tortilla|taco|fajita|avocat|coriandre|citron vert|cumin|haricot rouge/.test(blob)) {
+        inferred.add("Mexicain");
+      }
+      if (/curry|coco|coriandre|gingembre|cumin|garam/.test(blob)) {
+        inferred.add("Indien");
+      }
+      if (Number(prepTime) > 0 && Number(prepTime) <= 25) {
+        inferred.add("Rapide");
+      }
+      inferred.add("Familial");
+
+      return Array.from(inferred).slice(0, 5);
     }
 
     function parsePastedRecipeText(rawText, customTitle = "") {
@@ -1197,7 +1267,7 @@
       for (const ep of endpoints) {
         try {
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 9000);
+          const timer = setTimeout(() => controller.abort(), 3500);
           const res = await fetch(ep, { signal: controller.signal });
           clearTimeout(timer);
           if (!res.ok) continue;
@@ -1219,7 +1289,7 @@
       try {
         const cleanUrl = String(targetUrl || "").trim().replace(/^https?:\/\//i, "");
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 11000);
+        const timer = setTimeout(() => controller.abort(), 4500);
         const res = await fetch(`https://r.jina.ai/http://${cleanUrl}`, { signal: controller.signal });
         clearTimeout(timer);
         if (!res.ok) return "";
@@ -1231,14 +1301,59 @@
     }
 
     async function resolveOfficialHelloFreshPhoto(url) {
-      const html = await fetchHtmlViaCorsProxies(url);
-      if (html) {
-        const parsed = parseSchemaOrgRecipeFromHtml(html, url) || parseNextDataRecipeFromHtml(html, url);
-        if (parsed?.image) return parsed.image;
+      try {
+        const html = await fetchHtmlViaCorsProxies(url);
+        if (!html) return "";
+        return extractBestImageFromHtml(html, "");
+      } catch {
+        return "";
       }
-      const md = await fetchReadableViaJina(url);
-      const mdParsed = md ? parseReadableMarkdownRecipe(md, url) : null;
-      return mdParsed?.image || "";
+    }
+
+    // Découverte dynamique des modèles Gemini compatibles avec la clé de l'utilisateur (avec cache mémoire)
+    const geminiModelCache = new Map();
+
+    async function discoverAvailableGeminiModels(apiKey) {
+      const fallbackList = ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-2.5-flash"];
+      const custom = (state.geminiModelOverride || "").trim().replace(/^models\//i, "");
+      const cacheKey = `${apiKey}::${custom}`;
+      if (geminiModelCache.has(cacheKey)) {
+        return geminiModelCache.get(cacheKey);
+      }
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, {
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (!res.ok) {
+          const out = custom ? [custom, ...fallbackList] : fallbackList;
+          return out;
+        }
+        const data = await res.json();
+        const models = (data.models || [])
+          .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+          .map((m) => String(m.name || "").replace(/^models\//i, ""))
+          .filter((name) => /^gemini-/i.test(name) && !/embedding|imagen|veo|aqa|tts|audio|robotics/i.test(name));
+
+        // Trier par version décroissante et privilégier les modèles "flash" rapides et économiques
+        const sorted = models.sort((a, b) => {
+          const aFlash = /flash/i.test(a) && !/lite/i.test(a) ? 2 : /flash/i.test(a) ? 1 : 0;
+          const bFlash = /flash/i.test(b) && !/lite/i.test(b) ? 2 : /flash/i.test(b) ? 1 : 0;
+          if (aFlash !== bFlash) return bFlash - aFlash;
+          const aVer = parseFloat((a.match(/gemini-(\d+(?:\.\d+)?)/i) || [0, "0"])[1]);
+          const bVer = parseFloat((b.match(/gemini-(\d+(?:\.\d+)?)/i) || [0, "0"])[1]);
+          if (aVer !== bVer) return bVer - aVer;
+          return a.includes("preview") === b.includes("preview") ? 0 : a.includes("preview") ? 1 : -1;
+        });
+
+        const combined = Array.from(new Set([...(custom ? [custom] : []), ...sorted, ...fallbackList])).slice(0, 5);
+        geminiModelCache.set(cacheKey, combined);
+        return combined;
+      } catch {
+        return custom ? [custom, ...fallbackList] : fallbackList;
+      }
     }
 
     async function triggerCascadeSearch() {
@@ -1265,32 +1380,42 @@
       state.modal.webResults = [];
       if (state.tavilyApiKey.trim()) {
         try {
-          const res = await fetch("https://api.tavily.com/search", {
+          const tavRes = await fetch("https://api.tavily.com/search", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               api_key: state.tavilyApiKey.trim(),
-              query: `site:hellofresh.fr/recipes ${q}`,
-              max_results: 6
+              query: `${q} recette hellofresh.fr/recipes`,
+              max_results: 5
             })
           });
-          if (res.ok) {
-            const data = await res.json();
-            state.modal.webResults = (data.results || [])
-              .filter((r) => /hellofresh\.fr\/recipes\//i.test(r.url))
-              .map((r) => ({ title: r.title.replace(/\s*\|\s*HelloFresh.*$/i, ""), url: r.url }));
+          if (tavRes.ok) {
+            const tavData = await tavRes.json();
+            state.modal.webResults = (tavData.results || [])
+              .filter((item) => item?.url && /hellofresh\.fr\/recipes/i.test(item.url))
+              .map((item) => ({
+                title: item.title || q,
+                url: item.url
+              }));
           }
         } catch {
-          // Ignorer si Tavily inaccessible
+          // Ignorer les erreurs réseau Tavily
         }
+      }
+
+      if (!state.modal.webResults.length) {
+        state.modal.webResults = [
+          {
+            title: `Rechercher « ${q} » sur HelloFresh France`,
+            url: `https://www.hellofresh.fr/recipes?q=${encodeURIComponent(q)}`
+          }
+        ];
       }
 
       state.modal.isSearching = false;
       state.modal.searchNotice = state.modal.webResults.length
-        ? `${state.modal.webResults.length} fiche(s) HelloFresh trouvée(s).`
-        : state.tavilyApiKey.trim()
-        ? "Aucun résultat web supplémentaire. Vous pouvez coller directement le lien de la recette dans l'onglet « Lien public »."
-        : "Astuce : renseignez une clé Tavily dans « Foyer / Config » pour rechercher directement sur HelloFresh, ou collez l'URL dans l'onglet « Lien public ».";
+        ? `${state.modal.webResults.length} piste(s) trouvée(s).`
+        : "Aucun résultat web trouvé.";
       render();
     }
 
@@ -1298,20 +1423,25 @@
       const cleanUrl = String(rawUrl || "").trim();
       if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) {
         if (state.modal?.type === "import") {
-          state.modal.error = "Veuillez saisir une adresse URL valide commençant par https://";
+          state.modal.error = "Veuillez saisir une URL valide commençant par http:// ou https://.";
           render();
         }
         return;
       }
 
       if (state.modal?.type === "import") {
-        state.modal.isImporting = true;
         state.modal.error = "";
+        state.modal.isImporting = true;
         render();
       }
 
       try {
-        const html = await fetchHtmlViaCorsProxies(cleanUrl);
+        const hasGeminiKey = !!state.geminiApiKey.trim();
+        const [html, readableMd, geminiModels] = await Promise.all([
+          fetchHtmlViaCorsProxies(cleanUrl),
+          fetchReadableViaJina(cleanUrl),
+          hasGeminiKey ? discoverAvailableGeminiModels(state.geminiApiKey.trim()) : Promise.resolve([])
+        ]);
         const bestPhoto = html ? extractBestImageFromHtml(html) : "";
 
         // 1. Extraction structurée native (Schema.org JSON-LD ou __NEXT_DATA__ complet) en base / repli
@@ -1323,61 +1453,88 @@
           structuredRecipe.image = bestPhoto;
         }
 
-        // 2. Récupération du texte propre via Jina Reader
-        let readableMd = "";
-        if (!structuredRecipe || state.geminiApiKey.trim()) {
-          readableMd = await fetchReadableViaJina(cleanUrl);
-        }
-
-        // 3. Priorité à Gemini dès qu'une clé API est renseignée pour une fiche propre, complète et calibrée pour 4 personnes
+        // 2. Priorité à Gemini dès qu'une clé API est renseignée pour une fiche propre, complète et calibrée pour 4 personnes
         let recipe = null;
-        const aiSourceText = readableMd
-          ? readableMd.slice(0, 18000)
+        let extractionEngineLabel = "";
+        let geminiDiagnostic = "";
+
+        // Cibler le cœur de la recette (ignorer l'en-tête de navigation massif des sites comme HelloFresh)
+        const rawSource = readableMd
+          ? readableMd
           : html
-          ? html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 18000)
+          ? html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")
           : "";
+        const recipeStartIdx = rawSource.search(/(?:#+\s*)?(?:ingr[ée]dients|pr[ée]paration|étapes|temps de pr[ée]paration)/i);
+        const focusedStart = recipeStartIdx > 1200 ? Math.max(0, recipeStartIdx - 1200) : 0;
+        const aiSourceText = rawSource.slice(focusedStart, focusedStart + 18000);
 
-        if (state.geminiApiKey.trim() && (aiSourceText || structuredRecipe)) {
-          try {
-            const structuredHint = structuredRecipe
-              ? `\nDonnées structurées détectées sur la page (à vérifier, nettoyer et compléter si besoin) : ${JSON.stringify({
-                  title: structuredRecipe.title,
-                  prepTime: structuredRecipe.prepTime,
-                  ingredients: structuredRecipe.ingredients,
-                  steps: structuredRecipe.steps
-                })}`
-              : "";
+        if (hasGeminiKey && (aiSourceText || structuredRecipe)) {
+          const structuredHint = structuredRecipe
+            ? `\nDonnées structurées détectées sur la page (à vérifier, nettoyer et compléter si besoin) : ${JSON.stringify({
+                title: structuredRecipe.title,
+                prepTime: structuredRecipe.prepTime,
+                ingredients: structuredRecipe.ingredients,
+                steps: structuredRecipe.steps
+              })}`
+            : "";
 
-            const gemRes = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.geminiApiKey.trim())}`,
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  contents: [{
-                    parts: [{
-                      text: `Tu es un chef cuisinier français. Extrais et structure proprement UNIQUEMENT la recette culinaire depuis cette page web, en recalibrant toutes les quantités d'ingrédients pour 4 personnes (si la page est pour 2 personnes, multiplie par 2). Supprime tout le bruit web (menus, publicités, allergènes, tableau nutritionnel, mentions légales). Réponds en JSON strict : {"title":"...","subtitle":"...","prepTime":30,"categories":["Volaille","Familial"],"ingredients":[{"name":"Blancs de poulet","quantity":500,"unit":"g"}],"steps":[{"text":"...","timerMinutes":5}]}.${structuredHint}\nContenu de la page : ${aiSourceText}`
-                    }]
-                  }],
-                  generationConfig: { responseMimeType: "application/json" }
-                })
+          const promptText = `Tu es un chef cuisinier français. Extrais et structure proprement UNIQUEMENT la recette culinaire depuis cette page web (${cleanUrl}), en recalibrant toutes les quantités d'ingrédients pour 4 personnes (si la page est pour 2 personnes, multiplie par 2). Choisis obligatoirement 2 à 4 tags pertinents parmi : Asiatique, Italien, Mexicain, Méditerranéen, Français, Indien, Volaille, Bœuf, Porc, Canard, Poisson, Végétarien, Rapide, Familial, Printemps, Été, Automne, Hiver. Si une URL d'image de plat claire est présente dans le texte, indique-la dans imageUrl. Supprime tout le bruit web (menus, publicités, allergènes, tableau nutritionnel, mentions légales). Réponds UNIQUEMENT en JSON valide (sans markdown) : {"title":"...","subtitle":"...","prepTime":30,"categories":["Volaille","Familial"],"imageUrl":"","ingredients":[{"name":"Blancs de poulet","quantity":500,"unit":"g"}],"steps":[{"text":"...","timerMinutes":5}]}.${structuredHint}\nContenu de la page :\n${aiSourceText}`;
+
+          for (const modelName of geminiModels.slice(0, 2)) {
+            try {
+              const gemCtrl = new AbortController();
+              const gemTimer = setTimeout(() => gemCtrl.abort(), 14000);
+              const gemRes = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(state.geminiApiKey.trim())}`,
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  signal: gemCtrl.signal,
+                  body: JSON.stringify({
+                    contents: [{ parts: [{ text: promptText }] }],
+                    generationConfig: { responseMimeType: "application/json", temperature: 0.2 }
+                  })
+                }
+              );
+              clearTimeout(gemTimer);
+
+              if (!gemRes.ok) {
+                const errBody = await gemRes.text();
+                geminiDiagnostic = `Erreur API Gemini (${gemRes.status}) : ${errBody.slice(0, 140)}`;
+                if (gemRes.status === 401 || gemRes.status === 403 || gemRes.status === 429) break;
+                continue;
               }
-            );
-            if (gemRes.ok) {
+
               const gemData = await gemRes.json();
-              const rawJson = gemData.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-              const parsed = JSON.parse(rawJson);
+              const rawText = gemData.candidates?.[0]?.content?.parts?.[0]?.text || "";
+              const cleanedJson = rawText.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
+              const parsed = JSON.parse(cleanedJson);
+
               if (parsed.title && Array.isArray(parsed.ingredients) && parsed.ingredients.length) {
                 const mdFallback = readableMd ? parseReadableMarkdownRecipe(readableMd, cleanUrl, candidateTitle) : null;
+                const resolvedImg =
+                  (typeof parsed.imageUrl === "string" && /^https?:\/\//i.test(parsed.imageUrl.trim()) && !/icon|logo|avatar|1x1/i.test(parsed.imageUrl)
+                    ? parsed.imageUrl.trim()
+                    : "") ||
+                  bestPhoto ||
+                  (structuredRecipe?.image && !structuredRecipe.image.includes("unsplash.com") ? structuredRecipe.image : "") ||
+                  (mdFallback?.image && !mdFallback.image.includes("unsplash.com") ? mdFallback.image : "") ||
+                  "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80";
+
+                const finalPrepTime = Number(parsed.prepTime) || structuredRecipe?.prepTime || 30;
+                const finalTags = inferRecipeTags(parsed.title, parsed.subtitle || "", parsed.ingredients, finalPrepTime, parsed.categories);
+
+                extractionEngineLabel = `✨ Extrait par Gemini (${modelName})`;
                 recipe = {
                   id: `hf-gem-${Date.now()}`,
                   title: parsed.title,
-                  subtitle: parsed.subtitle || "Recette importée via Gemini (calibrée pour 4 personnes)",
-                  prepTime: Number(parsed.prepTime) || structuredRecipe?.prepTime || 30,
+                  subtitle: parsed.subtitle || "Recette extraite par Gemini (calibrée pour 4 personnes)",
+                  prepTime: finalPrepTime,
                   servings: 4,
-                  categories: filterCulinaryCategories(parsed.categories || []).concat("Familial").slice(0, 4),
-                  image: bestPhoto || structuredRecipe?.image || mdFallback?.image || "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80",
+                  categories: finalTags,
+                  image: resolvedImg,
                   sourceUrl: cleanUrl,
+                  extractionSource: extractionEngineLabel,
                   ingredients: parsed.ingredients.map((i) => ({
                     name: i.name,
                     quantity: Number(i.quantity) || 1,
@@ -1389,32 +1546,54 @@
                     timerMinutes: Number(s.timerMinutes) || 0
                   }))
                 };
+                break;
+              } else {
+                geminiDiagnostic = "Gemini a répondu mais n'a pas trouvé les ingrédients dans le contenu récupéré.";
               }
+            } catch (e) {
+              geminiDiagnostic = `Échec lecture Gemini : ${e?.message || "erreur réseau"}`;
             }
-          } catch {
-            // Repli automatique sur l'extracteur local en cas d'erreur réseau/quota Gemini
           }
         }
 
         // 4. Repli sur les données structurées natives ou le parseur Markdown sans clé API
         if (!recipe && structuredRecipe) {
           recipe = structuredRecipe;
+          extractionEngineLabel = state.geminiApiKey.trim()
+            ? `⚠️ Repli local (${geminiDiagnostic || "Gemini indisponible"})`
+            : "Extraction locale structurée";
+          recipe.extractionSource = extractionEngineLabel;
         }
         if (!recipe && readableMd) {
           recipe = parseReadableMarkdownRecipe(readableMd, cleanUrl, candidateTitle);
-          if (recipe && bestPhoto && recipe.image.includes("unsplash.com")) {
-            recipe.image = bestPhoto;
+          if (recipe) {
+            if (bestPhoto && recipe.image.includes("unsplash.com")) {
+              recipe.image = bestPhoto;
+            }
+            extractionEngineLabel = state.geminiApiKey.trim()
+              ? `⚠️ Repli texte (${geminiDiagnostic || "Gemini indisponible"})`
+              : "Extraction texte locale";
+            recipe.extractionSource = extractionEngineLabel;
           }
         }
 
         if (!recipe) {
-          throw new Error("Impossible d'extraire automatiquement cette page. Essayez l'onglet « Coller le texte ».");
+          throw new Error(
+            geminiDiagnostic
+              ? `${geminiDiagnostic} — Essayez l'onglet « Coller texte ».`
+              : "Impossible d'extraire automatiquement cette page. Essayez l'onglet « Coller texte »."
+          );
         }
 
         state.recipes = [recipe, ...state.recipes];
         await persistState(true);
         state.modal = { type: "detail", recipeId: recipe.id, editing: false };
-        showToast(`« ${recipe.title} » ajoutée au carnet !`);
+        showToast(
+          extractionEngineLabel.startsWith("✨")
+            ? `${extractionEngineLabel} : « ${recipe.title} » ajoutée !`
+            : `${extractionEngineLabel}`,
+          extractionEngineLabel.startsWith("⚠️") ? "amber" : "indigo"
+        );
         render();
       } catch (err) {
         if (state.modal?.type === "import") {
@@ -2235,8 +2414,9 @@
               </div>
               <div class="p-5 overflow-y-auto space-y-5">
                 <div>
-                  <div class="flex flex-wrap gap-1.5 mb-2">
+                  <div class="flex flex-wrap items-center gap-1.5 mb-2">
                     ${(rec.categories || []).map((c) => `<span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold">${escapeHtml(c)}</span>`).join("")}
+                    ${rec.extractionSource ? `<span class="px-2.5 py-0.5 rounded-full ${rec.extractionSource.startsWith("✨") ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"} text-xs font-bold">${escapeHtml(rec.extractionSource)}</span>` : ""}
                   </div>
                   <h2 class="text-xl font-extrabold text-slate-900">${escapeHtml(rec.title)}</h2>
                   <p class="text-sm text-slate-500 mt-1">${escapeHtml(rec.subtitle || "")}</p>
@@ -2317,6 +2497,10 @@
 
                 ${m.tab === "url" ? `
                   <div class="space-y-3">
+                    <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${state.geminiApiKey.trim() ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-amber-50 border-amber-200 text-amber-800"} text-xs font-semibold">
+                      <span>${state.geminiApiKey.trim() ? "✨ Moteur actif : Gemini IA (prioritaire)" : "⚠️ Clé Gemini non configurée (extracteur local)"}</span>
+                      <button data-action="open-sync" class="underline font-bold shrink-0">${state.geminiApiKey.trim() ? "Configurer" : "Ajouter clé"}</button>
+                    </div>
                     <label class="block text-xs font-semibold text-slate-600">Collez l'adresse d'une fiche recette publique (HelloFresh, etc.)</label>
                     <input id="import-public-url" type="url" value="${escapeHtml(m.publicUrl)}" placeholder="https://www.hellofresh.fr/recipes/..." class="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm" />
                     <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-100">
@@ -2326,7 +2510,7 @@
                       </a>
                     </div>
                     <button data-action="import-public-url-btn" class="w-full h-10 rounded-xl bg-indigo-600 text-white text-sm font-bold">
-                      ${m.isImporting ? "Extraction en cours..." : "Importer depuis ce lien"}
+                      ${m.isImporting ? (state.geminiApiKey.trim() ? "✨ Extraction via Gemini en cours..." : "Extraction en cours...") : "Importer depuis ce lien"}
                     </button>
                   </div>
                 ` : ""}
@@ -2372,9 +2556,27 @@
                   </div>
                   <div>
                     <label class="block text-xs font-bold text-slate-600 mb-1">Clé API Gemini (optionnel)</label>
-                    <input id="sync-gemini-key" type="password" value="${escapeHtml(state.geminiApiKey)}" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs" />
+                    <div class="flex gap-1.5">
+                      <input id="sync-gemini-key" type="password" value="${escapeHtml(state.geminiApiKey)}" class="flex-1 h-10 rounded-xl border border-slate-200 px-3 text-xs" />
+                      <button data-action="test-gemini-key" type="button" class="h-10 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-bold shrink-0">
+                        ${state.modal.testingGemini ? "..." : "Tester"}
+                      </button>
+                    </div>
                   </div>
                 </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-600 mb-1">Modèle Gemini (détection auto des nouveaux modèles si vide)</label>
+                  <input id="sync-gemini-model" type="text" value="${escapeHtml(state.geminiModelOverride)}" placeholder="Auto (ex. gemini-3.8-flash)" class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-mono" />
+                </div>
+                ${state.modal.geminiTestResult ? `
+                  <div class="p-3 rounded-xl border text-xs font-semibold ${
+                    state.modal.geminiTestOk
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                      : "bg-rose-50 border-rose-200 text-rose-700"
+                  }">
+                    ${escapeHtml(state.modal.geminiTestResult)}
+                  </div>
+                ` : ""}
                 <button data-action="save-sync-settings" class="w-full h-10 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold">Enregistrer la configuration</button>
                 <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                   <button data-action="export-backup" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">⬇️ Exporter JSON</button>
@@ -3050,7 +3252,7 @@
             showToast("Liste sauvegardée supprimée.");
             render();
           } else if (action === "open-sync") {
-            state.modal = { type: "sync", notice: "" };
+            state.modal = { type: "sync", notice: "", geminiTestResult: "", geminiTestOk: false, testingGemini: false };
             render();
           } else if (action === "copy-share-link") {
             const link = el.getAttribute("data-link");
@@ -3066,13 +3268,70 @@
             const fbEl = document.getElementById("sync-firebase-json");
             const tavEl = document.getElementById("sync-tavily-key");
             const gemEl = document.getElementById("sync-gemini-key");
+            const gemModelEl = document.getElementById("sync-gemini-model");
             if (codeEl && codeEl.value.trim()) state.householdCode = codeEl.value.trim().toUpperCase();
             if (fbEl) state.firebaseConfigJson = fbEl.value.trim();
             if (tavEl) state.tavilyApiKey = tavEl.value.trim();
             if (gemEl) state.geminiApiKey = gemEl.value.trim();
+            if (gemModelEl) state.geminiModelOverride = gemModelEl.value.trim();
             persistConfig();
             await connectCloudSync();
             showToast("Paramètres enregistrés !");
+            render();
+          } else if (action === "test-gemini-key") {
+            const gemEl = document.getElementById("sync-gemini-key");
+            const gemModelEl = document.getElementById("sync-gemini-model");
+            if (gemModelEl) state.geminiModelOverride = gemModelEl.value.trim();
+            const keyToTest = (gemEl ? gemEl.value : state.geminiApiKey).trim();
+            if (!keyToTest) {
+              if (state.modal?.type === "sync") {
+                state.modal.geminiTestOk = false;
+                state.modal.geminiTestResult = "❌ Collez d'abord votre clé API Gemini (commençant par AIza...).";
+              }
+              render();
+              return;
+            }
+            if (state.modal?.type === "sync") {
+              state.modal.testingGemini = true;
+              state.modal.geminiTestResult = "⏳ Détection automatique du meilleur modèle Gemini...";
+              state.modal.geminiTestOk = true;
+              render();
+            }
+            let ok = false;
+            let statusMsg = "";
+            const candidateModels = await discoverAvailableGeminiModels(keyToTest);
+            for (const modelName of candidateModels) {
+              try {
+                const res = await fetch(
+                  `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(keyToTest)}`,
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: "Réponds uniquement OK" }] }] })
+                  }
+                );
+                if (res.ok) {
+                  ok = true;
+                  statusMsg = `✅ Clé Gemini valide et active (modèle détecté : ${modelName}) !`;
+                  break;
+                } else {
+                  const errData = await res.json().catch(() => null);
+                  const detail = errData?.error?.message || `Code HTTP ${res.status}`;
+                  statusMsg = `❌ Clé refusée par Google (${res.status}) : ${detail}`;
+                }
+              } catch (err) {
+                statusMsg = `❌ Erreur réseau lors de la connexion à Gemini : ${err?.message || "inconnue"}`;
+              }
+            }
+            if (ok) {
+              state.geminiApiKey = keyToTest;
+              persistConfig();
+            }
+            if (state.modal?.type === "sync") {
+              state.modal.testingGemini = false;
+              state.modal.geminiTestOk = ok;
+              state.modal.geminiTestResult = statusMsg;
+            }
             render();
           } else if (action === "export-backup") {
             const blob = new Blob(
