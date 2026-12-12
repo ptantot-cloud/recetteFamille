@@ -765,12 +765,21 @@
     }
 
     function parseIngredientLine(line) {
-      const clean = String(line || "").replace(/^[-•*]\s*/, "").trim();
-      const m = clean.match(/^(\d+(?:[.,]\d+)?)\s*(g|kg|ml|cl|l|c\.\s*à\s*soupe|c\.\s*à\s*café|pièce\(s\)|pièces?|tiges?|gousses?|tranches?)?\s*(?:de\s+|d')?(.+)$/i);
+      const clean = String(line || "")
+        .replace(/^[-•*]\s*/, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!clean) return null;
+
+      // Format "250 g Blancs de poulet" ou "1,5 c. à soupe Huile d'olive" ou "2 pièce(s) Carottes"
+      const m = clean.match(
+        /^(\d+(?:[.,]\d+)?)\s*(g|kg|ml|cl|l|c\.\s*à\s*soupe|c\.\s*à\s*café|cs|cc|pièce\(s\)|pièces?|boîtes?|sachets?|botte\(s\)|bottes?|tiges?|gousses?|tranches?|pincées?|filets?|pavés?)\b\s*(?:de\s+|d')?(.+)$/i
+      );
       if (m) {
         const qty = parseFloat(m[1].replace(",", "."));
-        const unit = (m[2] || "pièce(s)").trim();
+        const unit = m[2].trim();
         const name = m[3].trim();
+        if (!name || name.length < 2) return null;
         return {
           name: name.charAt(0).toUpperCase() + name.slice(1),
           quantity: qty,
@@ -778,12 +787,43 @@
           aisle: guessAisle(name)
         };
       }
+
+      // Format "2 Carottes" ou "3 Oignons"
+      const mSimple = clean.match(/^(\d+(?:[.,]\d+)?)\s+([a-zA-ZÀ-ÿ].{2,})$/);
+      if (mSimple) {
+        const qty = parseFloat(mSimple[1].replace(",", "."));
+        const name = mSimple[2].trim();
+        return {
+          name: name.charAt(0).toUpperCase() + name.slice(1),
+          quantity: qty,
+          unit: "pièce(s)",
+          aisle: guessAisle(name)
+        };
+      }
+
       return {
         name: clean.charAt(0).toUpperCase() + clean.slice(1),
         quantity: 1,
         unit: "pièce(s)",
         aisle: guessAisle(clean)
       };
+    }
+
+    function isNoiseLine(line) {
+      const l = String(line || "").trim();
+      if (!l) return true;
+      return /^(allerg[èe]nes?|peut contenir|non inclus|dans votre box|valeurs? nutritionnelles?|énergie|kcal|matières grasses|glucides|protéines|sel|ustensiles?|difficulté|temps total|temps de préparation|voir plus|afficher|partager|imprimer|commentaires?|note moyenne|©|hellofresh)/i.test(l);
+    }
+
+    function extractBestImageFromHtml(htmlText, fallback = "") {
+      const ogMatch = htmlText.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)
+        || htmlText.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+      if (ogMatch && ogMatch[1]) return ogMatch[1];
+
+      const hfMedia = htmlText.match(/https:\/\/media\.hellofresh\.com\/[^"'\s)]+\.(?:jpg|jpeg|png|webp)/i);
+      if (hfMedia && hfMedia[0]) return hfMedia[0];
+
+      return fallback || "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80";
     }
 
     function parsePastedRecipeText(rawText, customTitle = "") {
@@ -933,22 +973,240 @@
       }
     }
 
+    function parseNextDataRecipeFromHtml(htmlText, fallbackUrl = "", fallbackTitle = "") {
+      try {
+        const match = htmlText.match(/<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
+        if (!match) return null;
+        const nextJson = JSON.parse(match[1]);
+
+        function findRecipeObject(node, depth = 0) {
+          if (!node || typeof node !== "object" || depth > 12) return null;
+          if (node.name && Array.isArray(node.ingredients) && Array.isArray(node.steps)) return node;
+          for (const key of Object.keys(node)) {
+            const res = findRecipeObject(node[key], depth + 1);
+            if (res) return res;
+          }
+          return null;
+        }
+
+        const hfRec = findRecipeObject(nextJson);
+        if (!hfRec) return null;
+
+        const yields = Array.isArray(hfRec.yields) ? hfRec.yields : [];
+        const y4 = yields.find((y) => Number(y.yields) === 4) || yields[0];
+        const baseServings = Number(y4?.yields) || 2;
+        const factor = 4 / baseServings;
+
+        const qtyMap = new Map();
+        (y4?.ingredients || []).forEach((yi) => {
+          qtyMap.set(yi.id, { amount: yi.amount, unit: yi.unit });
+        });
+
+        const ingredients = (hfRec.ingredients || []).map((ing) => {
+          const qInfo = qtyMap.get(ing.id) || {};
+          const rawAmount = Number(qInfo.amount);
+          const scaledQty = !Number.isNaN(rawAmount) && rawAmount > 0
+            ? Math.round(rawAmount * factor * 10) / 10
+            : 1;
+          return {
+            name: ing.name || "Ingrédient",
+            quantity: scaledQty,
+            unit: qInfo.unit || "pièce(s)",
+            aisle: guessAisle(ing.name || "")
+          };
+        });
+
+        const steps = (hfRec.steps || [])
+          .map((st) => {
+            const cleanTxt = String(st.instructions || st.instructionsMarkdown || "")
+              .replace(/<[^>]+>/g, " ")
+              .replace(/[*#_]/g, "")
+              .replace(/\s+/g, " ")
+              .trim();
+            const timerMatch = cleanTxt.match(/(\d+)\s*min/i);
+            return cleanTxt ? { text: cleanTxt, timerMinutes: timerMatch ? Number(timerMatch[1]) : 0 } : null;
+          })
+          .filter(Boolean);
+
+        const imgPath = hfRec.imagePath || "";
+        const imgUrl = imgPath
+          ? (imgPath.startsWith("http")
+              ? imgPath
+              : `https://media.hellofresh.com/q_90,w_1200,f_auto,c_limit,fl_lossy/hellofresh_s3${imgPath.startsWith("/") ? "" : "/"}${imgPath}`)
+          : "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80";
+
+        const timeMatch = String(hfRec.prepTime || hfRec.totalTime || "30").match(/(\d+)/);
+        const prepTime = timeMatch ? Number(timeMatch[1]) : 30;
+        const title = [hfRec.name, hfRec.headline].filter(Boolean).join(" — ") || fallbackTitle || "Recette HelloFresh";
+        const cats = filterCulinaryCategories([
+          ...(hfRec.cuisines || []).map((c) => c.name || c),
+          ...(hfRec.tags || []).map((t) => t.name || t)
+        ]);
+
+        return {
+          id: `hf-next-${Date.now()}`,
+          title,
+          subtitle: (hfRec.description || hfRec.headline || "Recette HelloFresh (4 personnes)").replace(/<[^>]+>/g, "").slice(0, 120),
+          prepTime,
+          servings: 4,
+          categories: cats.length ? cats : ["Familial"],
+          image: imgUrl,
+          sourceUrl: fallbackUrl,
+          ingredients: ingredients.length ? ingredients : [{ name: "Ingrédients selon fiche", quantity: 4, unit: "portions", aisle: "Épicerie & Pâtes" }],
+          steps: steps.length ? steps : [{ text: "Suivez les étapes de préparation de la recette.", timerMinutes: 0 }]
+        };
+      } catch {
+        return null;
+      }
+    }
+
+    function parseReadableMarkdownRecipe(mdText, fallbackUrl = "", fallbackTitle = "") {
+      try {
+        const rawLines = mdText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        let title = fallbackTitle;
+        if (!title) {
+          const h1 = rawLines.find((l) => /^#\s+/.test(l)) || rawLines.find((l) => /^Title:\s*/i.test(l));
+          if (h1) title = h1.replace(/^(#\s+|Title:\s*)/i, "").replace(/\s*\|\s*HelloFresh.*$/i, "").trim();
+        }
+        if (!title && fallbackUrl) {
+          const slug = fallbackUrl.split("/recipes/")[1] || "";
+          title = slug.replace(/-[a-f0-9]{16,}$/i, "").replace(/-/g, " ").trim();
+          if (title) title = title.charAt(0).toUpperCase() + title.slice(1);
+        }
+        if (!title) return null;
+
+        // Chercher une vraie photo de plat (ignorer les icônes ingrédients/logos)
+        const allImgs = Array.from(mdText.matchAll(/!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/gi)).map((m) => m[1]);
+        const dishImg =
+          allImgs.find((u) => /media\.hellofresh\.com/i.test(u) && !/ingredient|icon|logo|badge|avatar/i.test(u)) ||
+          allImgs.find((u) => /\.(jpg|jpeg|png|webp)/i.test(u) && !/icon|logo/i.test(u)) ||
+          "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80";
+
+        const timeMatch = mdText.match(/(\d{2,3})\s*(?:min|minutes)/i);
+        const prepTime = timeMatch ? Number(timeMatch[1]) : 35;
+
+        // Détecter si la page HelloFresh est affichée par défaut pour 2 personnes
+        const isTwoServingsPage = /\b2\s*personnes?\b/i.test(mdText) && !/\b4\s*personnes?\b/i.test(mdText);
+        const factor = isTwoServingsPage ? 2 : 1;
+
+        const ingredients = [];
+        const steps = [];
+        let section = "";
+        let pendingQtyUnit = "";
+
+        for (let i = 0; i < rawLines.length; i++) {
+          const rawLine = rawLines[i];
+          const clean = rawLine
+            .replace(/!\[[^\]]*\]\([^)]+\)/g, "")
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+            .replace(/[*_`]/g, "")
+            .replace(/\s+/g, " ")
+            .trim();
+
+          if (!clean) continue;
+
+          if (/^#{1,4}\s*ingr[ée]dients/i.test(rawLine) || /^ingr[ée]dients\s*:?$/i.test(clean)) {
+            section = "ing";
+            pendingQtyUnit = "";
+            continue;
+          }
+          if (/^#{1,4}\s*(pr[ée]paration|instructions|[ée]tapes)/i.test(rawLine) || /^(pr[ée]paration|instructions|[ée]tapes)\s*:?$/i.test(clean)) {
+            section = "steps";
+            pendingQtyUnit = "";
+            continue;
+          }
+          if (/^#{1,4}\s*(ustensiles|allerg[èe]nes|nutrition|valeurs nutritionnelles|dans votre box)/i.test(rawLine)) {
+            section = "other";
+            pendingQtyUnit = "";
+            continue;
+          }
+          if (/^#{1,3}\s+/.test(rawLine)) {
+            if (section === "ing" || section === "steps") section = "other";
+            continue;
+          }
+
+          if (isNoiseLine(clean)) continue;
+
+          if (section === "ing") {
+            if (/^https?:\/\//i.test(clean) || /^\d+\s*personnes?$/i.test(clean)) continue;
+
+            // Cas fréquent sur HelloFresh : ligne 1 = "250 g", ligne 2 = "Blancs de poulet"
+            if (/^\d+(?:[.,]\d+)?\s*(g|kg|ml|cl|l|c\.\s*à\s*soupe|c\.\s*à\s*café|pièce\(s\)|pièces?|boîtes?|sachets?|bottes?|tiges?|gousses?|tranches?)$/i.test(clean)) {
+              pendingQtyUnit = clean;
+              continue;
+            }
+
+            const combined = pendingQtyUnit ? `${pendingQtyUnit} ${clean}` : clean;
+            pendingQtyUnit = "";
+
+            if (combined.length >= 2 && combined.length <= 85) {
+              const parsed = parseIngredientLine(combined);
+              if (parsed) {
+                if (factor > 1 && typeof parsed.quantity === "number") {
+                  parsed.quantity = Math.round(parsed.quantity * factor * 10) / 10;
+                }
+                ingredients.push(parsed);
+              }
+            }
+          } else if (section === "steps") {
+            // Ignorer les numéros d'étape isolés ("1", "2", "3")
+            if (/^\d{1,2}$/.test(clean)) continue;
+            const stepText = clean.replace(/^\d+[\.\)]\s*/, "").trim();
+            if (stepText.length >= 20 && !/^https?:\/\//i.test(stepText)) {
+              const tMatch = stepText.match(/(\d+)\s*min/i);
+              steps.push({ text: stepText, timerMinutes: tMatch ? Number(tMatch[1]) : 0 });
+            }
+          }
+        }
+
+        if (ingredients.length < 2 && steps.length < 1) return null;
+
+        const cats = filterCulinaryCategories([
+          /poulet|volaille/i.test(title) ? "Volaille" : "",
+          /bœuf|boeuf/i.test(title) ? "Bœuf" : "",
+          /porc|lardon/i.test(title) ? "Porc" : "",
+          /saumon|cabillaud|poisson|crevette/i.test(title) ? "Poisson" : "",
+          "Familial"
+        ]);
+
+        return {
+          id: `hf-md-${Date.now()}`,
+          title,
+          subtitle: "Recette importée depuis HelloFresh (calibrée pour 4 personnes)",
+          prepTime,
+          servings: 4,
+          categories: cats.length ? cats : ["Familial"],
+          image: dishImg,
+          sourceUrl: fallbackUrl,
+          ingredients: ingredients.length ? ingredients : [{ name: "Ingrédients selon fiche recette", quantity: 4, unit: "portions", aisle: "Épicerie & Pâtes" }],
+          steps: steps.length ? steps : [{ text: "Suivez les étapes de préparation de la fiche.", timerMinutes: 0 }]
+        };
+      } catch {
+        return null;
+      }
+    }
+
     async function fetchHtmlViaCorsProxies(targetUrl) {
       const cleanUrl = String(targetUrl || "").trim();
       const endpoints = [
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(cleanUrl)}`,
         `https://api.allorigins.win/get?url=${encodeURIComponent(cleanUrl)}`,
+        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(cleanUrl)}`,
         `https://corsproxy.io/?${encodeURIComponent(cleanUrl)}`
       ];
       for (const ep of endpoints) {
         try {
-          const res = await fetch(ep);
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 9000);
+          const res = await fetch(ep, { signal: controller.signal });
+          clearTimeout(timer);
           if (!res.ok) continue;
-          if (ep.includes("allorigins")) {
+          if (ep.includes("allorigins.win/get")) {
             const data = await res.json();
-            if (data?.contents && data.contents.length > 400) return data.contents;
+            if (data?.contents && data.contents.length > 500) return data.contents;
           } else {
             const txt = await res.text();
-            if (txt && txt.length > 400) return txt;
+            if (txt && txt.length > 500) return txt;
           }
         } catch {
           // Essayer le proxy suivant
@@ -957,11 +1215,30 @@
       return "";
     }
 
+    async function fetchReadableViaJina(targetUrl) {
+      try {
+        const cleanUrl = String(targetUrl || "").trim().replace(/^https?:\/\//i, "");
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 11000);
+        const res = await fetch(`https://r.jina.ai/http://${cleanUrl}`, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) return "";
+        const txt = await res.text();
+        return txt && txt.length > 300 ? txt : "";
+      } catch {
+        return "";
+      }
+    }
+
     async function resolveOfficialHelloFreshPhoto(url) {
       const html = await fetchHtmlViaCorsProxies(url);
-      if (!html) return "";
-      const parsed = parseSchemaOrgRecipeFromHtml(html, url);
-      return parsed?.image || "";
+      if (html) {
+        const parsed = parseSchemaOrgRecipeFromHtml(html, url) || parseNextDataRecipeFromHtml(html, url);
+        if (parsed?.image) return parsed.image;
+      }
+      const md = await fetchReadableViaJina(url);
+      const mdParsed = md ? parseReadableMarkdownRecipe(md, url) : null;
+      return mdParsed?.image || "";
     }
 
     async function triggerCascadeSearch() {
@@ -1035,51 +1312,98 @@
 
       try {
         const html = await fetchHtmlViaCorsProxies(cleanUrl);
-        let recipe = html ? parseSchemaOrgRecipeFromHtml(html, cleanUrl, candidateTitle) : null;
+        const bestPhoto = html ? extractBestImageFromHtml(html) : "";
 
-        if (!recipe && state.geminiApiKey.trim() && html) {
-          const textSnippet = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 14000);
-          const gemRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.geminiApiKey.trim())}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                contents: [{
-                  parts: [{
-                    text: `Extrais cette recette en JSON strict calibré pour 4 personnes : {"title":"...","subtitle":"...","prepTime":30,"categories":["..."],"ingredients":[{"name":"...","quantity":400,"unit":"g"}],"steps":[{"text":"...","timerMinutes":5}]}. Texte : ${textSnippet}`
-                  }]
-                }],
-                generationConfig: { responseMimeType: "application/json" }
-              })
+        // 1. Extraction structurée native (Schema.org JSON-LD ou __NEXT_DATA__ complet) en base / repli
+        const structuredRecipe = html
+          ? (parseSchemaOrgRecipeFromHtml(html, cleanUrl, candidateTitle) || parseNextDataRecipeFromHtml(html, cleanUrl, candidateTitle))
+          : null;
+
+        if (structuredRecipe && bestPhoto && (!structuredRecipe.image || structuredRecipe.image.includes("unsplash.com"))) {
+          structuredRecipe.image = bestPhoto;
+        }
+
+        // 2. Récupération du texte propre via Jina Reader
+        let readableMd = "";
+        if (!structuredRecipe || state.geminiApiKey.trim()) {
+          readableMd = await fetchReadableViaJina(cleanUrl);
+        }
+
+        // 3. Priorité à Gemini dès qu'une clé API est renseignée pour une fiche propre, complète et calibrée pour 4 personnes
+        let recipe = null;
+        const aiSourceText = readableMd
+          ? readableMd.slice(0, 18000)
+          : html
+          ? html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 18000)
+          : "";
+
+        if (state.geminiApiKey.trim() && (aiSourceText || structuredRecipe)) {
+          try {
+            const structuredHint = structuredRecipe
+              ? `\nDonnées structurées détectées sur la page (à vérifier, nettoyer et compléter si besoin) : ${JSON.stringify({
+                  title: structuredRecipe.title,
+                  prepTime: structuredRecipe.prepTime,
+                  ingredients: structuredRecipe.ingredients,
+                  steps: structuredRecipe.steps
+                })}`
+              : "";
+
+            const gemRes = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.geminiApiKey.trim())}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  contents: [{
+                    parts: [{
+                      text: `Tu es un chef cuisinier français. Extrais et structure proprement UNIQUEMENT la recette culinaire depuis cette page web, en recalibrant toutes les quantités d'ingrédients pour 4 personnes (si la page est pour 2 personnes, multiplie par 2). Supprime tout le bruit web (menus, publicités, allergènes, tableau nutritionnel, mentions légales). Réponds en JSON strict : {"title":"...","subtitle":"...","prepTime":30,"categories":["Volaille","Familial"],"ingredients":[{"name":"Blancs de poulet","quantity":500,"unit":"g"}],"steps":[{"text":"...","timerMinutes":5}]}.${structuredHint}\nContenu de la page : ${aiSourceText}`
+                    }]
+                  }],
+                  generationConfig: { responseMimeType: "application/json" }
+                })
+              }
+            );
+            if (gemRes.ok) {
+              const gemData = await gemRes.json();
+              const rawJson = gemData.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+              const parsed = JSON.parse(rawJson);
+              if (parsed.title && Array.isArray(parsed.ingredients) && parsed.ingredients.length) {
+                const mdFallback = readableMd ? parseReadableMarkdownRecipe(readableMd, cleanUrl, candidateTitle) : null;
+                recipe = {
+                  id: `hf-gem-${Date.now()}`,
+                  title: parsed.title,
+                  subtitle: parsed.subtitle || "Recette importée via Gemini (calibrée pour 4 personnes)",
+                  prepTime: Number(parsed.prepTime) || structuredRecipe?.prepTime || 30,
+                  servings: 4,
+                  categories: filterCulinaryCategories(parsed.categories || []).concat("Familial").slice(0, 4),
+                  image: bestPhoto || structuredRecipe?.image || mdFallback?.image || "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80",
+                  sourceUrl: cleanUrl,
+                  ingredients: parsed.ingredients.map((i) => ({
+                    name: i.name,
+                    quantity: Number(i.quantity) || 1,
+                    unit: i.unit || "pièce(s)",
+                    aisle: guessAisle(i.name)
+                  })),
+                  steps: (parsed.steps || []).map((s) => ({
+                    text: s.text,
+                    timerMinutes: Number(s.timerMinutes) || 0
+                  }))
+                };
+              }
             }
-          );
-          if (gemRes.ok) {
-            const gemData = await gemRes.json();
-            const rawJson = gemData.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-            const parsed = JSON.parse(rawJson);
-            if (parsed.title) {
-              recipe = {
-                id: `hf-gem-${Date.now()}`,
-                title: parsed.title,
-                subtitle: parsed.subtitle || "Recette importée (4 personnes)",
-                prepTime: Number(parsed.prepTime) || 30,
-                servings: 4,
-                categories: filterCulinaryCategories(parsed.categories || []).concat("Familial").slice(0, 4),
-                image: "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80",
-                sourceUrl: cleanUrl,
-                ingredients: (parsed.ingredients || []).map((i) => ({
-                  name: i.name,
-                  quantity: Number(i.quantity) || 1,
-                  unit: i.unit || "pièce(s)",
-                  aisle: guessAisle(i.name)
-                })),
-                steps: (parsed.steps || []).map((s) => ({
-                  text: s.text,
-                  timerMinutes: Number(s.timerMinutes) || 0
-                }))
-              };
-            }
+          } catch {
+            // Repli automatique sur l'extracteur local en cas d'erreur réseau/quota Gemini
+          }
+        }
+
+        // 4. Repli sur les données structurées natives ou le parseur Markdown sans clé API
+        if (!recipe && structuredRecipe) {
+          recipe = structuredRecipe;
+        }
+        if (!recipe && readableMd) {
+          recipe = parseReadableMarkdownRecipe(readableMd, cleanUrl, candidateTitle);
+          if (recipe && bestPhoto && recipe.image.includes("unsplash.com")) {
+            recipe.image = bestPhoto;
           }
         }
 
@@ -1853,6 +2177,55 @@
       if (state.modal.type === "detail") {
         const rec = state.recipes.find((r) => r.id === state.modal.recipeId);
         if (!rec) return "";
+        const isEditing = !!state.modal.editing;
+
+        if (isEditing) {
+          const ingLines = (rec.ingredients || [])
+            .map((i) => `${formatQty(i.quantity)} ${i.unit} ${i.name}`.trim())
+            .join("\n");
+          const stepLines = (rec.steps || [])
+            .map((s) => s.text)
+            .join("\n");
+
+          return `
+            <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+              <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                  <h3 class="font-extrabold text-lg text-slate-900">✏️ Modifier la recette</h3>
+                  <button data-action="toggle-edit-recipe" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold">Annuler</button>
+                </div>
+                <div class="p-5 overflow-y-auto space-y-4 text-sm">
+                  <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Titre du plat</label>
+                    <input id="edit-recipe-title" type="text" value="${escapeHtml(rec.title)}" class="w-full h-10 rounded-xl border border-slate-200 px-3 font-semibold" />
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-600 mb-1">URL de la photo</label>
+                      <input id="edit-recipe-image" type="url" value="${escapeHtml(rec.image)}" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold text-slate-600 mb-1">Catégories (séparées par virgule)</label>
+                      <input id="edit-recipe-cats" type="text" value="${escapeHtml((rec.categories || []).join(", "))}" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs" />
+                    </div>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Ingrédients pour 4 personnes (1 par ligne, ex: 500 g Blancs de poulet)</label>
+                    <textarea id="edit-recipe-ingredients" rows="6" class="w-full rounded-xl border border-slate-200 p-3 text-xs font-mono">${escapeHtml(ingLines)}</textarea>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Étapes de préparation (1 étape par ligne)</label>
+                    <textarea id="edit-recipe-steps" rows="6" class="w-full rounded-xl border border-slate-200 p-3 text-xs">${escapeHtml(stepLines)}</textarea>
+                  </div>
+                  <button data-action="save-full-recipe-edit" data-id="${rec.id}" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">
+                    💾 Enregistrer les modifications
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
         return `
           <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
             <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
@@ -1894,7 +2267,10 @@
                 </div>
 
                 <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                  <button data-action="delete-recipe" data-id="${rec.id}" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50">Supprimer</button>
+                  <div class="flex items-center gap-2">
+                    <button data-action="delete-recipe" data-id="${rec.id}" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50">Supprimer</button>
+                    <button data-action="toggle-edit-recipe" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">✏️ Modifier</button>
+                  </div>
                   <button data-action="start-cook" data-id="${rec.id}" data-guests="4" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm">
                     👨‍🍳 Lancer le Mode Cuisine
                   </button>
@@ -2412,6 +2788,48 @@
           } else if (action === "open-detail") {
             state.modal = { type: "detail", recipeId: el.getAttribute("data-id"), editing: false };
             render();
+          } else if (action === "toggle-edit-recipe" && state.modal?.type === "detail") {
+            state.modal.editing = !state.modal.editing;
+            render();
+          } else if (action === "save-full-recipe-edit") {
+            const id = el.getAttribute("data-id");
+            const rec = state.recipes.find((r) => r.id === id);
+            if (rec) {
+              const titleEl = document.getElementById("edit-recipe-title");
+              const imgEl = document.getElementById("edit-recipe-image");
+              const catsEl = document.getElementById("edit-recipe-cats");
+              const ingEl = document.getElementById("edit-recipe-ingredients");
+              const stepsEl = document.getElementById("edit-recipe-steps");
+
+              if (titleEl && titleEl.value.trim()) rec.title = titleEl.value.trim();
+              if (imgEl && imgEl.value.trim()) rec.image = imgEl.value.trim();
+              if (catsEl) {
+                const parsedCats = filterCulinaryCategories(catsEl.value.split(","));
+                rec.categories = parsedCats.length ? parsedCats : ["Familial"];
+              }
+              if (ingEl) {
+                const parsedIngs = ingEl.value
+                  .split(/\r?\n/)
+                  .map((l) => parseIngredientLine(l))
+                  .filter(Boolean);
+                if (parsedIngs.length) rec.ingredients = parsedIngs;
+              }
+              if (stepsEl) {
+                const parsedSteps = stepsEl.value
+                  .split(/\r?\n/)
+                  .map((l) => l.replace(/^\d+[\.\)]\s*/, "").trim())
+                  .filter(Boolean)
+                  .map((txt) => {
+                    const tm = txt.match(/(\d+)\s*min/i);
+                    return { text: txt, timerMinutes: tm ? Number(tm[1]) : 0 };
+                  });
+                if (parsedSteps.length) rec.steps = parsedSteps;
+              }
+              state.modal.editing = false;
+              await persistState(true);
+              showToast("Recette mise à jour !");
+              render();
+            }
           } else if (action === "save-recipe-meta") {
             const id = el.getAttribute("data-id");
             const imgInput = document.getElementById("edit-recipe-image");
