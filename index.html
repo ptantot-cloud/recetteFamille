@@ -1758,8 +1758,39 @@
       });
     }
 
+    function extractBalancedJsonBlock(text, startIdx, openChar = "[", closeChar = "]") {
+      if (!text || startIdx < 0 || text[startIdx] !== openChar) return "";
+      let depth = 0;
+      let inString = false;
+      let escapeNext = false;
+      for (let i = startIdx; i < text.length; i++) {
+        const ch = text[i];
+        if (escapeNext) {
+          escapeNext = false;
+          continue;
+        }
+        if (ch === "\\" && inString) {
+          escapeNext = true;
+          continue;
+        }
+        if (ch === '"') {
+          inString = !inString;
+          continue;
+        }
+        if (inString) continue;
+        if (ch === openChar) depth++;
+        else if (ch === closeChar) {
+          depth--;
+          if (depth === 0) {
+            return text.slice(startIdx, i + 1);
+          }
+        }
+      }
+      return "";
+    }
+
     async function fetchHelloFreshOfficialFourYieldRecipe(cleanUrl, html, fallbackTitle = "") {
-      // 1. Extraction depuis les chunks Next.js App Router (self.__next_f.push) présents dans le HTML
+      // 1. Extraction par comptage de crochets équilibrés depuis tous les scripts & chunks Next.js (self.__next_f.push)
       if (html) {
         try {
           const flightChunks = [...html.matchAll(/self\.__next_f\.push\(\[\d+,"([\s\S]*?)"\]\)/g)]
@@ -1767,20 +1798,65 @@
               try { return JSON.parse(`"${m[1]}"`); } catch { return m[1]; }
             })
             .join("\n");
-          if (flightChunks.includes('"yields"')) {
-            const yieldsIdx = flightChunks.indexOf('"yields"');
-            const windowStr = flightChunks.slice(Math.max(0, yieldsIdx - 12000), yieldsIdx + 25000);
-            const firstBrace = windowStr.indexOf("{");
-            const lastBrace = windowStr.lastIndexOf("}");
-            if (firstBrace !== -1 && lastBrace > firstBrace) {
-              const yield4Match = windowStr.match(/"yields"\s*:\s*(\[[\s\S]*?\])\s*,\s*"(?:steps|cuisines|allergens|utensils|nutrition|id|name)"/);
-              const ingListMatch = windowStr.match(/"ingredients"\s*:\s*(\[[\s\S]*?\])\s*,\s*"(?:yields|allergens|utensils|steps)"/);
-              if (yield4Match && ingListMatch) {
-                const parsedYields = JSON.parse(yield4Match[1]);
-                const parsedIngs = JSON.parse(ingListMatch[1]);
-                const built = buildRecipeFromHelloFreshPayload({ yields: parsedYields, ingredients: parsedIngs, name: fallbackTitle }, cleanUrl, fallbackTitle);
-                if (built) return built;
-              }
+          const combinedPayload = `${html}\n${flightChunks}`;
+
+          let searchPos = 0;
+          while (searchPos < combinedPayload.length) {
+            const yieldsKeyIdx = combinedPayload.indexOf('"yields"', searchPos);
+            if (yieldsKeyIdx === -1) break;
+            searchPos = yieldsKeyIdx + 8;
+
+            const bracketStart = combinedPayload.indexOf("[", yieldsKeyIdx);
+            if (bracketStart === -1 || bracketStart - yieldsKeyIdx > 25) continue;
+
+            const yieldsArrayRaw = extractBalancedJsonBlock(combinedPayload, bracketStart, "[", "]");
+            if (!yieldsArrayRaw) continue;
+
+            let parsedYields = null;
+            try { parsedYields = JSON.parse(yieldsArrayRaw); } catch {}
+            if (!Array.isArray(parsedYields) || !parsedYields.some((y) => Number(y?.yields ?? y?.servings) === 4)) {
+              continue;
+            }
+
+            // Chercher le tableau "ingredients" associé dans la fenêtre autour de "yields"
+            const contextStart = Math.max(0, yieldsKeyIdx - 25000);
+            const contextEnd = Math.min(combinedPayload.length, yieldsKeyIdx + yieldsArrayRaw.length + 25000);
+            const contextSlice = combinedPayload.slice(contextStart, contextEnd);
+            let ingSearchPos = 0;
+            while (ingSearchPos < contextSlice.length) {
+              const ingKeyIdx = contextSlice.indexOf('"ingredients"', ingSearchPos);
+              if (ingKeyIdx === -1) break;
+              ingSearchPos = ingKeyIdx + 13;
+
+              const ingBracketStart = contextSlice.indexOf("[", ingKeyIdx);
+              if (ingBracketStart === -1 || ingBracketStart - ingKeyIdx > 25) continue;
+
+              const ingArrayRaw = extractBalancedJsonBlock(contextSlice, ingBracketStart, "[", "]");
+              if (!ingArrayRaw) continue;
+
+              try {
+                const parsedIngs = JSON.parse(ingArrayRaw);
+                if (Array.isArray(parsedIngs) && parsedIngs.length > 0 && parsedIngs[0]?.name) {
+                  // Récupérer aussi les étapes si présentes dans la même fenêtre
+                  let parsedSteps = [];
+                  const stepsKeyIdx = contextSlice.indexOf('"steps"');
+                  if (stepsKeyIdx !== -1) {
+                    const stepsBracketStart = contextSlice.indexOf("[", stepsKeyIdx);
+                    if (stepsBracketStart !== -1 && stepsBracketStart - stepsKeyIdx <= 25) {
+                      const stepsRaw = extractBalancedJsonBlock(contextSlice, stepsBracketStart, "[", "]");
+                      if (stepsRaw) {
+                        try { parsedSteps = JSON.parse(stepsRaw); } catch {}
+                      }
+                    }
+                  }
+                  const built = buildRecipeFromHelloFreshPayload(
+                    { yields: parsedYields, ingredients: parsedIngs, steps: parsedSteps, name: fallbackTitle },
+                    cleanUrl,
+                    fallbackTitle
+                  );
+                  if (built) return built;
+                }
+              } catch {}
             }
           }
         } catch {}
@@ -2486,10 +2562,6 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
             }
             if (bestPhoto && recipe.image.includes("unsplash.com")) {
               recipe.image = bestPhoto;
-            }
-            // Sur HelloFresh, le texte brut Jina affiche par défaut l'onglet 2 personnes : convertir vers 4 personnes
-            if (isHelloFreshUrl) {
-              recipe.servings = 2;
             }
             recipe = normalizeRecipeForFourServings(recipe);
             extractionEngineLabel = cleanGeminiKey
@@ -3520,9 +3592,6 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                 <div>
                   <div class="flex items-center justify-between gap-2 mb-2">
                     <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-700">Ingrédients (4 personnes)</h3>
-                    <button data-action="double-recipe-quantities" data-id="${rec.id}" title="Multiplier toutes les quantités par 2 si la source était pour 2 personnes" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-bold transition">
-                      × 2 (Ajuster 2p → 4p)
-                    </button>
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     ${(rec.ingredients || []).map((ing) => `
@@ -4197,19 +4266,6 @@ service cloud.firestore {
           } else if (action === "toggle-edit-recipe" && state.modal?.type === "detail") {
             state.modal.editing = !state.modal.editing;
             render();
-          } else if (action === "double-recipe-quantities") {
-            const id = el.getAttribute("data-id");
-            const rec = state.recipes.find((r) => r.id === id);
-            if (rec && Array.isArray(rec.ingredients)) {
-              rec.ingredients = rec.ingredients.map((ing) => ({
-                ...ing,
-                quantity: Math.round((Number(ing.quantity) || 1) * 2 * 100) / 100
-              }));
-              rec.servings = TARGET_HOUSEHOLD_SERVINGS;
-              await persistState(true);
-              showToast("Quantités doublées pour 4 personnes (× 2) !");
-              render();
-            }
           } else if (action === "save-full-recipe-edit") {
             const id = el.getAttribute("data-id");
             const rec = state.recipes.find((r) => r.id === id);
