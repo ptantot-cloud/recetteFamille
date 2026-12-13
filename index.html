@@ -1041,6 +1041,30 @@
         .replace(/"/g, "&quot;");
     }
 
+    function extractPublicRecipeUrl(rawInput) {
+      const text = String(rawInput || "").trim();
+      if (!text) return "";
+
+      const googleUrlMatch = text.match(/[?&]url=(https?%3A%2F%2F[^&\s]+)/i);
+      if (googleUrlMatch?.[1]) {
+        try {
+          return decodeURIComponent(googleUrlMatch[1]).trim();
+        } catch {
+          // Ignorer
+        }
+      }
+
+      const directMatches = Array.from(text.matchAll(/https?:\/\/[^\s"'<>()]+/gi)).map((m) =>
+        m[0].replace(/[.,;!?]+$/g, "")
+      );
+
+      const recipeUrl = directMatches.find((u) =>
+        !/google\.|bing\.|duckduckgo\.|search\?|\/search/i.test(u)
+      );
+
+      return recipeUrl || directMatches[0] || text;
+    }
+
     function parseIngredientLine(line) {
       const clean = String(line || "")
         .replace(/^[-•*]\s*/, "")
@@ -2229,7 +2253,7 @@
                           data-action="open-pick-meal"
                           data-day="${dIdx}"
                           data-slot="${slot.key}"
-                          class="group rounded-xl border border-dashed border-slate-200 hover:border-indigo-400 bg-slate-50/60 hover:bg-indigo-50/50 p-3 text-left transition flex flex-col justify-between min-h-[96px]"
+                          class="group h-[188px] w-full rounded-xl border border-dashed border-slate-200 hover:border-indigo-400 bg-slate-50/60 hover:bg-indigo-50/50 p-3 text-left transition flex flex-col justify-between shrink-0"
                         >
                           <div class="flex items-center justify-between text-xs font-semibold text-slate-400 group-hover:text-indigo-600">
                             <span>${slot.icon} ${slot.label}</span>
@@ -2241,8 +2265,8 @@
                     }
 
                     return `
-                      <div class="rounded-xl border border-slate-200/80 bg-white shadow-xs overflow-hidden flex flex-col">
-                        <div class="relative h-20 bg-slate-100 cursor-pointer" data-action="open-detail" data-id="${rec.id}">
+                      <div class="h-[188px] w-full rounded-xl border border-slate-200/80 bg-white shadow-xs overflow-hidden flex flex-col shrink-0">
+                        <div class="relative h-20 bg-slate-100 cursor-pointer shrink-0" data-action="open-detail" data-id="${rec.id}">
                           <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/400x240/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
                           <div class="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent"></div>
                           <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-lg bg-white/90 text-[11px] font-bold text-slate-800 shadow-xs">
@@ -2256,11 +2280,11 @@
                             class="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition"
                           >✕</button>
                         </div>
-                        <div class="p-2.5 flex-1 flex flex-col justify-between gap-2">
+                        <div class="p-2.5 flex-1 min-h-0 flex flex-col justify-between gap-1.5">
                           <div data-action="open-detail" data-id="${rec.id}" class="text-xs font-bold text-slate-800 hover:text-indigo-700 line-clamp-2 cursor-pointer leading-snug">
                             ${escapeHtml(rec.title)}
                           </div>
-                          <div class="flex items-center justify-between pt-1 border-t border-slate-100">
+                          <div class="flex items-center justify-between pt-1 border-t border-slate-100 shrink-0">
                             <button data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="text-[11px] font-semibold text-slate-400 hover:text-indigo-600">
                               Changer
                             </button>
@@ -3387,6 +3411,33 @@ service cloud.firestore {
             render();
           } else if (action === "open-pick-meal") {
             const dayIndex = Number(el.getAttribute("data-day"));
+            const slotKey = el.getAttribute("data-slot");
+            state.modal = {
+              type: "pickMeal",
+              weekMonday: state.selectedWeekMonday,
+              dayIndex,
+              slotKey,
+              search: "",
+              guests: 4,
+              suggestions: buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey)
+            };
+            render();
+          } else if (action === "reroll-suggestions" && state.modal?.type === "pickMeal") {
+            state.modal.suggestions = buildSmartMealSuggestions(
+              state.modal.weekMonday,
+              state.modal.dayIndex,
+              state.modal.slotKey
+            );
+            render();
+          } else if (action === "assign-meal" && state.modal?.type === "pickMeal") {
+            const recipeId = el.getAttribute("data-recipe-id");
+            const { weekMonday, dayIndex, slotKey, guests } = state.modal;
+            const curPlan = { ...(state.weeklyPlans[weekMonday] || {}) };
+            curPlan[`${dayIndex}-${slotKey}`] = { recipeId, guests: guests || 4 };
+            state.weeklyPlans[weekMonday] = curPlan;
+            state.modal = null;
+            await persistState(true);
+            render();
           } else if (action === "step-meal-guests") {
             const dayIndex = Number(el.getAttribute("data-day"));
             const slotKey = el.getAttribute("data-slot");
@@ -3520,36 +3571,6 @@ service cloud.firestore {
               showToast("Recette mise à jour !");
               render();
             }
-          } else if (action === "save-recipe-meta") {
-            const id = el.getAttribute("data-id");
-            const imgInput = document.getElementById("edit-recipe-image");
-            const catsInput = document.getElementById("edit-recipe-cats");
-            const rec = state.recipes.find((r) => r.id === id);
-            if (rec) {
-              if (imgInput && imgInput.value.trim()) rec.image = imgInput.value.trim();
-              if (catsInput) {
-                const parsedCats = filterCulinaryCategories(catsInput.value.split(","));
-                rec.categories = parsedCats.length ? parsedCats : ["Familial"];
-              }
-              await persistState(true);
-              showToast("Photo et catégories mises à jour !");
-              render();
-            }
-          } else if (action === "refresh-recipe-photo") {
-            const id = el.getAttribute("data-id");
-            const rec = state.recipes.find((r) => r.id === id);
-            if (rec && rec.sourceUrl) {
-              showToast("Recherche de la photo officielle en cours...");
-              const newPhoto = await resolveOfficialHelloFreshPhoto(rec.sourceUrl);
-              if (newPhoto) {
-                rec.image = newPhoto;
-                await persistState(true);
-                showToast("Photo officielle mise à jour !");
-                render();
-              } else {
-                showToast("Impossible de récupérer automatiquement la photo, vous pouvez coller son URL.", "amber");
-              }
-            }
           } else if (action === "delete-recipe") {
             const id = el.getAttribute("data-id");
             state.recipes = state.recipes.filter((r) => r.id !== id);
@@ -3627,6 +3648,52 @@ service cloud.firestore {
             render();
           } else if (action === "toggle-shop-item") {
             const id = el.getAttribute("data-id");
+            const item = state.shoppingList.find((i) => i.id === id);
+            if (item) {
+              item.checked = !item.checked;
+              if (state.storeOverlay?.activeSavedId) {
+                const saved = (state.savedShoppingLists || []).find((s) => s.id === state.storeOverlay.activeSavedId);
+                if (saved) {
+                  saved.items = JSON.parse(JSON.stringify(state.shoppingList));
+                }
+              }
+              await persistState(true);
+              render();
+            }
+          } else if (action === "open-store-mode") {
+            state.storeOverlay = {
+              hideChecked: false,
+              activeSavedId: null,
+              listTitle: "Courses en cours"
+            };
+            requestStoreWakeLock();
+            render();
+          } else if (action === "close-store-mode") {
+            state.storeOverlay = null;
+            releaseStoreWakeLock();
+            render();
+          } else if (action === "toggle-store-hide-checked" && state.storeOverlay) {
+            state.storeOverlay.hideChecked = !state.storeOverlay.hideChecked;
+            render();
+          } else if (action === "store-quick-add-btn" && state.storeOverlay) {
+            const inp = document.getElementById("store-quick-add-input");
+            const rawName = inp ? inp.value.trim() : "";
+            if (!rawName) return;
+            const cleanName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+            mergeShoppingItemIntoList(state.shoppingList, {
+              name: cleanName,
+              quantity: 1,
+              unit: "pièce(s)",
+              aisle: guessAisle(rawName),
+              checked: false
+            });
+            if (state.storeOverlay.activeSavedId) {
+              const saved = (state.savedShoppingLists || []).find((s) => s.id === state.storeOverlay.activeSavedId);
+              if (saved) saved.items = JSON.parse(JSON.stringify(state.shoppingList));
+            }
+            await persistState(true);
+            showToast(`« ${cleanName} » ajouté au panier !`);
+            render();
           } else if (action === "step-shop-item-qty") {
             const id = el.getAttribute("data-id");
             const delta = Number(el.getAttribute("data-delta")) || 0;
@@ -3709,38 +3776,6 @@ service cloud.firestore {
             });
             await persistState(true);
             showToast(`« ${cleanName} » ajouté dans ${chosenAisle} !`);
-            render();
-          } else if (action === "remove-shop-item") {
-            const id = el.getAttribute("data-id");
-            const removed = state.shoppingList.find((i) => i.id === id);
-            state.shoppingList = state.shoppingList.filter((i) => i.id !== id);
-            await persistState(true);
-            if (removed) showToast(`« ${removed.name} » retiré de la liste.`);
-            render();
-          } else if (action === "quick-add-shop-btn") {
-            const nameEl = document.getElementById("quick-add-shop-name");
-            const qtyEl = document.getElementById("quick-add-shop-qty");
-            const aisleEl = document.getElementById("quick-add-shop-aisle");
-            const rawName = nameEl ? nameEl.value.trim() : "";
-            if (!rawName) {
-              showToast("Saisissez le nom de l'article à ajouter.", "amber");
-              return;
-            }
-            const rawQty = qtyEl ? qtyEl.value.trim() : "";
-            const match = rawQty.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
-            const quantity = match ? parseFloat(match[1].replace(",", ".")) : 1;
-            const unit = match ? (match[2].trim() || "pièce(s)") : (rawQty || "pièce(s)");
-            const chosenAisle = aisleEl && aisleEl.value !== "auto" ? aisleEl.value : guessAisle(rawName);
-            state.shoppingList.push({
-              id: `shop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-              name: rawName.charAt(0).toUpperCase() + rawName.slice(1),
-              quantity,
-              unit,
-              aisle: chosenAisle,
-              checked: false
-            });
-            await persistState(true);
-            showToast(`« ${rawName} » ajouté dans ${chosenAisle} !`);
             render();
           } else if (action === "save-shopping-for-store") {
             if (!state.shoppingList.length) return;
@@ -3877,15 +3912,6 @@ service cloud.firestore {
               state.modal.geminiTestResult = statusMsg;
             }
             render();
-          } else if (action === "export-backup") {
-            const blob = new Blob(
-              [JSON.stringify({ recipes: state.recipes, weeklyPlans: state.weeklyPlans, shoppingList: state.shoppingList }, null, 2)],
-              { type: "application/json" }
-            );
-            const a = document.createElement("a");
-            a.href = URL.createObjectURL(blob);
-            a.download = `freshplan-sauvegarde-${toIsoDate(new Date())}.json`;
-            a.click();
           } else if (action === "close-modal" || action === "close-modal-bg") {
             state.modal = null;
             render();
@@ -3979,25 +4005,7 @@ service cloud.firestore {
       const publicUrlInput = document.getElementById("import-public-url");
       if (publicUrlInput && state.modal?.type === "import") {
         publicUrlInput.oninput = (e) => {
-          const rawVal = e.target.value;
-          const extracted = extractPublicRecipeUrl(rawVal);
-          if (extracted && extracted !== rawVal) {
-            e.target.value = extracted;
-            state.modal.publicUrl = extracted;
-            showToast("Lien recette public extrait automatiquement !");
-          } else {
-            state.modal.publicUrl = rawVal;
-          }
-        };
-        publicUrlInput.onpaste = (e) => {
-          const pasted = (e.clipboardData || window.clipboardData)?.getData("text") || "";
-          const extracted = extractPublicRecipeUrl(pasted);
-          if (extracted) {
-            e.preventDefault();
-            e.target.value = extracted;
-            state.modal.publicUrl = extracted;
-            showToast("Lien recette public extrait automatiquement !");
-          }
+          state.modal.publicUrl = e.target.value;
         };
       }
 
@@ -4015,69 +4023,12 @@ service cloud.firestore {
         };
       }
 
-      const cookGuestsSel = document.getElementById("cook-guests-select");
-      if (cookGuestsSel && state.cookOverlay) {
-        cookGuestsSel.onchange = (e) => {
+      const cookGuests = document.getElementById("cook-guests-select");
+      if (cookGuests && state.cookOverlay) {
+        cookGuests.onchange = (e) => {
           state.cookOverlay.guests = Number(e.target.value) || 4;
           render();
         };
-      }
-
-      const storeQuickAddInput = document.getElementById("store-quick-add-input");
-      if (storeQuickAddInput && state.storeOverlay) {
-        storeQuickAddInput.onkeydown = async (e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            const val = e.target.value.trim();
-            if (!val) return;
-            mergeShoppingItemIntoList(state.shoppingList, {
-              name: val.charAt(0).toUpperCase() + val.slice(1),
-              quantity: 1,
-              unit: "pièce(s)",
-              aisle: guessAisle(val),
-              checked: false
-            });
-            await persistState(true);
-            showToast(`« ${val} » ajouté au rayon ${guessAisle(val)} !`);
-            render();
-          }
-        };
-      }
-    }
-
-    // =========================================================================
-    // 8. EXTRACTION AUTOMATIQUE DES LIENS RECETTES DEPUIS UN TEXTE DE PARTAGE
-    // =========================================================================
-    function extractPublicRecipeUrl(rawText) {
-      const text = String(rawText || "").trim();
-      if (!text) return "";
-
-      const urlMatches = Array.from(text.matchAll(/https?:\/\/[^\s<>"')\]}]+/gi)).map((m) =>
-        m[0].replace(/[.,;!?]+$/g, "")
-      );
-      if (!urlMatches.length) return "";
-
-      const isPromoOrShareInvite = (u) => /\/gw\/share\b|\/share\b|referral|parrainage|voucher|promo/i.test(u);
-      const isRecipeUrl = (u) => /\/recipes?\//i.test(u) && !isPromoOrShareInvite(u);
-
-      const chosen =
-        urlMatches.find((u) => isRecipeUrl(u) && /hellofresh/i.test(u)) ||
-        urlMatches.find(isRecipeUrl) ||
-        urlMatches.find((u) => !isPromoOrShareInvite(u)) ||
-        urlMatches[0];
-
-      try {
-        const parsed = new URL(chosen);
-        const toDelete = [];
-        parsed.searchParams.forEach((_, key) => {
-          if (/^utm_/i.test(key) || /^(fbclid|gclid|sharing_device|sharing_method)$/i.test(key)) {
-            toDelete.push(key);
-          }
-        });
-        toDelete.forEach((k) => parsed.searchParams.delete(k));
-        return parsed.toString();
-      } catch {
-        return chosen.split("?")[0];
       }
     }
 
