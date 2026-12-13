@@ -1773,7 +1773,6 @@
             const firstBrace = windowStr.indexOf("{");
             const lastBrace = windowStr.lastIndexOf("}");
             if (firstBrace !== -1 && lastBrace > firstBrace) {
-              // Extraction ciblée du bloc yields:4 et ingredients depuis le flux RSC
               const yield4Match = windowStr.match(/"yields"\s*:\s*(\[[\s\S]*?\])\s*,\s*"(?:steps|cuisines|allergens|utensils|nutrition|id|name)"/);
               const ingListMatch = windowStr.match(/"ingredients"\s*:\s*(\[[\s\S]*?\])\s*,\s*"(?:yields|allergens|utensils|steps)"/);
               if (yield4Match && ingListMatch) {
@@ -1788,6 +1787,7 @@
       }
 
       // 2. Appel direct à l'API officielle de la fiche recette HelloFresh via son ID (ex: 6ac758f3656d0794cabe0286)
+      // en récupérant le token public embarqué dans le HTML de la page
       const idMatch = cleanUrl.match(/-([a-f0-9]{24})(?:[/?#]|$)/i);
       if (!idMatch) return null;
       const recipeHexId = idMatch[1];
@@ -1803,12 +1803,36 @@
         else if (tld === "ca") { country = "ca"; locale = "fr-CA"; }
       } catch {}
 
+      let bearerToken = "";
+      if (html) {
+        const tokenMatch =
+          html.match(/"access_token"\s*:\s*"([^"]+)"/i) ||
+          html.match(/"token"\s*:\s*"(eyJ[^"]+)"/i) ||
+          html.match(/Bearer\s+(eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+)/);
+        if (tokenMatch) bearerToken = tokenMatch[1];
+      }
+
       const apiUrls = [
         `${hostOrigin}/gw/recipes/recipes/${recipeHexId}?country=${country}&locale=${locale}`,
-        `${hostOrigin}/gw/api/recipes/${recipeHexId}?country=${country}&locale=${locale}`
+        `${hostOrigin}/gw/api/recipes/${recipeHexId}?country=${country}&locale=${locale}`,
+        `https://gw.hellofresh.com/api/recipes/recipes/${recipeHexId}?country=${country}&locale=${locale}`
       ];
 
       for (const apiUrl of apiUrls) {
+        try {
+          const headers = bearerToken ? { Authorization: `Bearer ${bearerToken}`, Accept: "application/json" } : { Accept: "application/json" };
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 7000);
+          const directRes = await fetch(apiUrl, { headers, signal: ctrl.signal });
+          clearTimeout(timer);
+          if (directRes.ok) {
+            const data = await directRes.json();
+            const candidate = data?.yields ? data : data?.data?.yields ? data.data : null;
+            const built = buildRecipeFromHelloFreshPayload(candidate, cleanUrl, fallbackTitle);
+            if (built) return built;
+          }
+        } catch {}
+
         const rawJson = await fetchHtmlViaCorsProxies(apiUrl);
         if (!rawJson) continue;
         try {
@@ -1956,16 +1980,28 @@
     }
 
     async function fetchReadableViaJina(url) {
-      try {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 11000);
-        const res = await fetch(`https://r.jina.ai/${url}`, { signal: ctrl.signal });
-        clearTimeout(timer);
-        if (res.ok) {
-          const txt = await res.text();
-          if (txt && txt.length > 250) return txt;
-        }
-      } catch {}
+      const requestConfigs = [
+        {
+          headers: {
+            "X-Engine": "browser",
+            "X-Wait-For-Selector": "[data-test-id='ingredients-list']",
+            "X-Target-Selector": "main"
+          }
+        },
+        {}
+      ];
+      for (const cfg of requestConfigs) {
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 13000);
+          const res = await fetch(`https://r.jina.ai/${url}`, { ...cfg, signal: ctrl.signal });
+          clearTimeout(timer);
+          if (res.ok) {
+            const txt = await res.text();
+            if (txt && txt.length > 250) return txt;
+          }
+        } catch {}
+      }
       return "";
     }
 
@@ -2240,27 +2276,27 @@
         const aiSourceText = rawSource.slice(startOffset, startOffset + 18000);
         const isHelloFreshUrl = /hellofresh\./i.test(cleanUrl);
         const detectedSourceYield = schemaOrgRecipe?.servings || (isHelloFreshUrl ? 2 : 4);
-
-        // Si __NEXT_DATA__ a déjà extrait les vraies doses officielles 4 personnes, on les utilise directement sans risque d'extrapolation
+        // Si __NEXT_DATA__ ou l'API officielle a déjà extrait les vraies doses du palier 4 personnes, on les utilise directement
         if (nextDataRecipe && nextDataRecipe.ingredients?.length > 1) {
           recipe = nextDataRecipe;
           extractionEngineLabel = nextDataRecipe.extractionSource;
         } else if (hasGeminiKey && (aiSourceText || structuredRecipe)) {
           const structuredHint = structuredRecipe
-            ? `\nDonnées structurées extraites (DÉJÀ MULTIPLIÉES POUR 4 PERSONNES — UTILISE CES QUANTITÉS EXACTES) : ${JSON.stringify({
+            ? `\nDonnées structurées extraites (palier par défaut ${detectedSourceYield} personnes) : ${JSON.stringify({
                 title: structuredRecipe.title,
                 prepTime: structuredRecipe.prepTime,
-                ingredientsFor4Servings: structuredRecipe.ingredients || [],
+                ingredients: structuredRecipe.ingredients || [],
                 stepTitles: (structuredRecipe.steps || []).map((s) => s.text.match(/^\*\*(.+?)\*\*/)?.[1] || "")
               })}`
             : "";
 
-          const promptText = `Tu es un chef et extracteur de recettes. Extrais les VRAIES DOSES POUR 4 PERSONNES ("servings": 4) à partir de la page ci-dessous.
-RÈGLES CRITIQUES SUR LES QUANTITÉS (NE PAS IGNORER) :
-1. Si "ingredientsFor4Servings" est présent dans les données structurées ci-dessous, il contient DÉJÀ les quantités converties pour 4 personnes : recopie ses quantités et unités telles quelles !
-2. Sinon, sur HelloFresh (${isHelloFreshUrl ? "OUI, C'EST UNE FICHE HELLOFRESH" : "fiche web"}), la page brute affiche par défaut les quantités pour **2 PERSONNES** (par exemple 200 g de nouilles = 2 personnes, 1 oignon = 2 personnes). Tu DOIS IMPÉRATIVEMENT **MULTIPLIER PAR 2** toutes les quantités lues dans le texte brut pour obtenir les doses pour **4 PERSONNES** (ex: 200 g -> 400 g, 1 -> 2, 125 g -> 250 g) !
-3. Ignore totalement le tableau "Valeurs nutritionnelles / Par portion pour XXX g" : ne confonds jamais les grammes nutritionnels (ex: 50 g) avec la quantité d'un ingrédient !
-4. Retourne toujours "servings": 4.
+          const promptText = `Tu es un chef et extracteur de recettes. Extrais les VRAIES DOSES DU PALIER 4 PERSONNES ("servings": 4) de cette recette.
+RÈGLES IMPÉRATIVES :
+1. Cherche d'abord dans la page les quantités officielles affichées pour **4 personnes** (le palier 4 personnes de la fiche recette).
+2. Ne multiplie JAMAIS à partir de 1 personne et ne fais JAMAIS de calcul approximatif si les quantités du palier 4 personnes figurent sur la fiche.
+3. Si la page n'affiche que les quantités du palier 2 personnes (${detectedSourceYield === 2 ? "palier 2 personnes détecté" : "vérifie le sélecteur de portions actif"}), convertis uniquement vers le palier 4 personnes en conservant les unités exactes de la fiche (g, ml, pièce(s), sachet(s), etc.).
+4. Ignore totalement le tableau "Valeurs nutritionnelles / Par portion pour XXX g" : ne confonds jamais les grammes nutritionnels (ex: 50 g) avec un ingrédient.
+5. Retourne toujours "servings": 4.
 Règles strictes pour les étapes ("steps") :
 - Extrais UNIQUEMENT les étapes réelles de la recette (de la 1ère à la dernière), SANS ajouter d'étape d'introduction ou de titre "Préparation" fictif qui n'existe pas sur la fiche.
 - Chaque étape doit être une chaîne formatée ainsi :
@@ -2286,7 +2322,7 @@ Renvoie UNIQUEMENT un JSON valide (sans markdown) avec cette structure exacte :
   ]
 }${structuredHint}
 
-Contenu brut de la page (sur HelloFresh, ce texte brut correspond à l'onglet 2 personnes : multiplie par 2 si ingredientsFor4Servings n'est pas fourni) :
+Contenu de la page :
 ${aiSourceText || JSON.stringify(structuredRecipe)}`;
 
           const modelsToTry = Array.from(
