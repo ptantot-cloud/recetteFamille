@@ -735,6 +735,7 @@
       pendingDuplicateImport: null,
       cookOverlay: null,
       storeOverlay: null,
+      confirmRemoveMeal: null,
       toast: null
     };
 
@@ -775,6 +776,7 @@
     let fbDb = null;
     let fbUnsubscribe = null;
     let isApplyingRemoteSnapshot = false;
+    let lastLocalMutationAt = 0;
     let wakeLockSentinel = null;
 
     async function requestStoreWakeLock() {
@@ -821,14 +823,15 @@
         try {
           const { doc, setDoc } = window.__FB_SDK__;
           const ref = doc(fbDb, "popote_households", state.householdCode);
+          lastLocalMutationAt = Date.now();
           await setDoc(ref, {
             householdCode: state.householdCode,
             recipes: state.recipes,
-            weeklyPlans: state.weeklyPlans,
+            weeklyPlans: JSON.parse(JSON.stringify(state.weeklyPlans || {})),
             shoppingList: state.shoppingList,
             savedShoppingLists: state.savedShoppingLists || [],
             updatedAt: new Date().toISOString()
-          }, { merge: true });
+          });
           state.syncStatus = "connected";
         } catch (err) {
           console.warn("Erreur écriture Firestore :", err);
@@ -920,6 +923,7 @@
           ref,
           (docSnap) => {
             if (!docSnap.exists() || docSnap.metadata.hasPendingWrites) return;
+            if (Date.now() - lastLocalMutationAt < 1500) return;
             const remote = docSnap.data() || {};
             isApplyingRemoteSnapshot = true;
             if (Array.isArray(remote.recipes) && remote.recipes.length) state.recipes = remote.recipes;
@@ -2632,12 +2636,29 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                             ${slot.icon} ${slot.label} · ${entry.guests || 4}p
                           </span>
                           <button
-                            data-action="remove-meal"
+                            data-action="ask-remove-meal"
                             data-day="${dIdx}"
                             data-slot="${slot.key}"
                             title="Retirer du planning"
                             class="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition"
                           >✕</button>
+                          ${state.confirmRemoveMeal?.dayIndex === dIdx && state.confirmRemoveMeal?.slotKey === slot.key ? `
+                            <div onclick="event.stopPropagation()" class="absolute inset-0 bg-slate-950/85 backdrop-blur-2xs flex flex-col items-center justify-center p-2 text-center gap-1.5 z-10 animate-fade">
+                              <span class="text-[11px] font-bold text-white leading-tight">Retirer ce repas ?</span>
+                              <div class="flex items-center gap-1.5">
+                                <button
+                                  data-action="confirm-remove-meal"
+                                  data-day="${dIdx}"
+                                  data-slot="${slot.key}"
+                                  class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold shadow-xs transition"
+                                >Retirer</button>
+                                <button
+                                  data-action="cancel-remove-meal"
+                                  class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 text-[11px] font-semibold transition"
+                                >Non</button>
+                              </div>
+                            </div>
+                          ` : ""}
                         </div>
                         <div class="p-2.5 flex-1 min-h-0 flex flex-col justify-between gap-1.5">
                           <div data-action="open-detail" data-id="${rec.id}" class="text-xs font-bold text-slate-800 hover:text-indigo-700 line-clamp-2 cursor-pointer leading-snug">
@@ -2647,27 +2668,6 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                             <button data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="text-[11px] font-semibold text-slate-400 hover:text-indigo-600">
                               Changer
                             </button>
-                            <div class="flex items-center gap-1">
-                              <button
-                                data-action="step-meal-guests"
-                                data-day="${dIdx}"
-                                data-slot="${slot.key}"
-                                data-delta="-1"
-                                title="Moins de convives"
-                                aria-label="Moins de convives"
-                                class="w-5 h-5 rounded-md bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-700 text-[11px] font-extrabold flex items-center justify-center transition"
-                              >−</button>
-                              <span class="text-[11px] font-bold text-slate-700 tabular-nums px-0.5">${entry.guests || 4}p</span>
-                              <button
-                                data-action="step-meal-guests"
-                                data-day="${dIdx}"
-                                data-slot="${slot.key}"
-                                data-delta="1"
-                                title="Plus de convives"
-                                aria-label="Plus de convives"
-                                class="w-5 h-5 rounded-md bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-700 text-[11px] font-extrabold flex items-center justify-center transition"
-                              >+</button>
-                            </div>
                             <button data-action="start-cook" data-id="${rec.id}" data-guests="${entry.guests || 4}" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold">
                               👨‍🍳 Cuisiner
                             </button>
@@ -2963,48 +2963,21 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                     ${meals.map((m) => {
                       const checked = state.selectedShoppingMealKeys.has(m.key);
                       return `
-                        <div
-                          class="p-2.5 rounded-xl border transition flex items-center gap-2.5 ${
+                        <button
+                          data-action="toggle-shop-meal"
+                          data-key="${m.key}"
+                          class="p-2.5 rounded-xl border text-left transition flex items-center gap-2.5 ${
                             checked ? "border-indigo-500 bg-indigo-50/70" : "border-slate-200 bg-white hover:bg-slate-50"
                           }"
                         >
-                          <button
-                            data-action="toggle-shop-meal"
-                            data-key="${m.key}"
-                            class="flex items-center gap-2.5 flex-1 min-w-0 text-left"
-                          >
-                            <span class="w-5 h-5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 ${
-                              checked ? "bg-indigo-600 text-white" : "border border-slate-300 text-transparent"
-                            }">✓</span>
-                            <div class="min-w-0 flex-1">
-                              <div class="text-[11px] font-bold text-indigo-700">${m.dayLabel} ${m.dateShort} · ${m.slotIcon} ${m.slotLabel}</div>
-                              <div class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(m.recipe.title)}</div>
-                            </div>
-                          </button>
-                          <div class="flex items-center gap-1 shrink-0 bg-white/90 border border-indigo-200/80 rounded-lg px-1 py-0.5">
-                            <button
-                              data-action="step-shop-meal-guests"
-                              data-week="${m.weekIso}"
-                              data-day="${m.dayIndex}"
-                              data-slot="${m.slotKey}"
-                              data-delta="-1"
-                              title="Moins de personnes"
-                              aria-label="Moins de personnes"
-                              class="w-5 h-5 rounded hover:bg-indigo-100 text-indigo-800 text-xs font-extrabold flex items-center justify-center transition"
-                            >−</button>
-                            <span class="text-[11px] font-bold text-indigo-900 tabular-nums px-1">${m.guests}p</span>
-                            <button
-                              data-action="step-shop-meal-guests"
-                              data-week="${m.weekIso}"
-                              data-day="${m.dayIndex}"
-                              data-slot="${m.slotKey}"
-                              data-delta="1"
-                              title="Plus de personnes"
-                              aria-label="Plus de personnes"
-                              class="w-5 h-5 rounded hover:bg-indigo-100 text-indigo-800 text-xs font-extrabold flex items-center justify-center transition"
-                            >+</button>
+                          <span class="w-5 h-5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 ${
+                            checked ? "bg-indigo-600 text-white" : "border border-slate-300 text-transparent"
+                          }">✓</span>
+                          <div class="min-w-0 flex-1">
+                            <div class="text-[11px] font-bold text-indigo-700">${m.dayLabel} ${m.dateShort} · ${m.slotIcon} ${m.slotLabel} · ${m.guests}p</div>
+                            <div class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(m.recipe.title)}</div>
                           </div>
-                        </div>
+                        </button>
                       `;
                     }).join("")}
                   </div>
@@ -3833,39 +3806,38 @@ service cloud.firestore {
             state.modal = null;
             await persistState(true);
             render();
-          } else if (action === "step-meal-guests") {
+          } else if (action === "ask-remove-meal") {
+            state.confirmRemoveMeal = {
+              dayIndex: Number(el.getAttribute("data-day")),
+              slotKey: el.getAttribute("data-slot")
+            };
+            render();
+          } else if (action === "cancel-remove-meal") {
+            state.confirmRemoveMeal = null;
+            render();
+          } else if (action === "confirm-remove-meal") {
             const dayIndex = Number(el.getAttribute("data-day"));
             const slotKey = el.getAttribute("data-slot");
-            const delta = Number(el.getAttribute("data-delta")) || 0;
             const curPlan = { ...(state.weeklyPlans[state.selectedWeekMonday] || {}) };
-            const entry = curPlan[`${dayIndex}-${slotKey}`];
-            if (entry) {
-              const nextGuests = Math.max(1, Math.min(20, (Number(entry.guests) || 4) + delta));
-              curPlan[`${dayIndex}-${slotKey}`] = { ...entry, guests: nextGuests };
-              state.weeklyPlans[state.selectedWeekMonday] = curPlan;
-              await persistState(true);
-              render();
-            }
-          } else if (action === "step-shop-meal-guests") {
-            const weekIso = el.getAttribute("data-week");
-            const dayIndex = Number(el.getAttribute("data-day"));
-            const slotKey = el.getAttribute("data-slot");
-            const delta = Number(el.getAttribute("data-delta")) || 0;
-            const targetPlan = { ...(state.weeklyPlans[weekIso] || {}) };
-            const entry = targetPlan[`${dayIndex}-${slotKey}`];
-            if (entry) {
-              const nextGuests = Math.max(1, Math.min(20, (Number(entry.guests) || 4) + delta));
-              targetPlan[`${dayIndex}-${slotKey}`] = { ...entry, guests: nextGuests };
-              state.weeklyPlans[weekIso] = targetPlan;
-              await persistState(true);
-              render();
-            }
+            delete curPlan[`${dayIndex}-${slotKey}`];
+            state.weeklyPlans = {
+              ...state.weeklyPlans,
+              [state.selectedWeekMonday]: curPlan
+            };
+            state.confirmRemoveMeal = null;
+            await persistState(true);
+            showToast("Repas retiré du planning.");
+            render();
           } else if (action === "remove-meal") {
             const dayIndex = Number(el.getAttribute("data-day"));
             const slotKey = el.getAttribute("data-slot");
             const curPlan = { ...(state.weeklyPlans[state.selectedWeekMonday] || {}) };
             delete curPlan[`${dayIndex}-${slotKey}`];
-            state.weeklyPlans[state.selectedWeekMonday] = curPlan;
+            state.weeklyPlans = {
+              ...state.weeklyPlans,
+              [state.selectedWeekMonday]: curPlan
+            };
+            state.confirmRemoveMeal = null;
             await persistState(true);
             render();
           } else if (action === "filter-cat") {
