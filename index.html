@@ -967,24 +967,27 @@
       const urlMatches = txt.match(/https?:\/\/[^\s<>"')\]]+/gi) || [];
       if (urlMatches.length === 0) return txt;
 
-      const recipeUrl =
-        urlMatches.find((u) => /\/recipes?\//i.test(u)) ||
-        urlMatches.find((u) => !/\/gw\/share\//i.test(u)) ||
-        urlMatches[0];
+      const cleanedUrls = urlMatches.map((u) => u.replace(/[.,;:!?]+$/g, ""));
+      const isPromoOrReferral = (u) =>
+        /\/gw\/share\/|\/plans\b|\/referral|\/parrainage|\/invite|app\.adjust|onelink\.me|bit\.ly/i.test(u);
 
-      const cleanedPunct = recipeUrl.replace(/[.,;!?]+$/g, "");
+      const recipeUrl =
+        cleanedUrls.find((u) => !isPromoOrReferral(u) && /\/(?:recipes?|recettes?|plats?|dishes?)\//i.test(u)) ||
+        cleanedUrls.find((u) => !isPromoOrReferral(u)) ||
+        cleanedUrls[0];
+
       try {
-        const parsed = new URL(cleanedPunct);
+        const parsed = new URL(recipeUrl);
         const dropParams = [];
         parsed.searchParams.forEach((_v, k) => {
-          if (/^utm_/i.test(k) || /^sharing_/i.test(k)) {
+          if (/^(?:utm_|sharing_|c|hs|ref|gclid|fbclid|mc_|icid|s_kwcid)/i.test(k)) {
             dropParams.push(k);
           }
         });
         dropParams.forEach((k) => parsed.searchParams.delete(k));
         return parsed.toString();
       } catch {
-        return cleanedPunct.split("?")[0];
+        return recipeUrl.split("?")[0];
       }
     }
 
@@ -1468,20 +1471,20 @@
 
       const parsedServings = parseFloat(String(recipe.servings ?? "").replace(",", "."));
       const scaleFactor =
-        Number.isFinite(parsedServings) && parsedServings > 0 && parsedServings !== TARGET_HOUSEHOLD_SERVINGS
-          ? TARGET_HOUSEHOLD_SERVINGS / parsedServings
+        Number.isFinite(parsedServings) && parsedServings > 0 && parsedServings !== 4
+          ? 4 / parsedServings
           : 1;
 
       const normalizedIngredients = (Array.isArray(recipe.ingredients) ? recipe.ingredients : [])
         .map((ing) => {
           const rawQty = Number(ing.quantity);
-          const scaledQty = Number.isFinite(rawQty) && rawQty > 0
+          const exactQty = Number.isFinite(rawQty) && rawQty > 0
             ? Math.round(rawQty * scaleFactor * 100) / 100
             : 1;
           const cleanName = String(ing.name || "Ingrédient").replace(/\s+/g, " ").trim();
           return {
             name: cleanName,
-            quantity: scaledQty,
+            quantity: exactQty,
             unit: String(ing.unit || "pièce(s)").trim() || "pièce(s)",
             aisle: ing.aisle || guessAisle(cleanName)
           };
@@ -2040,14 +2043,12 @@
               })}`
             : "";
 
-          const promptText = `Tu es un chef et extracteur de recettes. Extrais la recette complète à partir du contenu ci-dessous IMPÉRATIVEMENT pour 4 PERSONNES ("servings": 4).
-RÈGLE ABSOLUE SUR LES QUANTITÉS (4 PERSONNES) :
-- Chaque quantité dans "ingredients" DOIT être la quantité totale exacte pour 4 personnes.
-- Si la recette source est indiquée pour 2 personnes / 2 portions, MULTIPLIE TOUTES LES QUANTITÉS PAR 2 pour obtenir 4 personnes.
-- Si la recette source est indiquée pour 4 personnes / 4 portions, garde exactement les quantités pour 4 personnes.
-- Si la recette source est indiquée pour un autre nombre N de personnes (ex. 1, 3, 6), adapte proportionnellement par (4 / N) pour 4 personnes.
-- Indique toujours "servings": 4 dans le JSON retourné.
-
+          const promptText = `Tu es un chef et extracteur de recettes. Extrais la recette complète à partir du contenu ci-dessous IMPÉRATIVEMENT CALIBRÉE POUR 4 PERSONNES ("servings": 4).
+RÈGLE OBLIGATOIRE SUR LES PORTIONS (4 PERSONNES) :
+- Toutes les quantités retournées dans "ingredients" DOIVENT correspondre à 4 personnes (4 portions).
+- Si la page source affiche un sélecteur de portions (ex. 2, 3, 4 personnes) ou des tableaux de quantités par nombre de personnes, sélectionne impérativement la colonne/valeur pour 4 personnes.
+- Si la recette source est uniquement rédigée pour 2 personnes (ou un autre nombre N de personnes différent de 4), MULTIPLIE toutes les quantités par (4 / N) (par exemple × 2 si 2 personnes) pour obtenir les doses exactes pour 4 personnes.
+- Retourne toujours "servings": 4.
 Règles strictes pour les étapes ("steps") :
 - Extrais UNIQUEMENT les étapes réelles de la recette (de la 1ère à la dernière), SANS ajouter d'étape d'introduction ou de titre "Préparation" fictif qui n'existe pas sur la fiche.
 - Chaque étape doit être une chaîne formatée ainsi :
@@ -2178,7 +2179,7 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                     title: parsed.title,
                     subtitle: parsed.subtitle || "Recette extraite par Gemini (4 personnes)",
                     prepTime: finalPrepTime,
-                    servings: Number(parsed.servings) || TARGET_HOUSEHOLD_SERVINGS,
+                    servings: Number(parsed.servings) || 4,
                     categories: finalTags,
                     image: resolvedImg,
                     sourceUrl: cleanUrl,
@@ -4411,7 +4412,34 @@ service cloud.firestore {
 
       const pubUrlInp = document.getElementById("import-public-url");
       if (pubUrlInp && state.modal?.type === "import") {
-        pubUrlInp.oninput = (e) => { state.modal.publicUrl = e.target.value; };
+        const syncCleanUrlField = (rawVal, notify = false) => {
+          const detectedTitle = extractSharedRecipeTitle(rawVal);
+          const cleanedUrl = extractPublicRecipeUrl(rawVal);
+          if (detectedTitle && !state.modal.pasteTitle) {
+            state.modal.pasteTitle = detectedTitle;
+          }
+          if (cleanedUrl && /^https?:\/\//i.test(cleanedUrl) && cleanedUrl !== rawVal.trim()) {
+            state.modal.publicUrl = cleanedUrl;
+            pubUrlInp.value = cleanedUrl;
+            if (notify) {
+              showToast("🔗 Lien public de la recette extrait automatiquement !");
+            }
+          } else {
+            state.modal.publicUrl = rawVal;
+          }
+        };
+
+        pubUrlInp.oninput = (e) => {
+          syncCleanUrlField(e.target.value, false);
+        };
+
+        pubUrlInp.onpaste = (e) => {
+          const pasted = (e.clipboardData || window.clipboardData)?.getData("text");
+          if (pasted) {
+            e.preventDefault();
+            syncCleanUrlField(pasted, true);
+          }
+        };
       }
 
       const pasteTitleInp = document.getElementById("import-paste-title");
