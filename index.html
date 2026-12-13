@@ -1611,15 +1611,16 @@
 
     async function discoverAvailableGeminiModels(apiKey) {
       const cleanKey = String(apiKey || "").trim();
-      const fallbackList = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+      const fastDefaults = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
       const custom = (state.geminiModelOverride || "").trim().replace(/^models\//i, "");
+      const baseList = Array.from(new Set([...(custom ? [custom] : []), ...fastDefaults]));
       const cacheKey = `${cleanKey}::${custom}`;
       if (geminiModelCache.has(cacheKey)) {
         return geminiModelCache.get(cacheKey);
       }
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 4500);
+        const timer = setTimeout(() => controller.abort(), 2200);
         const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models", {
           headers: { "x-goog-api-key": cleanKey },
           signal: controller.signal,
@@ -1627,7 +1628,7 @@
         });
         clearTimeout(timer);
         if (!res.ok) {
-          return custom ? [custom, ...fallbackList] : fallbackList;
+          return baseList;
         }
         const data = await res.json();
         const models = (data.models || [])
@@ -1645,11 +1646,11 @@
           return a.includes("preview") === b.includes("preview") ? 0 : a.includes("preview") ? 1 : -1;
         });
 
-        const combined = Array.from(new Set([...(custom ? [custom] : []), ...sorted, ...fallbackList])).slice(0, 5);
+        const combined = Array.from(new Set([...baseList, ...sorted])).slice(0, 5);
         geminiModelCache.set(cacheKey, combined);
         return combined;
       } catch {
-        return custom ? [custom, ...fallbackList] : fallbackList;
+        return baseList;
       }
     }
 
@@ -1737,10 +1738,23 @@
       try {
         const cleanGeminiKey = String(state.geminiApiKey || "").trim();
         const hasGeminiKey = !!cleanGeminiKey;
+        const fastModels = Array.from(
+          new Set([
+            ...((state.geminiModelOverride || "").trim().replace(/^models\//i, "") ? [(state.geminiModelOverride || "").trim().replace(/^models\//i, "")] : []),
+            "gemini-2.5-flash",
+            "gemini-2.0-flash",
+            "gemini-1.5-flash"
+          ])
+        );
         const [html, readableMd, geminiModels] = await Promise.all([
           fetchHtmlViaCorsProxies(cleanUrl),
           fetchReadableViaJina(cleanUrl),
-          hasGeminiKey ? discoverAvailableGeminiModels(cleanGeminiKey) : Promise.resolve([])
+          hasGeminiKey
+            ? Promise.race([
+                discoverAvailableGeminiModels(cleanGeminiKey),
+                new Promise((resolve) => setTimeout(() => resolve(fastModels), 1200))
+              ])
+            : Promise.resolve([])
         ]);
         const bestPhoto = html ? extractBestImageFromHtml(html) : "";
 
@@ -1777,16 +1791,16 @@
 
           const promptText = `Tu es un chef cuisinier français. Extrais et structure proprement UNIQUEMENT la recette culinaire depuis cette page web (${cleanUrl}), en recalibrant toutes les quantités d'ingrédients pour 4 personnes (si la page est pour 2 personnes, multiplie par 2). Choisis obligatoirement 2 à 4 tags pertinents parmi : Asiatique, Italien, Mexicain, Méditerranéen, Français, Indien, Volaille, Bœuf, Porc, Canard, Poisson, Végétarien, Rapide, Familial, Printemps, Été, Automne, Hiver. Si une URL d'image de plat claire est présente dans le texte, indique-la dans imageUrl. Supprime tout le bruit web (menus, publicités, allergènes, tableau nutritionnel, mentions légales). Réponds UNIQUEMENT en JSON valide (sans markdown) : {"title":"...","subtitle":"...","prepTime":30,"categories":["Volaille","Familial"],"imageUrl":"","ingredients":[{"name":"Blancs de poulet","quantity":500,"unit":"g"}],"steps":[{"text":"...","timerMinutes":5}]}.${structuredHint}\nContenu de la page :\n${aiSourceText}`;
 
-          const modelsToTry = geminiModels.slice(0, 5);
+          const modelsToTry = Array.from(new Set([...(geminiModels || []), ...fastModels])).slice(0, 4);
           for (let mIdx = 0; mIdx < modelsToTry.length; mIdx++) {
             const modelName = modelsToTry[mIdx];
             let modelSucceeded = false;
-            const maxAttempts = mIdx === 0 ? 2 : 1;
+            const maxAttempts = 2;
 
             for (let attempt = 0; attempt < maxAttempts; attempt++) {
               try {
                 if (attempt > 0) {
-                  await new Promise((r) => setTimeout(r, 900));
+                  await new Promise((r) => setTimeout(r, 450));
                 }
                 const gemCtrl = new AbortController();
                 const gemTimer = setTimeout(() => gemCtrl.abort(new Error("Délai dépassé côté Gemini")), 25000);
@@ -1844,6 +1858,10 @@
                 const parsed = JSON.parse(cleanedJson);
 
                 if (parsed.title && Array.isArray(parsed.ingredients) && parsed.ingredients.length) {
+                  geminiModelCache.set(`${cleanGeminiKey}::${(state.geminiModelOverride || "").trim().replace(/^models\//i, "")}`, [
+                    modelName,
+                    ...modelsToTry.filter((x) => x !== modelName)
+                  ]);
                   const mdFallback = readableMd ? parseReadableMarkdownRecipe(readableMd, cleanUrl, candidateTitle) : null;
                   const resolvedImg =
                     (typeof parsed.imageUrl === "string" && /^https?:\/\//i.test(parsed.imageUrl.trim()) && !/icon|logo|avatar|1x1/i.test(parsed.imageUrl)
