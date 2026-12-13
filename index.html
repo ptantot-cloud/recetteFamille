@@ -1595,7 +1595,7 @@
         let found = null;
         function walk(node, depth = 0) {
           if (!node || typeof node !== "object" || depth > 14 || found) return;
-          if (Array.isArray(node.ingredients) && Array.isArray(node.steps) && node.name) {
+          if (Array.isArray(node.ingredients) && Array.isArray(node.yields) && node.yields.length && node.name) {
             found = node;
             return;
           }
@@ -1604,18 +1604,27 @@
         walk(data);
         if (!found) return null;
 
-        const yieldBlock = (found.yields || []).find((y) => Number(y.yields) === 4) || (found.yields || [])[0];
+        // Sélectionner en priorité absolue le palier officiel 4 personnes (vraies doses de la fiche)
+        const yield4 = (found.yields || []).find((y) => Number(y.yields) === 4);
+        const yield2 = (found.yields || []).find((y) => Number(y.yields) === 2);
+        const yieldBlock = yield4 || yield2 || (found.yields || [])[0];
         const baseYield = Number(yieldBlock?.yields || 4) || 4;
-        const yieldFactor = baseYield > 0 && baseYield !== 4 ? 4 / baseYield : 1;
+        const yieldFactor = yield4 ? 1 : (baseYield > 0 && baseYield !== 4 ? 4 / baseYield : 1);
+
         const ingMap = new Map();
-        for (const ing of found.ingredients || []) ingMap.set(ing.id, ing.name);
+        for (const ing of found.ingredients || []) ingMap.set(ing.id, ing);
+
         const ingredients = (yieldBlock?.ingredients || []).map((yi) => {
-          const name = ingMap.get(yi.id) || yi.name || "Ingrédient";
-          const rawAmount = Number(yi.amount) || 1;
+          const meta = ingMap.get(yi.id) || {};
+          const name = meta.name || yi.name || "Ingrédient";
+          const rawAmount = yi.amount !== null && yi.amount !== undefined ? Number(yi.amount) : NaN;
+          const exactAmount = Number.isFinite(rawAmount) && rawAmount > 0
+            ? Math.round(rawAmount * yieldFactor * 100) / 100
+            : 1;
           return {
             name,
-            quantity: Math.round(rawAmount * yieldFactor * 100) / 100,
-            unit: yi.unit || "pièce(s)",
+            quantity: exactAmount,
+            unit: yi.unit || meta.unit || "pièce(s)",
             aisle: guessAisle(name)
           };
         });
@@ -1635,12 +1644,13 @@
         return normalizeRecipeForFourServings({
           id: `hf-next-${Date.now()}`,
           title,
-          subtitle: found.headline || "Importée depuis HelloFresh",
+          subtitle: found.headline || "Importée depuis HelloFresh (doses officielles 4 pers.)",
           prepTime,
           servings: 4,
           categories: inferRecipeTags(title, found.headline || "", ingredients, prepTime, (found.cuisines || []).map((c) => c.name)),
           image: /^https?:\/\//i.test(img) ? img : "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80",
           sourceUrl,
+          extractionSource: yield4 ? "✅ Doses officielles 4 pers. (fiche recette)" : "⚠️ Doses ajustées depuis fiche 2 pers.",
           ingredients,
           steps
         });
@@ -1977,6 +1987,16 @@
         render();
       }
 
+      // Construire l'URL avec ?yields=4 pour les fiches HelloFresh afin d'obtenir les vraies doses 4 personnes
+      let fetchUrlWithFourYields = cleanUrl;
+      try {
+        const uObj = new URL(cleanUrl);
+        if (/hellofresh\./i.test(uObj.hostname) && !uObj.searchParams.has("yields")) {
+          uObj.searchParams.set("yields", "4");
+          fetchUrlWithFourYields = uObj.toString();
+        }
+      } catch {}
+
       try {
         const cleanGeminiKey = cleanGeminiApiKeyValue(state.geminiApiKey);
         const hasGeminiKey = !!cleanGeminiKey;
@@ -1989,8 +2009,8 @@
           ])
         );
         const [html, readableMd, geminiModels] = await Promise.all([
-          fetchHtmlViaCorsProxies(cleanUrl),
-          fetchReadableViaJina(cleanUrl),
+          fetchHtmlViaCorsProxies(fetchUrlWithFourYields),
+          fetchReadableViaJina(fetchUrlWithFourYields),
           hasGeminiKey
             ? Promise.race([
                 discoverAvailableGeminiModels(cleanGeminiKey),
@@ -2000,9 +2020,10 @@
         ]);
         const bestPhoto = html ? extractBestImageFromHtml(html) : "";
 
-        const structuredRecipe = html
-          ? (parseSchemaOrgRecipeFromHtml(html, cleanUrl, sharedTitle) || parseNextDataRecipeFromHtml(html, cleanUrl, sharedTitle))
-          : null;
+        // Priorité à __NEXT_DATA__ (contient les vraies quantités officielles pour 4 personnes) avant JSON-LD (souvent figé sur 2 pers.)
+        const nextDataRecipe = html ? parseNextDataRecipeFromHtml(html, cleanUrl, sharedTitle) : null;
+        const schemaOrgRecipe = html ? parseSchemaOrgRecipeFromHtml(html, cleanUrl, sharedTitle) : null;
+        const structuredRecipe = nextDataRecipe || schemaOrgRecipe;
         const domExtractedIngredients = html ? extractIngredientsFromHtmlDom(html) : [];
         const domExtractedSteps = html ? extractStepsFromHtmlDom(html) : [];
 
@@ -2032,22 +2053,26 @@
         const startOffset = focusedStart > 800 ? Math.max(0, focusedStart - 800) : 0;
         const aiSourceText = rawSource.slice(startOffset, startOffset + 18000);
 
-        if (hasGeminiKey && (aiSourceText || structuredRecipe)) {
+        // Si __NEXT_DATA__ a déjà extrait les vraies doses officielles 4 personnes, on les utilise directement sans risque d'extrapolation
+        if (nextDataRecipe && nextDataRecipe.ingredients?.length > 1 && nextDataRecipe.extractionSource?.startsWith("✅")) {
+          recipe = nextDataRecipe;
+          extractionEngineLabel = nextDataRecipe.extractionSource;
+        } else if (hasGeminiKey && (aiSourceText || structuredRecipe)) {
           const structuredHint = structuredRecipe
-            ? `\nDonnées structurées détectées sur la page (conserve impérativement les titres de chaque étape sans ajouter d'étape "Préparation" fictive) : ${JSON.stringify({
+            ? `\nDonnées structurées détectées sur la page (ATTENTION : vérifie si ces quantités sont pour 2 ou 4 personnes, ne multiplie JAMAIS par 4 à partir de 2 personnes !) : ${JSON.stringify({
                 title: structuredRecipe.title,
                 prepTime: structuredRecipe.prepTime,
-                ingredientsCount: structuredRecipe.ingredients?.length || 0,
-                stepsCount: structuredRecipe.steps?.length || 0,
+                detectedIngredients: structuredRecipe.ingredients || [],
                 stepTitles: (structuredRecipe.steps || []).map((s) => s.text.match(/^\*\*(.+?)\*\*/)?.[1] || "")
               })}`
             : "";
 
-          const promptText = `Tu es un chef et extracteur de recettes. Extrais la recette complète à partir du contenu ci-dessous IMPÉRATIVEMENT CALIBRÉE POUR 4 PERSONNES ("servings": 4).
-RÈGLE OBLIGATOIRE SUR LES PORTIONS (4 PERSONNES) :
-- Toutes les quantités retournées dans "ingredients" DOIVENT correspondre à 4 personnes (4 portions).
-- Si la page source affiche un sélecteur de portions (ex. 2, 3, 4 personnes) ou des tableaux de quantités par nombre de personnes, sélectionne impérativement la colonne/valeur pour 4 personnes.
-- Si la recette source est uniquement rédigée pour 2 personnes (ou un autre nombre N de personnes différent de 4), MULTIPLIE toutes les quantités par (4 / N) (par exemple × 2 si 2 personnes) pour obtenir les doses exactes pour 4 personnes.
+          const promptText = `Tu es un chef et extracteur de recettes. Extrais les VRAIES DOSES OFFICIELLES POUR 4 PERSONNES ("servings": 4) à partir de la page ci-dessous.
+RÈGLES IMPÉRATIVES SUR LES QUANTITÉS (NE JAMAIS EXTRAPOLER À PARTIR DE 1) :
+- Cherche dans le contenu les vraies quantités affichées pour 4 personnes (ex. sélecteur "4 personnes", tableau de portions "4", ou colonne 4 personnes).
+- ATTENTION : sur HelloFresh et la plupart des sites, les quantités par défaut affichées dans le texte sont pour 2 PERSONNES (et JAMAIS pour 1 personne !).
+- Donc si tu ne vois que les quantités pour 2 personnes, multiplie par 2 (et JAMAIS par 4 !) pour obtenir 4 personnes, tout en respectant les conditionnements réalistes (ex. 1 sachet d'épices pour 2 devient 2 sachets pour 4, 250g devient 500g).
+- Si la page affiche déjà les quantités pour 4 personnes, recopie-les EXACTEMENT sans les multiplier.
 - Retourne toujours "servings": 4.
 Règles strictes pour les étapes ("steps") :
 - Extrais UNIQUEMENT les étapes réelles de la recette (de la 1ère à la dernière), SANS ajouter d'étape d'introduction ou de titre "Préparation" fictif qui n'existe pas sur la fiche.
