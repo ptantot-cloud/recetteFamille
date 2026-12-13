@@ -557,6 +557,15 @@
     const urlParams = new URLSearchParams(window.location.search);
     const savedCfg = loadSavedConfig();
     const savedData = loadSavedState();
+    const DEFAULT_FIREBASE_CONFIG_JSON = JSON.stringify({
+      apiKey: "AIzaSyAhFmPcIqw6JNYzhn7GXu9Xb3odp7pMhi8",
+      authDomain: "recettefamilletantot.firebaseapp.com",
+      projectId: "recettefamilletantot",
+      storageBucket: "recettefamilletantot.firebasestorage.app",
+      messagingSenderId: "821728171463",
+      appId: "1:821728171463:web:95dad5b19974e2c022b5e2",
+      measurementId: "G-3MBF9MVVET"
+    }, null, 2);
 
     const state = {
       activeTab: "planning",
@@ -572,8 +581,8 @@
       savedShoppingLists: Array.isArray(savedData?.savedShoppingLists) ? savedData.savedShoppingLists : [],
       recipeCategoryFilter: "Toutes",
       recipeSearchFilter: "",
-      householdCode: (urlParams.get("foyer") || savedCfg.householdCode || "FAMILLE-POPOTE").toUpperCase(),
-      firebaseConfigJson: savedCfg.firebaseConfigJson || "",
+      householdCode: (urlParams.get("foyer") || savedCfg.householdCode || "FAMILLE-TANTOT").toUpperCase(),
+      firebaseConfigJson: savedCfg.firebaseConfigJson || DEFAULT_FIREBASE_CONFIG_JSON,
       tavilyApiKey: savedCfg.tavilyApiKey || "",
       geminiApiKey: savedCfg.geminiApiKey || "",
       geminiModelOverride: savedCfg.geminiModelOverride || "",
@@ -602,7 +611,6 @@
     function sanitizeErrorMessage(raw, fallback = "Une erreur est survenue.") {
       const str = String(raw || "").trim();
       if (!str) return fallback;
-      // Éviter d'afficher du JSON brut ou tronqué directement dans l'UI
       const noJson = str
         .replace(/\{\s*"error"\s*:[\s\S]*$/i, "")
         .replace(/^\{\s*"[^"]*"\s*:/, "")
@@ -654,7 +662,7 @@
         .replace(/[^A-Z0-9_-]/g, "-")
         .replace(/-+/g, "-")
         .replace(/^-|-$/g, "");
-      return cleaned || "FAMILLE-POPOTE";
+      return cleaned || "FAMILLE-TANTOT";
     }
 
     function waitForFirebaseSdk(timeoutMs = 5000) {
@@ -724,7 +732,6 @@
         cloudDb = db;
         const ref = doc(db, "popote_households", activeCode);
 
-        // Vérifier/initialiser le document distant et récupérer l'état actuel si présent
         let initialSnap;
         try {
           initialSnap = await getDoc(ref);
@@ -822,7 +829,7 @@
       try {
         const sdk = await waitForFirebaseSdk(2000);
         if (!sdk) return;
-        const { getFirestore, doc, setDoc } = sdk;
+        const { doc, setDoc } = sdk;
         const db = cloudDb;
         const ref = doc(db, "popote_households", normalizeHouseholdCode(state.householdCode));
         await setDoc(ref, {
@@ -895,7 +902,135 @@
       if (val === null || val === undefined || val === "") return "";
       const num = Number(val);
       if (Number.isNaN(num)) return String(val);
-      return Number.isInteger(num) ? String(num) : num.toFixed(1).replace(/\.0$/, "");
+      const rounded = Math.round(num * 100) / 100;
+      const str = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+      return str.replace(".", ",");
+    }
+
+    function formatQuantityCapsule(rawQty, rawUnit) {
+      const parsed = normalizeUnitToBase(rawUnit, rawQty);
+      const baseAmount = parsed.family === "unit" ? Number(rawQty) || 0 : parsed.baseQty;
+      const converted = formatConvertedQuantity(parsed.family, baseAmount, parsed.displayUnit);
+      const qtyStr = formatQty(converted.quantity);
+      const unitStr = String(converted.unit || "").trim();
+      return qtyStr ? (unitStr ? `${qtyStr} ${unitStr}` : qtyStr) : unitStr;
+    }
+
+    function normalizeIngredientNameKey(name) {
+      return String(name || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\b(de|du|des|la|le|les|l'|d')\b/g, " ")
+        .replace(/\b(frais|fraiche|fraiches|frais|bio|rouge|rouges|blanc|blanche|blanches|jaune|jaunes|vert|verte|vertes|doux|douce|douces|entier|entiere|entieres|moulu|moulue|hache|hachee|rapee|rapes)\b/g, " ")
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim()
+        .split(/\s+/)
+        .map((word) => {
+          if (word.length <= 2) return word;
+          if (/aux$/.test(word)) return word.slice(0, -3) + "al";
+          if (/eux$/.test(word)) return word.slice(0, -1);
+          if (/s$/.test(word) && !/ss$/.test(word)) return word.slice(0, -1);
+          return word;
+        })
+        .join(" ");
+    }
+
+    function normalizeUnitToBase(rawUnit, rawQty) {
+      const qty = Number(rawQty) || 0;
+      const u = String(rawUnit || "")
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, " ");
+
+      if (u === "kg" || u === "kilo" || u === "kilos") {
+        return { family: "mass", baseQty: qty * 1000, displayUnit: "g" };
+      }
+      if (u === "g" || u === "gr" || u === "gramme" || u === "grammes") {
+        return { family: "mass", baseQty: qty, displayUnit: "g" };
+      }
+
+      if (u === "l" || u === "litre" || u === "litres") {
+        return { family: "volume", baseQty: qty * 1000, displayUnit: "ml" };
+      }
+      if (u === "dl") {
+        return { family: "volume", baseQty: qty * 100, displayUnit: "ml" };
+      }
+      if (u === "cl") {
+        return { family: "volume", baseQty: qty * 10, displayUnit: "ml" };
+      }
+      if (u === "ml" || u === "millilitre" || u === "millilitres") {
+        return { family: "volume", baseQty: qty, displayUnit: "ml" };
+      }
+
+      const canonUnit = u
+        .replace(/^pièces?$/, "pièce(s)")
+        .replace(/^pièce\(s\)$/, "pièce(s)")
+        .replace(/^tiges?$/, "tige(s)")
+        .replace(/^gousses?$/, "gousse(s)")
+        .replace(/^bottes?$/, "botte(s)")
+        .replace(/^boîtes?$/, "boîte(s)")
+        .replace(/^sachets?$/, "sachet(s)")
+        .replace(/^tranches?$/, "tranche(s)")
+        .replace(/^filets?$/, "filet(s)")
+        .replace(/^pavés?$/, "pavé(s)")
+        .replace(/^c\.\s*à\s*soupe$|^cs$/, "c. à soupe")
+        .replace(/^c\.\s*à\s*café$|^cc$/, "c. à café");
+
+      return { family: "unit", baseQty: qty, displayUnit: canonUnit || "pièce(s)" };
+    }
+
+    function formatConvertedQuantity(family, baseQty, fallbackUnit) {
+      const num = Number(baseQty) || 0;
+      if (family === "mass") {
+        if (num >= 1000) {
+          return { quantity: Math.round((num / 1000) * 100) / 100, unit: "kg" };
+        }
+        return { quantity: Math.round(num * 10) / 10, unit: "g" };
+      }
+      if (family === "volume") {
+        if (num >= 1000) {
+          return { quantity: Math.round((num / 1000) * 100) / 100, unit: "L" };
+        }
+        return { quantity: Math.round(num * 10) / 10, unit: "ml" };
+      }
+      return { quantity: Math.round(num * 100) / 100, unit: fallbackUnit || "pièce(s)" };
+    }
+
+    function mergeShoppingItemIntoList(list, incomingItem) {
+      const normName = normalizeIngredientNameKey(incomingItem.name) || String(incomingItem.name || "").trim().toLowerCase();
+      const parsedUnit = normalizeUnitToBase(incomingItem.unit, incomingItem.quantity);
+      const groupKey = `${normName}__${parsedUnit.family === "unit" ? `${parsedUnit.family}__${parsedUnit.displayUnit}` : parsedUnit.family}`;
+
+      const existing = list.find((it) => {
+        const exNormName = normalizeIngredientNameKey(it.name) || String(it.name || "").trim().toLowerCase();
+        const exParsed = normalizeUnitToBase(it.unit, it.quantity);
+        const exGroupKey = `${exNormName}__${exParsed.family === "unit" ? `${exParsed.family}__${exParsed.displayUnit}` : exParsed.family}`;
+        return exGroupKey === groupKey && !it.checked;
+      });
+
+      if (existing) {
+        const exParsed = normalizeUnitToBase(existing.unit, existing.quantity);
+        const totalBase = (exParsed.family === "unit" ? Number(existing.quantity) || 0 : exParsed.baseQty) + parsedUnit.baseQty;
+        const converted = formatConvertedQuantity(parsedUnit.family, totalBase, parsedUnit.displayUnit);
+        existing.quantity = converted.quantity;
+        existing.unit = converted.unit;
+        if (String(incomingItem.name || "").length > String(existing.name || "").length) {
+          existing.name = incomingItem.name;
+        }
+        return list;
+      }
+
+      const initialConverted = formatConvertedQuantity(parsedUnit.family, parsedUnit.baseQty, parsedUnit.displayUnit);
+      list.push({
+        id: incomingItem.id || `shop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: incomingItem.name,
+        quantity: initialConverted.quantity,
+        unit: initialConverted.unit,
+        aisle: incomingItem.aisle || guessAisle(incomingItem.name),
+        checked: !!incomingItem.checked
+      });
+      return list;
     }
 
     function escapeHtml(str) {
@@ -913,7 +1048,6 @@
         .trim();
       if (!clean) return null;
 
-      // Format "250 g Blancs de poulet" ou "1,5 c. à soupe Huile d'olive" ou "2 pièce(s) Carottes"
       const m = clean.match(
         /^(\d+(?:[.,]\d+)?)\s*(g|kg|ml|cl|l|c\.\s*à\s*soupe|c\.\s*à\s*café|cs|cc|pièce\(s\)|pièces?|boîtes?|sachets?|botte\(s\)|bottes?|tiges?|gousses?|tranches?|pincées?|filets?|pavés?)\b\s*(?:de\s+|d')?(.+)$/i
       );
@@ -930,7 +1064,6 @@
         };
       }
 
-      // Format "2 Carottes" ou "3 Oignons"
       const mSimple = clean.match(/^(\d+(?:[.,]\d+)?)\s+([a-zA-ZÀ-ÿ].{2,})$/);
       if (mSimple) {
         const qty = parseFloat(mSimple[1].replace(",", "."));
@@ -1054,7 +1187,8 @@
           continue;
         }
         if (mode === "ingredients" && l.length < 85 && !/^\d+\.\s/.test(l)) {
-          ingredients.push(parseIngredientLine(l));
+          const parsedIng = parseIngredientLine(l);
+          if (parsedIng) ingredients.push(parsedIng);
         } else {
           mode = "steps";
           const stepText = l.replace(/^\d+[\.\)]\s*/, "");
@@ -1126,11 +1260,11 @@
         const rawIngs = Array.isArray(recipeLd.recipeIngredient) ? recipeLd.recipeIngredient : [];
         const ingredients = rawIngs.map((line) => {
           const parsed = parseIngredientLine(line);
-          if (typeof parsed.quantity === "number" && !Number.isNaN(parsed.quantity)) {
+          if (parsed && typeof parsed.quantity === "number" && !Number.isNaN(parsed.quantity)) {
             parsed.quantity = Math.round(parsed.quantity * factor * 10) / 10;
           }
           return parsed;
-        });
+        }).filter(Boolean);
 
         const rawSteps = Array.isArray(recipeLd.recipeInstructions) ? recipeLd.recipeInstructions : [];
         const steps = rawSteps
@@ -1285,7 +1419,6 @@
         }
         if (!title) return null;
 
-        // Chercher une vraie photo de plat (ignorer les icônes ingrédients/logos)
         const allImgs = Array.from(mdText.matchAll(/!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/gi)).map((m) => m[1]);
         const dishImg =
           allImgs.find((u) => /media\.hellofresh\.com/i.test(u) && !/ingredient|icon|logo|badge|avatar/i.test(u)) ||
@@ -1295,7 +1428,6 @@
         const timeMatch = mdText.match(/(\d{2,3})\s*(?:min|minutes)/i);
         const prepTime = timeMatch ? Number(timeMatch[1]) : 35;
 
-        // Détecter si la page HelloFresh est affichée par défaut pour 2 personnes
         const isTwoServingsPage = /\b2\s*personnes?\b/i.test(mdText) && !/\b4\s*personnes?\b/i.test(mdText);
         const factor = isTwoServingsPage ? 2 : 1;
 
@@ -1340,7 +1472,6 @@
           if (section === "ing") {
             if (/^https?:\/\//i.test(clean) || /^\d+\s*personnes?$/i.test(clean)) continue;
 
-            // Cas fréquent sur HelloFresh : ligne 1 = "250 g", ligne 2 = "Blancs de poulet"
             if (/^\d+(?:[.,]\d+)?\s*(g|kg|ml|cl|l|c\.\s*à\s*soupe|c\.\s*à\s*café|pièce\(s\)|pièces?|boîtes?|sachets?|bottes?|tiges?|gousses?|tranches?)$/i.test(clean)) {
               pendingQtyUnit = clean;
               continue;
@@ -1359,7 +1490,6 @@
               }
             }
           } else if (section === "steps") {
-            // Ignorer les numéros d'étape isolés ("1", "2", "3")
             if (/^\d{1,2}$/.test(clean)) continue;
             const stepText = clean.replace(/^\d+[\.\)]\s*/, "").trim();
             if (stepText.length >= 20 && !/^https?:\/\//i.test(stepText)) {
@@ -1400,44 +1530,47 @@
       const cleanUrl = String(targetUrl || "").trim();
       const endpoints = [
         `https://api.allorigins.win/raw?url=${encodeURIComponent(cleanUrl)}`,
-        `https://api.allorigins.win/get?url=${encodeURIComponent(cleanUrl)}`,
-        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(cleanUrl)}`,
-        `https://corsproxy.io/?${encodeURIComponent(cleanUrl)}`
+        `https://corsproxy.io/?${encodeURIComponent(cleanUrl)}`,
+        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(cleanUrl)}`
       ];
-      for (const ep of endpoints) {
+
+      const tryEndpoint = async (ep) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
         try {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 3500);
-          const res = await fetch(ep, { signal: controller.signal });
-          clearTimeout(timer);
-          if (!res.ok) continue;
-          if (ep.includes("allorigins.win/get")) {
-            const data = await res.json();
-            if (data?.contents && data.contents.length > 500) return data.contents;
-          } else {
-            const txt = await res.text();
-            if (txt && txt.length > 500) return txt;
-          }
+          const res = await fetch(ep, { signal: controller.signal, cache: "no-store" });
+          if (!res.ok) return "";
+          const txt = await res.text();
+          return txt && txt.length > 500 ? txt : "";
         } catch {
-          // Essayer le proxy suivant
+          return "";
+        } finally {
+          clearTimeout(timer);
         }
-      }
-      return "";
+      };
+
+      const results = await Promise.all(endpoints.map(tryEndpoint));
+      return results.find((r) => r && r.length > 500) || "";
     }
 
     async function fetchReadableViaJina(targetUrl) {
-      try {
-        const cleanUrl = String(targetUrl || "").trim().replace(/^https?:\/\//i, "");
+      const cleanUrl = String(targetUrl || "").trim().replace(/^https?:\/\//i, "");
+      const urlsToTry = [`https://r.jina.ai/http://${cleanUrl}`, `https://r.jina.ai/https://${cleanUrl}`];
+      for (const jinaUrl of urlsToTry) {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 4500);
-        const res = await fetch(`https://r.jina.ai/http://${cleanUrl}`, { signal: controller.signal });
-        clearTimeout(timer);
-        if (!res.ok) return "";
-        const txt = await res.text();
-        return txt && txt.length > 300 ? txt : "";
-      } catch {
-        return "";
+        const timer = setTimeout(() => controller.abort(), 5500);
+        try {
+          const res = await fetch(jinaUrl, { signal: controller.signal, cache: "no-store" });
+          if (!res.ok) continue;
+          const txt = await res.text();
+          if (txt && txt.length > 300) return txt;
+        } catch {
+          // Essayer l'URL suivante
+        } finally {
+          clearTimeout(timer);
+        }
       }
+      return "";
     }
 
     async function resolveOfficialHelloFreshPhoto(url) {
@@ -1450,26 +1583,27 @@
       }
     }
 
-    // Découverte dynamique des modèles Gemini compatibles avec la clé de l'utilisateur (avec cache mémoire)
     const geminiModelCache = new Map();
 
     async function discoverAvailableGeminiModels(apiKey) {
-      const fallbackList = ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-2.5-flash"];
+      const cleanKey = String(apiKey || "").trim();
+      const fallbackList = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
       const custom = (state.geminiModelOverride || "").trim().replace(/^models\//i, "");
-      const cacheKey = `${apiKey}::${custom}`;
+      const cacheKey = `${cleanKey}::${custom}`;
       if (geminiModelCache.has(cacheKey)) {
         return geminiModelCache.get(cacheKey);
       }
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 3500);
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`, {
-          signal: controller.signal
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models", {
+          headers: { "x-goog-api-key": cleanKey },
+          signal: controller.signal,
+          cache: "no-store"
         });
         clearTimeout(timer);
         if (!res.ok) {
-          const out = custom ? [custom, ...fallbackList] : fallbackList;
-          return out;
+          return custom ? [custom, ...fallbackList] : fallbackList;
         }
         const data = await res.json();
         const models = (data.models || [])
@@ -1477,7 +1611,6 @@
           .map((m) => String(m.name || "").replace(/^models\//i, ""))
           .filter((name) => /^gemini-/i.test(name) && !/embedding|imagen|veo|aqa|tts|audio|robotics/i.test(name));
 
-        // Trier par version décroissante et privilégier les modèles "flash" rapides et économiques
         const sorted = models.sort((a, b) => {
           const aFlash = /flash/i.test(a) && !/lite/i.test(a) ? 2 : /flash/i.test(a) ? 1 : 0;
           const bFlash = /flash/i.test(b) && !/lite/i.test(b) ? 2 : /flash/i.test(b) ? 1 : 0;
@@ -1560,31 +1693,33 @@
     }
 
     async function handleImportCandidate(rawUrl, candidateTitle = "") {
-      const cleanUrl = String(rawUrl || "").trim();
+      const domUrlInput = document.getElementById("import-public-url");
+      const sourceInput = domUrlInput ? domUrlInput.value : rawUrl;
+      const cleanUrl = extractPublicRecipeUrl(sourceInput);
       if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) {
         if (state.modal?.type === "import") {
-          state.modal.error = "Veuillez saisir une URL valide commençant par http:// ou https://.";
+          state.modal.error = "Veuillez saisir une URL de recette valide commençant par http:// ou https://.";
           render();
         }
         return;
       }
-
       if (state.modal?.type === "import") {
+        state.modal.publicUrl = cleanUrl;
         state.modal.error = "";
         state.modal.isImporting = true;
         render();
       }
 
       try {
-        const hasGeminiKey = !!state.geminiApiKey.trim();
+        const cleanGeminiKey = String(state.geminiApiKey || "").trim();
+        const hasGeminiKey = !!cleanGeminiKey;
         const [html, readableMd, geminiModels] = await Promise.all([
           fetchHtmlViaCorsProxies(cleanUrl),
           fetchReadableViaJina(cleanUrl),
-          hasGeminiKey ? discoverAvailableGeminiModels(state.geminiApiKey.trim()) : Promise.resolve([])
+          hasGeminiKey ? discoverAvailableGeminiModels(cleanGeminiKey) : Promise.resolve([])
         ]);
         const bestPhoto = html ? extractBestImageFromHtml(html) : "";
 
-        // 1. Extraction structurée native (Schema.org JSON-LD ou __NEXT_DATA__ complet) en base / repli
         const structuredRecipe = html
           ? (parseSchemaOrgRecipeFromHtml(html, cleanUrl, candidateTitle) || parseNextDataRecipeFromHtml(html, cleanUrl, candidateTitle))
           : null;
@@ -1593,12 +1728,10 @@
           structuredRecipe.image = bestPhoto;
         }
 
-        // 2. Priorité à Gemini dès qu'une clé API est renseignée pour une fiche propre, complète et calibrée pour 4 personnes
         let recipe = null;
         let extractionEngineLabel = "";
         let geminiDiagnostic = "";
 
-        // Cibler le cœur de la recette (ignorer l'en-tête de navigation massif des sites comme HelloFresh)
         const rawSource = readableMd
           ? readableMd
           : html
@@ -1629,16 +1762,20 @@
             for (let attempt = 0; attempt < maxAttempts; attempt++) {
               try {
                 if (attempt > 0) {
-                  await new Promise((r) => setTimeout(r, 1500));
+                  await new Promise((r) => setTimeout(r, 900));
                 }
                 const gemCtrl = new AbortController();
-                const gemTimer = setTimeout(() => gemCtrl.abort(new Error("Délai dépassé côté Gemini")), 35000);
+                const gemTimer = setTimeout(() => gemCtrl.abort(new Error("Délai dépassé côté Gemini")), 25000);
                 const gemRes = await fetch(
-                  `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(state.geminiApiKey.trim())}`,
+                  `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,
                   {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" },
+                    headers: {
+                      "Content-Type": "application/json",
+                      "x-goog-api-key": cleanGeminiKey
+                    },
                     signal: gemCtrl.signal,
+                    cache: "no-store",
                     body: JSON.stringify({
                       contents: [{ parts: [{ text: promptText }] }],
                       generationConfig: { responseMimeType: "application/json", temperature: 0.2 }
@@ -1669,7 +1806,6 @@
                     break;
                   }
                   if (gemRes.status === 503 || gemRes.status === 429) {
-                    // Basculer immédiatement vers un autre modèle disponible plutôt que d'insister sur un modèle saturé
                     break;
                   }
                   if (gemRes.status >= 500 && attempt + 1 < maxAttempts) {
@@ -1727,7 +1863,7 @@
                   break;
                 }
               } catch (e) {
-                const reason = e?.name === "AbortError" ? "délai d'attente dépassé (> 35s)" : (e?.message || "erreur réseau");
+                const reason = e?.name === "AbortError" ? "délai d'attente dépassé (> 25s)" : (e?.message || "erreur réseau");
                 geminiDiagnostic = `Échec lecture Gemini (${modelName}) : ${reason}`;
                 if (attempt === 0) continue;
               }
@@ -1737,10 +1873,9 @@
           }
         }
 
-        // 4. Repli sur les données structurées natives ou le parseur Markdown sans clé API
         if (!recipe && structuredRecipe) {
           recipe = structuredRecipe;
-          extractionEngineLabel = state.geminiApiKey.trim()
+          extractionEngineLabel = cleanGeminiKey
             ? `⚠️ Repli local (${geminiDiagnostic || "Gemini indisponible"})`
             : "Extraction locale structurée";
           recipe.extractionSource = extractionEngineLabel;
@@ -1751,14 +1886,13 @@
             if (bestPhoto && recipe.image.includes("unsplash.com")) {
               recipe.image = bestPhoto;
             }
-            extractionEngineLabel = state.geminiApiKey.trim()
+            extractionEngineLabel = cleanGeminiKey
               ? `⚠️ Repli texte (${geminiDiagnostic || "Gemini indisponible"})`
               : "Extraction texte locale";
             recipe.extractionSource = extractionEngineLabel;
           }
         }
 
-        // 5. Repli minimal de secours si la page a été lue partiellement (ex: timeout Gemini après lecture réussie)
         if (!recipe && (candidateTitle || cleanUrl.includes("/recipes/"))) {
           const slugTitle = (cleanUrl.split("/recipes/")[1] || "")
             .replace(/-[a-f0-9]{16,}$/i, "")
@@ -1874,34 +2008,25 @@
         state.selectedShoppingMealKeys = new Set(meals.filter((m) => m.isWedToWedDefault).map((m) => m.key));
       }
       const chosenMeals = meals.filter((m) => state.selectedShoppingMealKeys.has(m.key));
-      const merged = new Map();
+      const aggregated = [];
 
       chosenMeals.forEach((m) => {
         const ratio = (m.guests || 4) / (m.recipe.servings || 4);
         (m.recipe.ingredients || []).forEach((ing) => {
-          const normName = ing.name.trim().toLowerCase();
-          const normUnit = (ing.unit || "").trim().toLowerCase();
-          const mapKey = `${normName}__${normUnit}`;
-          const scaledQty = Math.round((Number(ing.quantity) || 0) * ratio * 10) / 10;
-
-          if (merged.has(mapKey)) {
-            const existing = merged.get(mapKey);
-            existing.quantity = Math.round((existing.quantity + scaledQty) * 10) / 10;
-          } else {
-            merged.set(mapKey, {
-              id: `shop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-              name: ing.name,
-              quantity: scaledQty,
-              unit: ing.unit || "pièce(s)",
-              aisle: ing.aisle || guessAisle(ing.name),
-              checked: false
-            });
-          }
+          const scaledQty = (Number(ing.quantity) || 0) * ratio;
+          mergeShoppingItemIntoList(aggregated, {
+            name: ing.name,
+            quantity: scaledQty,
+            unit: ing.unit || "pièce(s)",
+            aisle: ing.aisle || guessAisle(ing.name),
+            checked: false
+          });
         });
       });
 
       const manualExtras = state.shoppingList.filter((i) => i.isManual);
-      state.shoppingList = [...Array.from(merged.values()), ...manualExtras];
+      state.shoppingList = [...aggregated];
+      manualExtras.forEach((ex) => mergeShoppingItemIntoList(state.shoppingList, ex));
       persistState(true);
       showToast(`${state.shoppingList.length} article(s) préparés par rayon !`);
     }
@@ -2139,6 +2264,27 @@
                             <button data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="text-[11px] font-semibold text-slate-400 hover:text-indigo-600">
                               Changer
                             </button>
+                            <div class="flex items-center gap-1">
+                              <button
+                                data-action="step-meal-guests"
+                                data-day="${dIdx}"
+                                data-slot="${slot.key}"
+                                data-delta="-1"
+                                title="Moins de convives"
+                                aria-label="Moins de convives"
+                                class="w-5 h-5 rounded-md bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-700 text-[11px] font-extrabold flex items-center justify-center transition"
+                              >−</button>
+                              <span class="text-[11px] font-bold text-slate-700 tabular-nums px-0.5">${entry.guests || 4}p</span>
+                              <button
+                                data-action="step-meal-guests"
+                                data-day="${dIdx}"
+                                data-slot="${slot.key}"
+                                data-delta="1"
+                                title="Plus de convives"
+                                aria-label="Plus de convives"
+                                class="w-5 h-5 rounded-md bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-700 text-[11px] font-extrabold flex items-center justify-center transition"
+                              >+</button>
+                            </div>
                             <button data-action="start-cook" data-id="${rec.id}" data-guests="${entry.guests || 4}" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold">
                               👨‍🍳 Cuisiner
                             </button>
@@ -2152,7 +2298,6 @@
             }).join("")}
           </div>
 
-          <!-- Feuille optimisée pour l'impression A4 paysage -->
           <div id="print-week-sheet" class="hidden print-only">
             <div style="display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid #4338ca; padding-bottom:6px; margin-bottom:10px;">
               <div>
@@ -2354,131 +2499,217 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               ${totalItems > 0 ? `
-                <button data-action="open-store-mode" class="h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-md shadow-indigo-200 flex items-center gap-2">
-                  🛍️ Mode Magasin
+                <button data-action="open-store-mode" title="Mode Magasin" aria-label="Mode Magasin" class="h-10 w-10 sm:w-auto sm:px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-md shadow-indigo-200 flex items-center justify-center gap-2">
+                  <span>🛍️</span>
+                  <span class="hidden sm:inline">Mode Magasin</span>
                 </button>
-                <button data-action="save-shopping-for-store" class="h-10 px-3.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs sm:text-sm font-semibold">
-                  💾 Sauvegarder
+                <button data-action="save-shopping-for-store" title="Sauvegarder" aria-label="Sauvegarder" class="h-10 w-10 sm:w-auto sm:px-3.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-sm font-semibold flex items-center justify-center gap-1.5">
+                  <span>💾</span>
+                  <span class="hidden sm:inline">Sauvegarder</span>
                 </button>
+                ${state.confirmClearShopping ? `
+                  <div class="flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2 py-1 rounded-xl">
+                    <button data-action="confirm-clear-shopping" title="Confirmer le vidage" aria-label="Confirmer le vidage" class="h-8 px-2.5 rounded-lg bg-rose-600 text-white text-xs font-bold">
+                      ✓ <span class="hidden sm:inline">Vider</span>
+                    </button>
+                    <button data-action="cancel-clear-shopping" title="Annuler" aria-label="Annuler" class="h-8 px-2 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">
+                      ✕
+                    </button>
+                  </div>
+                ` : `
+                  <button data-action="ask-clear-shopping" title="Vider la liste" aria-label="Vider la liste" class="h-10 w-10 sm:w-auto sm:px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-sm font-semibold flex items-center justify-center gap-1.5 transition">
+                    <span>🗑️</span>
+                    <span class="hidden sm:inline">Vider</span>
+                  </button>
+                `}
               ` : ""}
-              <button data-action="toggle-shop-meal-panel" class="h-10 px-3.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 text-xs sm:text-sm font-semibold">
-                ${state.shoppingMealSelectorExpanded ? "▲ Masquer repas" : "▼ Choisir repas"}
+              <button data-action="toggle-shop-meal-panel" title="${state.shoppingMealSelectorExpanded ? "Masquer repas" : "Choisir repas"}" aria-label="${state.shoppingMealSelectorExpanded ? "Masquer repas" : "Choisir repas"}" class="h-10 w-10 sm:w-auto sm:px-3.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 text-sm font-semibold flex items-center justify-center gap-1.5">
+                <span>${state.shoppingMealSelectorExpanded ? "▲" : "🍽️"}</span>
+                <span class="hidden sm:inline">${state.shoppingMealSelectorExpanded ? "Masquer repas" : "Choisir repas"}</span>
               </button>
             </div>
           </div>
 
-          ${state.shoppingMealSelectorExpanded ? `
-            <div class="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm space-y-4">
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-bold text-slate-500 mb-1">Semaine 1</label>
-                  <select id="shop-week1-selector" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm font-medium">
-                    ${weekOptions.map((w) => `<option value="${w}" ${w === state.shoppingWeek1Monday ? "selected" : ""}>${formatWeekLabel(w)}</option>`).join("")}
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-xs font-bold text-slate-500 mb-1">Semaine 2</label>
-                  <select id="shop-week2-selector" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm font-medium">
-                    ${weekOptions.map((w) => `<option value="${w}" ${w === state.shoppingWeek2Monday ? "selected" : ""}>${formatWeekLabel(w)}</option>`).join("")}
-                  </select>
-                </div>
+          <!-- ZONE 1 : CHOIX DES MENUS -->
+          <div class="rounded-2xl border-2 border-indigo-200 bg-indigo-50/35 shadow-sm overflow-hidden">
+            <div class="px-4 py-2.5 bg-indigo-100/75 border-b border-indigo-200/80 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 font-extrabold text-sm text-indigo-950">
+                <span>🍽️</span>
+                <span>Choix des menus</span>
+                <span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold">${state.selectedShoppingMealKeys.size}</span>
               </div>
-
-              <div class="flex flex-wrap items-center gap-2">
-                <button data-action="shop-preset-wed" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100">Mercredi → Mercredi</button>
-                <button data-action="shop-preset-all" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200">Tout cocher</button>
-                <button data-action="shop-preset-none" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200">Tout décocher</button>
-              </div>
-
-              ${meals.length === 0 ? `
-                <p class="text-sm text-slate-500 py-4 text-center">Aucun repas n'est encore planifié sur ces deux semaines.</p>
-              ` : `
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
-                  ${meals.map((m) => {
-                    const checked = state.selectedShoppingMealKeys.has(m.key);
-                    return `
-                      <button
-                        data-action="toggle-shop-meal"
-                        data-key="${m.key}"
-                        class="p-2.5 rounded-xl border text-left transition flex items-center gap-2.5 ${
-                          checked ? "border-indigo-500 bg-indigo-50/70" : "border-slate-200 bg-white hover:bg-slate-50"
-                        }"
-                      >
-                        <span class="w-5 h-5 rounded-md flex items-center justify-center text-xs font-bold ${
-                          checked ? "bg-indigo-600 text-white" : "border border-slate-300 text-transparent"
-                        }">✓</span>
-                        <div class="min-w-0 flex-1">
-                          <div class="text-[11px] font-bold text-indigo-700">${m.dayLabel} ${m.dateShort} · ${m.slotIcon} ${m.slotLabel} (${m.guests}p)</div>
-                          <div class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(m.recipe.title)}</div>
-                        </div>
-                      </button>
-                    `;
-                  }).join("")}
-                </div>
-              `}
-
-              <div class="flex justify-end">
-                <button data-action="generate-shopping" class="h-10 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm">
-                  Générer la liste (${state.selectedShoppingMealKeys.size} repas)
-                </button>
-              </div>
+              <button data-action="toggle-shop-meal-panel" title="${state.shoppingMealSelectorExpanded ? "Réduire" : "Développer"}" class="text-xs font-bold text-indigo-700 hover:underline">
+                ${state.shoppingMealSelectorExpanded ? "▲" : "▼"}
+              </button>
             </div>
-          ` : ""}
 
-          <div class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm flex flex-col sm:flex-row gap-2">
-            <input id="quick-add-shop-name" type="text" placeholder="Ajouter un article (ex. Lait, Essuie-tout...)" class="flex-1 h-10 rounded-xl border border-slate-200 px-3 text-sm" />
-            <input id="quick-add-shop-qty" type="text" placeholder="Qté (ex. 2 L)" class="w-full sm:w-28 h-10 rounded-xl border border-slate-200 px-3 text-sm" />
-            <select id="quick-add-shop-aisle" class="h-10 rounded-xl border border-slate-200 px-2.5 text-xs font-medium">
-              <option value="auto">Rayon auto</option>
-              ${AISLE_ORDER.map((a) => `<option value="${a}">${a}</option>`).join("")}
-            </select>
-            <button data-action="quick-add-shop-btn" class="h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shrink-0">+ Ajouter</button>
+            ${state.shoppingMealSelectorExpanded ? `
+              <div class="p-4 bg-white/90 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">Semaine 1</label>
+                    <select id="shop-week1-selector" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm font-medium bg-white">
+                      ${weekOptions.map((w) => `<option value="${w}" ${w === state.shoppingWeek1Monday ? "selected" : ""}>${formatWeekLabel(w)}</option>`).join("")}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">Semaine 2</label>
+                    <select id="shop-week2-selector" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm font-medium bg-white">
+                      ${weekOptions.map((w) => `<option value="${w}" ${w === state.shoppingWeek2Monday ? "selected" : ""}>${formatWeekLabel(w)}</option>`).join("")}
+                    </select>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <button data-action="shop-preset-wed" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100">Mercredi → Mercredi</button>
+                  <button data-action="shop-preset-all" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200">Tout cocher</button>
+                  <button data-action="shop-preset-none" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200">Tout décocher</button>
+                </div>
+
+                ${meals.length === 0 ? `
+                  <p class="text-sm text-slate-500 py-4 text-center">Aucun repas n'est encore planifié sur ces deux semaines.</p>
+                ` : `
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+                    ${meals.map((m) => {
+                      const checked = state.selectedShoppingMealKeys.has(m.key);
+                      return `
+                        <div
+                          class="p-2.5 rounded-xl border transition flex items-center gap-2.5 ${
+                            checked ? "border-indigo-500 bg-indigo-50/70" : "border-slate-200 bg-white hover:bg-slate-50"
+                          }"
+                        >
+                          <button
+                            data-action="toggle-shop-meal"
+                            data-key="${m.key}"
+                            class="flex items-center gap-2.5 flex-1 min-w-0 text-left"
+                          >
+                            <span class="w-5 h-5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 ${
+                              checked ? "bg-indigo-600 text-white" : "border border-slate-300 text-transparent"
+                            }">✓</span>
+                            <div class="min-w-0 flex-1">
+                              <div class="text-[11px] font-bold text-indigo-700">${m.dayLabel} ${m.dateShort} · ${m.slotIcon} ${m.slotLabel}</div>
+                              <div class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(m.recipe.title)}</div>
+                            </div>
+                          </button>
+                          <div class="flex items-center gap-1 shrink-0 bg-white/90 border border-indigo-200/80 rounded-lg px-1 py-0.5">
+                            <button
+                              data-action="step-shop-meal-guests"
+                              data-week="${m.weekIso}"
+                              data-day="${m.dayIndex}"
+                              data-slot="${m.slotKey}"
+                              data-delta="-1"
+                              title="Moins de personnes"
+                              aria-label="Moins de personnes"
+                              class="w-5 h-5 rounded hover:bg-indigo-100 text-indigo-800 text-xs font-extrabold flex items-center justify-center transition"
+                            >−</button>
+                            <span class="text-[11px] font-bold text-indigo-900 tabular-nums px-1">${m.guests}p</span>
+                            <button
+                              data-action="step-shop-meal-guests"
+                              data-week="${m.weekIso}"
+                              data-day="${m.dayIndex}"
+                              data-slot="${m.slotKey}"
+                              data-delta="1"
+                              title="Plus de personnes"
+                              aria-label="Plus de personnes"
+                              class="w-5 h-5 rounded hover:bg-indigo-100 text-indigo-800 text-xs font-extrabold flex items-center justify-center transition"
+                            >+</button>
+                          </div>
+                        </div>
+                      `;
+                    }).join("")}
+                  </div>
+                `}
+
+                <div class="flex justify-end">
+                  <button data-action="generate-shopping" class="h-10 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm">
+                    Générer la liste (${state.selectedShoppingMealKeys.size})
+                  </button>
+                </div>
+              </div>
+            ` : ""}
           </div>
 
-          ${totalItems > 0 ? `
-            <div class="space-y-4">
-              ${AISLE_ORDER.filter((a) => grouped[a].length > 0).map((aisle) => `
-                <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
-                  <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-                    <span class="font-bold text-xs uppercase tracking-wider text-indigo-800">${aisle}</span>
-                    <span class="text-xs font-semibold text-slate-500">${grouped[aisle].length}</span>
-                  </div>
-                  <div class="divide-y divide-slate-100">
-                    ${grouped[aisle].map((item) => `
-                      <div class="px-4 py-2.5 flex items-center justify-between gap-3 ${item.checked ? "bg-slate-50/80 opacity-60" : ""}">
-                        <button data-action="toggle-shop-item" data-id="${item.id}" class="flex items-center gap-3 flex-1 text-left min-w-0">
-                          <span class="w-5 h-5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 ${
-                            item.checked ? "bg-emerald-600 text-white" : "border-2 border-indigo-300"
-                          }">${item.checked ? "✓" : ""}</span>
-                          <span class="text-sm font-medium ${item.checked ? "line-through text-slate-400" : "text-slate-800"} truncate">
-                            ${escapeHtml(item.name)}
-                          </span>
-                        </button>
-                        <div class="flex items-center gap-2 shrink-0">
-                          <span class="px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-800 text-xs font-bold">
-                            ${formatQty(item.quantity)} ${escapeHtml(item.unit)}
-                          </span>
-                          <button data-action="remove-shop-item" data-id="${item.id}" class="text-slate-400 hover:text-rose-600 text-xs px-1.5">✕</button>
-                        </div>
-                      </div>
-                    `).join("")}
-                  </div>
-                </div>
-              `).join("")}
-
-              <div class="flex justify-end">
-                ${state.confirmClearShopping ? `
-                  <div class="flex items-center gap-2">
-                    <span class="text-xs font-semibold text-rose-700">Vider toute la liste ?</span>
-                    <button data-action="confirm-clear-shopping" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold">Oui, vider</button>
-                    <button data-action="cancel-clear-shopping" class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">Annuler</button>
-                  </div>
-                ` : `
-                  <button data-action="ask-clear-shopping" class="text-xs font-semibold text-slate-400 hover:text-rose-600">🗑️ Vider la liste</button>
-                `}
+          <!-- ZONE 2 : LISTE DE COURSES -->
+          <div class="rounded-2xl border-2 border-emerald-200 bg-emerald-50/25 shadow-sm overflow-hidden">
+            <div class="px-4 py-2.5 bg-emerald-100/75 border-b border-emerald-200/80 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 font-extrabold text-sm text-emerald-950">
+                <span>🧺</span>
+                <span>Liste de courses</span>
+                ${totalItems > 0 ? `<span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold">${totalItems}</span>` : ""}
               </div>
             </div>
-          ` : ""}
+
+            <div class="p-4 bg-white/90 space-y-4">
+              <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 flex flex-col sm:flex-row gap-2">
+                <input id="quick-add-shop-name" type="text" placeholder="Ajouter un ingrédient..." class="flex-1 h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" />
+                <input id="quick-add-shop-qty" type="text" placeholder="Qté" class="w-full sm:w-28 h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" />
+                <select id="quick-add-shop-aisle" class="h-10 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium">
+                  <option value="auto">Rayon auto</option>
+                  ${AISLE_ORDER.map((a) => `<option value="${a}">${a}</option>`).join("")}
+                </select>
+                <button data-action="quick-add-shop-btn" title="Ajouter" aria-label="Ajouter" class="h-10 w-10 sm:w-auto sm:px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shrink-0 flex items-center justify-center gap-1">
+                  <span>+</span>
+                  <span class="hidden sm:inline">Ajouter</span>
+                </button>
+              </div>
+
+              ${totalItems > 0 ? `
+                <div class="space-y-4">
+                  ${AISLE_ORDER.filter((a) => grouped[a].length > 0).map((aisle) => `
+                    <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+                      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                        <span class="font-bold text-xs uppercase tracking-wider text-indigo-800">${aisle}</span>
+                        <span class="text-xs font-semibold text-slate-500">${grouped[aisle].length}</span>
+                      </div>
+                      <div class="divide-y divide-slate-100">
+                        ${grouped[aisle].map((item) => `
+                          <div class="px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3 ${item.checked ? "bg-slate-50/80 opacity-60" : ""}">
+                            <button data-action="toggle-shop-item" data-id="${item.id}" class="flex items-center gap-3 flex-1 text-left min-w-0">
+                              <span class="w-5 h-5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 ${
+                                item.checked ? "bg-emerald-600 text-white" : "border-2 border-indigo-300"
+                              }">${item.checked ? "✓" : ""}</span>
+                              <span class="text-sm font-medium ${item.checked ? "line-through text-slate-400" : "text-slate-800"} truncate">
+                                ${escapeHtml(item.name)}
+                              </span>
+                            </button>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                              <button
+                                data-action="step-shop-item-qty"
+                                data-id="${item.id}"
+                                data-delta="-1"
+                                title="Diminuer la quantité"
+                                aria-label="Diminuer la quantité"
+                                class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 hover:text-indigo-700 font-bold text-xs flex items-center justify-center transition"
+                              >−</button>
+                              <button
+                                data-action="edit-shop-item-qty"
+                                data-id="${item.id}"
+                                title="Modifier la quantité"
+                                class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold tabular-nums whitespace-nowrap transition"
+                              >
+                                ${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}
+                              </button>
+                              <button
+                                data-action="step-shop-item-qty"
+                                data-id="${item.id}"
+                                data-delta="1"
+                                title="Augmenter la quantité"
+                                aria-label="Augmenter la quantité"
+                                class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 hover:text-indigo-700 font-bold text-xs flex items-center justify-center transition"
+                              >+</button>
+                              <button data-action="remove-shop-item" data-id="${item.id}" title="Supprimer l'article" class="text-slate-400 hover:text-rose-600 text-xs px-1.5">✕</button>
+                            </div>
+                          </div>
+                        `).join("")}
+                      </div>
+                    </div>
+                  `).join("")}
+                </div>
+              ` : `
+                <p class="text-xs text-slate-400 text-center py-4">Aucun ingrédient dans la liste pour le moment.</p>
+              `}
+            </div>
+          </div>
 
           ${(state.savedShoppingLists || []).length > 0 ? `
             <div class="rounded-2xl border border-indigo-100 bg-white p-4 shadow-xs space-y-2.5">
@@ -2700,8 +2931,8 @@
               </div>
               <div class="p-5 overflow-y-auto space-y-4">
                 <div class="flex gap-1.5 p-1 rounded-xl bg-slate-100">
-                  <button data-action="import-tab" data-tab="cascade" class="flex-1 py-2 rounded-lg text-xs font-bold ${m.tab === "cascade" ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"}">🔍 Recherche</button>
                   <button data-action="import-tab" data-tab="url" class="flex-1 py-2 rounded-lg text-xs font-bold ${m.tab === "url" ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"}">🔗 Lien public</button>
+                  <button data-action="import-tab" data-tab="cascade" class="flex-1 py-2 rounded-lg text-xs font-bold ${m.tab === "cascade" ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"}">🔍 Recherche</button>
                   <button data-action="import-tab" data-tab="paste" class="flex-1 py-2 rounded-lg text-xs font-bold ${m.tab === "paste" ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"}">📋 Coller texte</button>
                 </div>
 
@@ -2970,8 +3201,8 @@ service cloud.firestore {
                           ${escapeHtml(item.name)}
                         </span>
                       </div>
-                      <span class="px-3 py-1 rounded-xl bg-indigo-50 text-indigo-800 text-xs font-extrabold shrink-0">
-                        ${formatQty(item.quantity)} ${escapeHtml(item.unit)}
+                      <span class="inline-flex items-center justify-center px-3 py-1 rounded-xl bg-indigo-50 text-indigo-800 text-xs font-extrabold tabular-nums whitespace-nowrap shrink-0">
+                        ${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}
                       </span>
                     </button>
                   `).join("")}
@@ -3082,7 +3313,6 @@ service cloud.firestore {
             const proteinCounts = {};
             const starchCounts = {};
 
-            // Comptabiliser les protéines et féculents déjà présents sur la semaine
             Object.values(curPlan).forEach((entry) => {
               if (!entry?.recipeId) return;
               const rec = state.recipes.find((r) => r.id === entry.recipeId);
@@ -3124,17 +3354,14 @@ service cloud.firestore {
                   const starch = detectRecipePrimaryStarch(r);
                   let diversityBonus = 0;
 
-                  // Forte prime aux familles de protéines pas encore utilisées dans la semaine (poisson, bœuf, volaille, végé, etc.)
                   const pCount = proteinCounts[prot] || 0;
                   if (pCount === 0) diversityBonus += 85;
                   else if (pCount === 1) diversityBonus += 15;
                   else diversityBonus -= pCount * 45;
 
-                  // Éviter la même protéine que le soir précédent ou le midi du même jour
                   if (prot === prevEveningProtein) diversityBonus -= 70;
                   if (prot === sameDayLunchProtein) diversityBonus -= 60;
 
-                  // Varier également l'accompagnement principal (riz, pâtes, pommes de terre...)
                   const sCount = starchCounts[starch] || 0;
                   if (sCount === 0) diversityBonus += 25;
                   else diversityBonus -= sCount * 15;
@@ -3160,33 +3387,33 @@ service cloud.firestore {
             render();
           } else if (action === "open-pick-meal") {
             const dayIndex = Number(el.getAttribute("data-day"));
+          } else if (action === "step-meal-guests") {
+            const dayIndex = Number(el.getAttribute("data-day"));
             const slotKey = el.getAttribute("data-slot");
-            state.modal = {
-              type: "pickMeal",
-              weekMonday: state.selectedWeekMonday,
-              dayIndex,
-              slotKey,
-              search: "",
-              guests: 4,
-              suggestions: buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey)
-            };
-            render();
-          } else if (action === "reroll-suggestions" && state.modal?.type === "pickMeal") {
-            state.modal.suggestions = buildSmartMealSuggestions(
-              state.modal.weekMonday,
-              state.modal.dayIndex,
-              state.modal.slotKey
-            );
-            render();
-          } else if (action === "assign-meal" && state.modal?.type === "pickMeal") {
-            const recipeId = el.getAttribute("data-recipe-id");
-            const { weekMonday, dayIndex, slotKey, guests } = state.modal;
-            const curPlan = { ...(state.weeklyPlans[weekMonday] || {}) };
-            curPlan[`${dayIndex}-${slotKey}`] = { recipeId, guests: guests || 4 };
-            state.weeklyPlans[weekMonday] = curPlan;
-            state.modal = null;
-            await persistState(true);
-            render();
+            const delta = Number(el.getAttribute("data-delta")) || 0;
+            const curPlan = { ...(state.weeklyPlans[state.selectedWeekMonday] || {}) };
+            const entry = curPlan[`${dayIndex}-${slotKey}`];
+            if (entry) {
+              const nextGuests = Math.max(1, Math.min(20, (Number(entry.guests) || 4) + delta));
+              curPlan[`${dayIndex}-${slotKey}`] = { ...entry, guests: nextGuests };
+              state.weeklyPlans[state.selectedWeekMonday] = curPlan;
+              await persistState(true);
+              render();
+            }
+          } else if (action === "step-shop-meal-guests") {
+            const weekIso = el.getAttribute("data-week");
+            const dayIndex = Number(el.getAttribute("data-day"));
+            const slotKey = el.getAttribute("data-slot");
+            const delta = Number(el.getAttribute("data-delta")) || 0;
+            const targetPlan = { ...(state.weeklyPlans[weekIso] || {}) };
+            const entry = targetPlan[`${dayIndex}-${slotKey}`];
+            if (entry) {
+              const nextGuests = Math.max(1, Math.min(20, (Number(entry.guests) || 4) + delta));
+              targetPlan[`${dayIndex}-${slotKey}`] = { ...entry, guests: nextGuests };
+              state.weeklyPlans[weekIso] = targetPlan;
+              await persistState(true);
+              render();
+            }
           } else if (action === "remove-meal") {
             const dayIndex = Number(el.getAttribute("data-day"));
             const slotKey = el.getAttribute("data-slot");
@@ -3201,7 +3428,7 @@ service cloud.firestore {
           } else if (action === "open-import") {
             state.modal = {
               type: "import",
-              tab: "cascade",
+              tab: "url",
               searchQuery: "",
               isSearching: false,
               searchNotice: "",
@@ -3223,14 +3450,26 @@ service cloud.firestore {
           } else if (action === "import-candidate") {
             await handleImportCandidate(el.getAttribute("data-url"), el.getAttribute("data-title"));
           } else if (action === "import-public-url-btn" && state.modal?.type === "import") {
-            await handleImportCandidate(state.modal.publicUrl);
+            const inputEl = document.getElementById("import-public-url");
+            const rawVal = inputEl ? inputEl.value : state.modal.publicUrl;
+            const extractedUrl = extractPublicRecipeUrl(rawVal);
+            const finalUrl = extractedUrl || String(rawVal || "").trim();
+            state.modal.publicUrl = finalUrl;
+            if (inputEl && extractedUrl) inputEl.value = extractedUrl;
+            await handleImportCandidate(finalUrl);
           } else if (action === "import-paste-btn" && state.modal?.type === "import") {
-            if (!state.modal.pasteText.trim()) {
+            const titleEl = document.getElementById("import-paste-title");
+            const textEl = document.getElementById("import-paste-text");
+            const pasteTitleVal = titleEl ? titleEl.value : state.modal.pasteTitle;
+            const pasteTextVal = textEl ? textEl.value : state.modal.pasteText;
+            state.modal.pasteTitle = pasteTitleVal;
+            state.modal.pasteText = pasteTextVal;
+            if (!String(pasteTextVal || "").trim()) {
               state.modal.error = "Collez le texte de la recette avant d'enregistrer.";
               render();
               return;
             }
-            const rec = parsePastedRecipeText(state.modal.pasteText, state.modal.pasteTitle);
+            const rec = parsePastedRecipeText(pasteTextVal, pasteTitleVal);
             state.recipes = [rec, ...state.recipes];
             await persistState(true);
             state.modal = { type: "detail", recipeId: rec.id, editing: false };
@@ -3388,51 +3627,88 @@ service cloud.firestore {
             render();
           } else if (action === "toggle-shop-item") {
             const id = el.getAttribute("data-id");
+          } else if (action === "step-shop-item-qty") {
+            const id = el.getAttribute("data-id");
+            const delta = Number(el.getAttribute("data-delta")) || 0;
             const item = state.shoppingList.find((i) => i.id === id);
             if (item) {
-              item.checked = !item.checked;
-              if (state.storeOverlay?.activeSavedId) {
-                const saved = (state.savedShoppingLists || []).find((s) => s.id === state.storeOverlay.activeSavedId);
-                if (saved) {
-                  saved.items = JSON.parse(JSON.stringify(state.shoppingList));
-                }
+              const parsed = normalizeUnitToBase(item.unit, item.quantity);
+              let stepBase = 1;
+              if (parsed.family === "mass") stepBase = parsed.baseQty >= 1000 ? 100 : 50;
+              else if (parsed.family === "volume") stepBase = parsed.baseQty >= 1000 ? 100 : 50;
+              else {
+                const uLower = String(item.unit || "").toLowerCase();
+                stepBase = /c\.\s*à\s*soupe|c\.\s*à\s*café/.test(uLower) ? 0.5 : 1;
+              }
+              const currentBase = parsed.family === "unit" ? Number(item.quantity) || 0 : parsed.baseQty;
+              const nextBase = currentBase + delta * stepBase;
+              if (nextBase <= 0) {
+                state.shoppingList = state.shoppingList.filter((i) => i.id !== id);
+              } else {
+                const converted = formatConvertedQuantity(parsed.family, nextBase, parsed.displayUnit);
+                item.quantity = converted.quantity;
+                item.unit = converted.unit;
               }
               await persistState(true);
               render();
             }
-          } else if (action === "open-store-mode") {
-            state.storeOverlay = {
-              hideChecked: false,
-              activeSavedId: null,
-              listTitle: "Courses en cours"
-            };
-            requestStoreWakeLock();
+          } else if (action === "edit-shop-item-qty") {
+            const id = el.getAttribute("data-id");
+            const item = state.shoppingList.find((i) => i.id === id);
+            if (item) {
+              const currentLabel = formatQuantityCapsule(item.quantity, item.unit);
+              const rawInput = window.prompt(`Nouvelle quantité pour « ${item.name} » (ex. 500 g, 1,5 kg, 2 L) :`, currentLabel);
+              if (rawInput !== null) {
+                const trimmed = rawInput.trim();
+                if (!trimmed || trimmed === "0") {
+                  state.shoppingList = state.shoppingList.filter((i) => i.id !== id);
+                } else {
+                  const m = trimmed.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+                  const qtyVal = m ? parseFloat(m[1].replace(",", ".")) : parseFloat(trimmed.replace(",", "."));
+                  if (!Number.isNaN(qtyVal) && qtyVal > 0) {
+                    const unitVal = m && m[2].trim() ? m[2].trim() : (item.unit || "pièce(s)");
+                    const parsed = normalizeUnitToBase(unitVal, qtyVal);
+                    const baseAmt = parsed.family === "unit" ? qtyVal : parsed.baseQty;
+                    const converted = formatConvertedQuantity(parsed.family, baseAmt, parsed.displayUnit);
+                    item.quantity = converted.quantity;
+                    item.unit = converted.unit;
+                  }
+                }
+                await persistState(true);
+                render();
+              }
+            }
+          } else if (action === "remove-shop-item") {
+            const id = el.getAttribute("data-id");
+            const removed = state.shoppingList.find((i) => i.id === id);
+            state.shoppingList = state.shoppingList.filter((i) => i.id !== id);
+            await persistState(true);
+            if (removed) showToast(`« ${removed.name} » retiré de la liste.`);
             render();
-          } else if (action === "close-store-mode") {
-            state.storeOverlay = null;
-            releaseStoreWakeLock();
-            render();
-          } else if (action === "toggle-store-hide-checked" && state.storeOverlay) {
-            state.storeOverlay.hideChecked = !state.storeOverlay.hideChecked;
-            render();
-          } else if (action === "store-quick-add-btn" && state.storeOverlay) {
-            const inp = document.getElementById("store-quick-add-input");
-            const rawName = inp ? inp.value.trim() : "";
-            if (!rawName) return;
-            state.shoppingList.push({
-              id: `shop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-              name: rawName.charAt(0).toUpperCase() + rawName.slice(1),
-              quantity: 1,
-              unit: "pièce(s)",
-              aisle: guessAisle(rawName),
+          } else if (action === "quick-add-shop-btn") {
+            const nameEl = document.getElementById("quick-add-shop-name");
+            const qtyEl = document.getElementById("quick-add-shop-qty");
+            const aisleEl = document.getElementById("quick-add-shop-aisle");
+            const rawName = nameEl ? nameEl.value.trim() : "";
+            if (!rawName) {
+              showToast("Saisissez le nom de l'article à ajouter.", "amber");
+              return;
+            }
+            const rawQty = qtyEl ? qtyEl.value.trim() : "";
+            const match = rawQty.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+            const quantity = match ? parseFloat(match[1].replace(",", ".")) : 1;
+            const unit = match ? (match[2].trim() || "pièce(s)") : (rawQty || "pièce(s)");
+            const chosenAisle = aisleEl && aisleEl.value !== "auto" ? aisleEl.value : guessAisle(rawName);
+            const cleanName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+            mergeShoppingItemIntoList(state.shoppingList, {
+              name: cleanName,
+              quantity,
+              unit,
+              aisle: chosenAisle,
               checked: false
             });
-            if (state.storeOverlay.activeSavedId) {
-              const saved = (state.savedShoppingLists || []).find((s) => s.id === state.storeOverlay.activeSavedId);
-              if (saved) saved.items = JSON.parse(JSON.stringify(state.shoppingList));
-            }
             await persistState(true);
-            showToast(`« ${rawName} » ajouté au panier !`);
+            showToast(`« ${cleanName} » ajouté dans ${chosenAisle} !`);
             render();
           } else if (action === "remove-shop-item") {
             const id = el.getAttribute("data-id");
@@ -3567,10 +3843,14 @@ service cloud.firestore {
             for (const modelName of candidateModels) {
               try {
                 const res = await fetch(
-                  `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(keyToTest)}`,
+                  `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`,
                   {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" },
+                    headers: {
+                      "Content-Type": "application/json",
+                      "x-goog-api-key": keyToTest
+                    },
+                    cache: "no-store",
                     body: JSON.stringify({ contents: [{ parts: [{ text: "Réponds uniquement OK" }] }] })
                   }
                 );
@@ -3640,19 +3920,6 @@ service cloud.firestore {
         };
       }
 
-      document.querySelectorAll('[data-action="change-shop-aisle"]').forEach((sel) => {
-        sel.onclick = (e) => e.stopPropagation();
-        sel.onchange = async (e) => {
-          const id = sel.getAttribute("data-id");
-          const item = state.shoppingList.find((i) => i.id === id);
-          if (item) {
-            item.aisle = e.target.value;
-            await persistState(true);
-            render();
-          }
-        };
-      });
-
       const jumpDate = document.getElementById("jump-date-input");
       if (jumpDate) {
         jumpDate.onchange = (e) => {
@@ -3712,7 +3979,25 @@ service cloud.firestore {
       const publicUrlInput = document.getElementById("import-public-url");
       if (publicUrlInput && state.modal?.type === "import") {
         publicUrlInput.oninput = (e) => {
-          state.modal.publicUrl = e.target.value;
+          const rawVal = e.target.value;
+          const extracted = extractPublicRecipeUrl(rawVal);
+          if (extracted && extracted !== rawVal) {
+            e.target.value = extracted;
+            state.modal.publicUrl = extracted;
+            showToast("Lien recette public extrait automatiquement !");
+          } else {
+            state.modal.publicUrl = rawVal;
+          }
+        };
+        publicUrlInput.onpaste = (e) => {
+          const pasted = (e.clipboardData || window.clipboardData)?.getData("text") || "";
+          const extracted = extractPublicRecipeUrl(pasted);
+          if (extracted) {
+            e.preventDefault();
+            e.target.value = extracted;
+            state.modal.publicUrl = extracted;
+            showToast("Lien recette public extrait automatiquement !");
+          }
         };
       }
 
@@ -3730,34 +4015,69 @@ service cloud.firestore {
         };
       }
 
-      const cookGuests = document.getElementById("cook-guests-select");
-      if (cookGuests && state.cookOverlay) {
-        cookGuests.onchange = (e) => {
+      const cookGuestsSel = document.getElementById("cook-guests-select");
+      if (cookGuestsSel && state.cookOverlay) {
+        cookGuestsSel.onchange = (e) => {
           state.cookOverlay.guests = Number(e.target.value) || 4;
           render();
         };
       }
 
-      const importBackup = document.getElementById("import-backup-file");
-      if (importBackup) {
-        importBackup.onchange = async (e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          try {
-            const text = await file.text();
-            const parsed = JSON.parse(text);
-            if (Array.isArray(parsed.recipes)) state.recipes = parsed.recipes;
-            if (parsed.weeklyPlans) state.weeklyPlans = parsed.weeklyPlans;
-            if (Array.isArray(parsed.shoppingList)) state.shoppingList = parsed.shoppingList;
-            if (Array.isArray(parsed.savedShoppingLists)) state.savedShoppingLists = parsed.savedShoppingLists;
+      const storeQuickAddInput = document.getElementById("store-quick-add-input");
+      if (storeQuickAddInput && state.storeOverlay) {
+        storeQuickAddInput.onkeydown = async (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            const val = e.target.value.trim();
+            if (!val) return;
+            mergeShoppingItemIntoList(state.shoppingList, {
+              name: val.charAt(0).toUpperCase() + val.slice(1),
+              quantity: 1,
+              unit: "pièce(s)",
+              aisle: guessAisle(val),
+              checked: false
+            });
             await persistState(true);
-            state.modal = null;
-            showToast("Sauvegarde importée avec succès !");
+            showToast(`« ${val} » ajouté au rayon ${guessAisle(val)} !`);
             render();
-          } catch {
-            showToast("Fichier de sauvegarde invalide.", "amber");
           }
         };
+      }
+    }
+
+    // =========================================================================
+    // 8. EXTRACTION AUTOMATIQUE DES LIENS RECETTES DEPUIS UN TEXTE DE PARTAGE
+    // =========================================================================
+    function extractPublicRecipeUrl(rawText) {
+      const text = String(rawText || "").trim();
+      if (!text) return "";
+
+      const urlMatches = Array.from(text.matchAll(/https?:\/\/[^\s<>"')\]}]+/gi)).map((m) =>
+        m[0].replace(/[.,;!?]+$/g, "")
+      );
+      if (!urlMatches.length) return "";
+
+      const isPromoOrShareInvite = (u) => /\/gw\/share\b|\/share\b|referral|parrainage|voucher|promo/i.test(u);
+      const isRecipeUrl = (u) => /\/recipes?\//i.test(u) && !isPromoOrShareInvite(u);
+
+      const chosen =
+        urlMatches.find((u) => isRecipeUrl(u) && /hellofresh/i.test(u)) ||
+        urlMatches.find(isRecipeUrl) ||
+        urlMatches.find((u) => !isPromoOrShareInvite(u)) ||
+        urlMatches[0];
+
+      try {
+        const parsed = new URL(chosen);
+        const toDelete = [];
+        parsed.searchParams.forEach((_, key) => {
+          if (/^utm_/i.test(key) || /^(fbclid|gclid|sharing_device|sharing_method)$/i.test(key)) {
+            toDelete.push(key);
+          }
+        });
+        toDelete.forEach((k) => parsed.searchParams.delete(k));
+        return parsed.toString();
+      } catch {
+        return chosen.split("?")[0];
       }
     }
 
