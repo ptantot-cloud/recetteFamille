@@ -87,6 +87,7 @@
     // =========================================================================
     // 1. CONSTANTES & CATALOGUE INITIAL (CALIBRÉ POUR 4 PERSONNES)
     // =========================================================================
+    const TARGET_HOUSEHOLD_SERVINGS = 4;
     const DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
     const MEAL_SLOTS = [
       { key: "lunch", label: "Midi", icon: "☀️" },
@@ -1465,16 +1466,22 @@
     function normalizeRecipeForFourServings(recipe) {
       if (!recipe || typeof recipe !== "object") return recipe;
 
+      const parsedServings = parseFloat(String(recipe.servings ?? "").replace(",", "."));
+      const scaleFactor =
+        Number.isFinite(parsedServings) && parsedServings > 0 && parsedServings !== TARGET_HOUSEHOLD_SERVINGS
+          ? TARGET_HOUSEHOLD_SERVINGS / parsedServings
+          : 1;
+
       const normalizedIngredients = (Array.isArray(recipe.ingredients) ? recipe.ingredients : [])
         .map((ing) => {
           const rawQty = Number(ing.quantity);
-          const exactQty = Number.isFinite(rawQty) && rawQty > 0
-            ? Math.round(rawQty * 100) / 100
+          const scaledQty = Number.isFinite(rawQty) && rawQty > 0
+            ? Math.round(rawQty * scaleFactor * 100) / 100
             : 1;
           const cleanName = String(ing.name || "Ingrédient").replace(/\s+/g, " ").trim();
           return {
             name: cleanName,
-            quantity: exactQty,
+            quantity: scaledQty,
             unit: String(ing.unit || "pièce(s)").trim() || "pièce(s)",
             aisle: ing.aisle || guessAisle(cleanName)
           };
@@ -1510,13 +1517,13 @@
         ...recipe,
         title: cleanTitle,
         subtitle: cleanSubtitle,
-        servings: 4,
+        servings: TARGET_HOUSEHOLD_SERVINGS,
         ingredients: normalizedIngredients.length
           ? normalizedIngredients
           : [{ name: "Ingrédients à compléter depuis la fiche", quantity: 1, unit: "portion(s)", aisle: "Épicerie & Pâtes" }],
         steps: normalizedSteps.length
           ? normalizedSteps
-          : [{ text: "**Préparation**\n• Suivez les instructions de la fiche recette.", timerMinutes: 0 }]
+          : [{ text: "**Préparation**\n• Suivez les étapes de la fiche recette.", timerMinutes: 0 }]
       };
     }
 
@@ -1544,6 +1551,8 @@
             const title = rec.name || fallbackTitle || "Recette importée";
             const prepMatch = String(rec.totalTime || rec.prepTime || "PT30M").match(/(\d+)/);
             const prepTime = prepMatch ? Number(prepMatch[1]) : 30;
+            const yieldMatch = String(rec.recipeYield || "4").match(/(\d+(?:[.,]\d+)?)/);
+            const sourceServings = yieldMatch ? parseFloat(yieldMatch[1].replace(",", ".")) : TARGET_HOUSEHOLD_SERVINGS;
             const img = Array.isArray(rec.image) ? (rec.image[0]?.url || rec.image[0]) : (rec.image?.url || rec.image || "");
             const ingredients = (rec.recipeIngredient || []).map((line) => parseIngredientLine(line)).filter(Boolean);
             const rawInstructions = Array.isArray(rec.recipeInstructions) ? rec.recipeInstructions : [rec.recipeInstructions].filter(Boolean);
@@ -1560,9 +1569,9 @@
             return normalizeRecipeForFourServings({
               id: `hf-ld-${Date.now()}`,
               title,
-              subtitle: rec.description || "Importée depuis le web",
+              subtitle: rec.description || "Importée depuis le web (4 personnes)",
               prepTime,
-              servings: 4,
+              servings: Number.isFinite(sourceServings) && sourceServings > 0 ? sourceServings : TARGET_HOUSEHOLD_SERVINGS,
               categories: inferRecipeTags(title, rec.description || "", ingredients, prepTime, []),
               image: /^https?:\/\//i.test(img) ? img : "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80",
               sourceUrl,
@@ -1928,7 +1937,8 @@
     }
 
     async function finalizeRecipeImport(recipe, extractionEngineLabel = "") {
-      const upsertResult = upsertRecipeWithoutDuplicate(state.recipes, recipe);
+      const recipeForFour = normalizeRecipeForFourServings(recipe);
+      const upsertResult = upsertRecipeWithoutDuplicate(state.recipes, recipeForFour);
       state.recipes = upsertResult.recipes;
       const savedRecipe = upsertResult.recipe;
       state.pendingDuplicateImport = null;
@@ -1936,10 +1946,10 @@
       state.modal = { type: "detail", recipeId: savedRecipe.id, editing: false };
       showToast(
         upsertResult.isUpdate
-          ? `🔄 « ${savedRecipe.title} » mise à jour !`
+          ? `🔄 « ${savedRecipe.title} » mise à jour (4 pers.) !`
           : extractionEngineLabel.startsWith("✨")
-          ? `« ${savedRecipe.title} » ajoutée via Gemini !`
-          : "Recette ajoutée (extraction de repli).",
+          ? `« ${savedRecipe.title} » ajoutée via Gemini (4 pers.) !`
+          : "Recette ajoutée pour 4 personnes (extraction de repli).",
         upsertResult.isUpdate || extractionEngineLabel.startsWith("⚠️") ? "amber" : "indigo"
       );
       render();
@@ -2030,8 +2040,14 @@
               })}`
             : "";
 
-          const promptText = `Tu es un chef et extracteur de recettes. Extrais la recette complète à partir du contenu ci-dessous pour 4 personnes ("servings": 4, bouton/quantité 4 personnes).
-Dans "ingredients", récupère les quantités pour 4 personnes (si la page affiche 4 portions, prends directement ces quantités ; si la page est en 2 portions, multiplie par 2 pour obtenir 4 personnes).
+          const promptText = `Tu es un chef et extracteur de recettes. Extrais la recette complète à partir du contenu ci-dessous IMPÉRATIVEMENT pour 4 PERSONNES ("servings": 4).
+RÈGLE ABSOLUE SUR LES QUANTITÉS (4 PERSONNES) :
+- Chaque quantité dans "ingredients" DOIT être la quantité totale exacte pour 4 personnes.
+- Si la recette source est indiquée pour 2 personnes / 2 portions, MULTIPLIE TOUTES LES QUANTITÉS PAR 2 pour obtenir 4 personnes.
+- Si la recette source est indiquée pour 4 personnes / 4 portions, garde exactement les quantités pour 4 personnes.
+- Si la recette source est indiquée pour un autre nombre N de personnes (ex. 1, 3, 6), adapte proportionnellement par (4 / N) pour 4 personnes.
+- Indique toujours "servings": 4 dans le JSON retourné.
+
 Règles strictes pour les étapes ("steps") :
 - Extrais UNIQUEMENT les étapes réelles de la recette (de la 1ère à la dernière), SANS ajouter d'étape d'introduction ou de titre "Préparation" fictif qui n'existe pas sur la fiche.
 - Chaque étape doit être une chaîne formatée ainsi :
@@ -2044,7 +2060,7 @@ Règles strictes pour les étapes ("steps") :
 Renvoie UNIQUEMENT un JSON valide (sans markdown) avec cette structure exacte :
 {
   "title": "Titre de la recette",
-  "subtitle": "Sous-titre court",
+  "subtitle": "Sous-titre court (4 personnes)",
   "prepTime": 30,
   "servings": 4,
   "categories": ["Rapide", "Familial"],
@@ -2156,13 +2172,13 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                   const finalPrepTime = Number(parsed.prepTime) || structuredRecipe?.prepTime || 30;
                   const finalTags = inferRecipeTags(parsed.title, parsed.subtitle || "", parsed.ingredients, finalPrepTime, parsed.categories);
 
-                  extractionEngineLabel = `✨ Extrait par Gemini (${modelName})`;
+                  extractionEngineLabel = `✨ Extrait par Gemini (${modelName} · 4 pers.)`;
                   recipe = normalizeRecipeForFourServings({
                     id: `hf-gem-${Date.now()}`,
                     title: parsed.title,
                     subtitle: parsed.subtitle || "Recette extraite par Gemini (4 personnes)",
                     prepTime: finalPrepTime,
-                    servings: 4,
+                    servings: Number(parsed.servings) || TARGET_HOUSEHOLD_SERVINGS,
                     categories: finalTags,
                     image: resolvedImg,
                     sourceUrl: cleanUrl,
@@ -2204,10 +2220,10 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
         }
 
         if (!recipe && structuredRecipe) {
-          recipe = structuredRecipe;
+          recipe = normalizeRecipeForFourServings(structuredRecipe);
           extractionEngineLabel = cleanGeminiKey
-            ? `⚠️ Repli local (${geminiDiagnostic || "Gemini indisponible"})`
-            : "Extraction locale structurée";
+            ? `⚠️ Repli local · 4 pers. (${geminiDiagnostic || "Gemini indisponible"})`
+            : "Extraction locale structurée (4 pers.)";
           recipe.extractionSource = extractionEngineLabel;
         }
         if (!recipe && readableMd) {
@@ -2222,9 +2238,10 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
             if (bestPhoto && recipe.image.includes("unsplash.com")) {
               recipe.image = bestPhoto;
             }
+            recipe = normalizeRecipeForFourServings(recipe);
             extractionEngineLabel = cleanGeminiKey
-              ? `⚠️ Repli texte (${geminiDiagnostic || "Gemini indisponible"})`
-              : "Extraction texte locale";
+              ? `⚠️ Repli texte · 4 pers. (${geminiDiagnostic || "Gemini indisponible"})`
+              : "Extraction texte locale (4 pers.)";
             recipe.extractionSource = extractionEngineLabel;
           }
         }
@@ -2471,7 +2488,7 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                   <div class="font-extrabold text-lg tracking-tight bg-gradient-to-r from-indigo-700 to-violet-700 bg-clip-text text-transparent leading-none">
                     Popote
                   </div>
-                  <div class="text-[11px] font-medium text-slate-400 mt-0.5">Menus & courses</div>
+                  <div class="text-[11px] font-medium text-slate-400 mt-0.5">Menus & courses · 4 pers.</div>
                 </div>
               </div>
 
@@ -2832,7 +2849,7 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                   <div data-action="open-detail" data-id="${rec.id}" class="relative h-28 bg-slate-100 cursor-pointer">
                     <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/600x360/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
                     <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-slate-900/75 text-white text-[10px] font-bold">
-                      ⏱️ ${rec.prepTime || 30}m
+                      ⏱️ ${rec.prepTime || 30}m · 4p
                     </span>
                   </div>
                   <div class="p-3 flex-1 flex flex-col justify-between gap-2">
@@ -3214,7 +3231,7 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                     </div>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1">Ingrédients (1 par ligne, ex: 500 g Blancs de poulet)</label>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Ingrédients pour 4 personnes (1 par ligne, ex: 500 g Blancs de poulet)</label>
                     <textarea id="edit-recipe-ingredients" rows="6" class="w-full rounded-xl border border-slate-200 p-3 text-xs font-mono">${escapeHtml(ingLines)}</textarea>
                   </div>
                   <div>
@@ -3293,7 +3310,10 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
           <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
             <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
               <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 class="font-extrabold text-lg text-slate-900">✨ Importer une recette</h3>
+                <div>
+                  <h3 class="font-extrabold text-lg text-slate-900">✨ Importer une recette</h3>
+                  <p class="text-[11px] font-semibold text-indigo-600">Quantités automatiquement calibrées pour 4 personnes</p>
+                </div>
                 <button data-action="close-modal" class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 font-bold">✕</button>
               </div>
               <div class="p-5 overflow-y-auto space-y-4">
@@ -3346,7 +3366,7 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                 ${m.tab === "url" ? `
                   <div class="space-y-3">
                     <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${cleanGeminiApiKeyValue(state.geminiApiKey) ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-amber-50 border-amber-200 text-amber-800"} text-xs font-semibold">
-                      <span>${cleanGeminiApiKeyValue(state.geminiApiKey) ? "✨ Moteur actif : Gemini IA (prioritaire)" : "⚠️ Clé Gemini non configurée (extracteur local)"}</span>
+                      <span>${cleanGeminiApiKeyValue(state.geminiApiKey) ? "✨ Moteur actif : Gemini IA (4 pers.)" : "⚠️ Clé Gemini non configurée (extracteur local)"}</span>
                       <button data-action="open-sync" class="underline font-bold shrink-0">${cleanGeminiApiKeyValue(state.geminiApiKey) ? "Configurer" : "Ajouter clé"}</button>
                     </div>
                     <label class="block text-xs font-semibold text-slate-600">Collez le lien ou le message de partage complet (HelloFresh, etc.)</label>
@@ -3358,7 +3378,7 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                       </a>
                     </div>
                     <button data-action="import-public-url-btn" class="w-full h-10 rounded-xl bg-indigo-600 text-white text-sm font-bold">
-                      ${m.isImporting ? (cleanGeminiApiKeyValue(state.geminiApiKey) ? "✨ Extraction via Gemini en cours..." : "Extraction en cours...") : "Importer depuis ce lien"}
+                      ${m.isImporting ? (cleanGeminiApiKeyValue(state.geminiApiKey) ? "✨ Extraction via Gemini (4 pers.)..." : "Extraction en cours...") : "Importer pour 4 personnes"}
                     </button>
                   </div>
                 ` : ""}
@@ -3366,8 +3386,8 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                 ${m.tab === "paste" ? `
                   <div class="space-y-3">
                     <input id="import-paste-title" type="text" value="${escapeHtml(m.pasteTitle)}" placeholder="Titre de la recette" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm" />
-                    <textarea id="import-paste-text" rows="6" placeholder="Collez ici les ingrédients puis les étapes..." class="w-full rounded-xl border border-slate-200 p-3 text-sm">${escapeHtml(m.pasteText)}</textarea>
-                    <button data-action="import-paste-btn" class="w-full h-10 rounded-xl bg-indigo-600 text-white text-sm font-bold">Enregistrer la recette</button>
+                    <textarea id="import-paste-text" rows="6" placeholder="Collez ici les ingrédients (pour 4 personnes) puis les étapes..." class="w-full rounded-xl border border-slate-200 p-3 text-sm">${escapeHtml(m.pasteText)}</textarea>
+                    <button data-action="import-paste-btn" class="w-full h-10 rounded-xl bg-indigo-600 text-white text-sm font-bold">Enregistrer la recette (4 pers.)</button>
                   </div>
                 ` : ""}
               </div>
@@ -3954,9 +3974,10 @@ service cloud.firestore {
                   });
                 if (parsedSteps.length) rec.steps = parsedSteps;
               }
+              rec.servings = TARGET_HOUSEHOLD_SERVINGS;
               state.modal.editing = false;
               await persistState(true);
-              showToast("Recette mise à jour !");
+              showToast("Recette mise à jour (4 pers.) !");
               render();
             }
           } else if (action === "delete-recipe") {
@@ -4323,7 +4344,6 @@ service cloud.firestore {
       if (shopW1Sel) {
         shopW1Sel.onchange = (e) => {
           state.shoppingWeek1Monday = e.target.value;
-          state.shoppingWeek2Monday = toIsoDate(addDaysToIso(e.target.value, 7));
           state.selectedShoppingMealKeys = null;
           render();
         };
@@ -4342,21 +4362,8 @@ service cloud.firestore {
       if (jumpDate) {
         jumpDate.onchange = (e) => {
           if (e.target.value) {
-            state.selectedWeekMonday = toIsoDate(getMondayOfDate(e.target.value));
+            state.selectedWeekMonday = toIsoDate(getMondayOfDate(`${e.target.value}T12:00:00`));
             render();
-          }
-        };
-      }
-
-      const libSearch = document.getElementById("recipe-library-search");
-      if (libSearch) {
-        libSearch.oninput = (e) => {
-          state.recipeSearchFilter = e.target.value;
-          render();
-          const el = document.getElementById("recipe-library-search");
-          if (el) {
-            el.focus();
-            el.setSelectionRange(el.value.length, el.value.length);
           }
         };
       }
@@ -4364,12 +4371,13 @@ service cloud.firestore {
       const pickSearch = document.getElementById("pick-meal-search");
       if (pickSearch && state.modal?.type === "pickMeal") {
         pickSearch.oninput = (e) => {
+          const pos = e.target.selectionStart;
           state.modal.search = e.target.value;
           render();
           const el = document.getElementById("pick-meal-search");
           if (el) {
             el.focus();
-            el.setSelectionRange(el.value.length, el.value.length);
+            el.setSelectionRange(pos, pos);
           }
         };
       }
@@ -4381,155 +4389,132 @@ service cloud.firestore {
         };
       }
 
-      const cascadeInput = document.getElementById("import-cascade-query");
-      if (cascadeInput && state.modal?.type === "import") {
-        cascadeInput.oninput = (e) => {
-          state.modal.searchQuery = e.target.value;
-        };
-        cascadeInput.onkeydown = async (e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            await triggerCascadeSearch();
+      const recipeLibSearch = document.getElementById("recipe-library-search");
+      if (recipeLibSearch) {
+        recipeLibSearch.oninput = (e) => {
+          const pos = e.target.selectionStart;
+          state.recipeSearchFilter = e.target.value;
+          render();
+          const el = document.getElementById("recipe-library-search");
+          if (el) {
+            el.focus();
+            el.setSelectionRange(pos, pos);
           }
         };
       }
 
-      const publicUrlInput = document.getElementById("import-public-url");
-      if (publicUrlInput && state.modal?.type === "import") {
-        publicUrlInput.oninput = (e) => {
-          const rawVal = e.target.value;
-          const sharedTitle = extractSharedRecipeTitle(rawVal);
-          const cleanOnly = extractPublicRecipeUrl(rawVal);
-          if (cleanOnly && /^https?:\/\//i.test(cleanOnly) && cleanOnly !== rawVal.trim()) {
-            e.target.value = cleanOnly;
-            state.modal.publicUrl = cleanOnly;
-            if (sharedTitle && !state.modal.pasteTitle) {
-              state.modal.pasteTitle = sharedTitle;
-            }
-          } else {
-            state.modal.publicUrl = rawVal;
-          }
-        };
+      const cascadeInp = document.getElementById("import-cascade-query");
+      if (cascadeInp && state.modal?.type === "import") {
+        cascadeInp.oninput = (e) => { state.modal.searchQuery = e.target.value; };
+        cascadeInp.onkeydown = (e) => { if (e.key === "Enter") triggerCascadeSearch(); };
       }
 
-      const pasteTitleInput = document.getElementById("import-paste-title");
-      if (pasteTitleInput && state.modal?.type === "import") {
-        pasteTitleInput.oninput = (e) => {
-          state.modal.pasteTitle = e.target.value;
-        };
+      const pubUrlInp = document.getElementById("import-public-url");
+      if (pubUrlInp && state.modal?.type === "import") {
+        pubUrlInp.oninput = (e) => { state.modal.publicUrl = e.target.value; };
       }
 
-      const pasteTextInput = document.getElementById("import-paste-text");
-      if (pasteTextInput && state.modal?.type === "import") {
-        pasteTextInput.oninput = (e) => {
-          state.modal.pasteText = e.target.value;
-        };
+      const pasteTitleInp = document.getElementById("import-paste-title");
+      if (pasteTitleInp && state.modal?.type === "import") {
+        pasteTitleInp.oninput = (e) => { state.modal.pasteTitle = e.target.value; };
       }
 
-      const cookGuests = document.getElementById("cook-guests-select");
-      if (cookGuests && state.cookOverlay) {
-        cookGuests.onchange = (e) => {
+      const pasteTextInp = document.getElementById("import-paste-text");
+      if (pasteTextInp && state.modal?.type === "import") {
+        pasteTextInp.oninput = (e) => { state.modal.pasteText = e.target.value; };
+      }
+
+      const cookGuestsSel = document.getElementById("cook-guests-select");
+      if (cookGuestsSel && state.cookOverlay) {
+        cookGuestsSel.onchange = (e) => {
           state.cookOverlay.guests = Number(e.target.value) || 4;
           render();
         };
       }
-    }
 
-    function buildPopoteAppIconDataUrl(size = 512) {
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">
-        <defs>
-          <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#4f46e5"/>
-            <stop offset="100%" stop-color="#7c3aed"/>
-          </linearGradient>
-        </defs>
-        <rect width="${size}" height="${size}" rx="${Math.round(size * 0.22)}" fill="url(#bg)"/>
-        <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="${Math.round(size * 0.52)}">🍲</text>
-      </svg>`;
-      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    }
-
-    function setupAndroidPwaManifestAndWorker() {
-      try {
-        const icon192 = buildPopoteAppIconDataUrl(192);
-        const icon512 = buildPopoteAppIconDataUrl(512);
-        const appleIconEl = document.getElementById("pwa-apple-icon");
-        if (appleIconEl) appleIconEl.href = icon192;
-
-        const manifestObj = {
-          id: "./",
-          name: "Popote — Cuisine & Planning Familial",
-          short_name: "Popote",
-          description: "Planning des repas en famille, carnet de recettes et liste de courses par rayon.",
-          start_url: "./",
-          scope: "./",
-          display: "standalone",
-          orientation: "portrait-primary",
-          background_color: "#eef2ff",
-          theme_color: "#4f46e5",
-          lang: "fr-FR",
-          icons: [
-            {
-              src: icon192,
-              sizes: "192x192",
-              type: "image/svg+xml",
-              purpose: "any"
-            },
-            {
-              src: icon512,
-              sizes: "512x512",
-              type: "image/svg+xml",
-              purpose: "any maskable"
-            }
-          ]
+      const storeQuickInp = document.getElementById("store-quick-add-input");
+      if (storeQuickInp && state.storeOverlay) {
+        storeQuickInp.onkeydown = (e) => {
+          if (e.key === "Enter") {
+            const btn = document.querySelector("[data-action='store-quick-add-btn']");
+            if (btn) btn.click();
+          }
         };
+      }
 
-        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
-        const manifestUrl = URL.createObjectURL(manifestBlob);
-        const manifestLinkEl = document.getElementById("pwa-manifest-link");
-        if (manifestLinkEl) {
-          manifestLinkEl.setAttribute("href", manifestUrl);
-        }
+      const quickShopNameInp = document.getElementById("quick-add-shop-name");
+      if (quickShopNameInp) {
+        quickShopNameInp.onkeydown = (e) => {
+          if (e.key === "Enter") {
+            const btn = document.querySelector("[data-action='quick-add-shop-btn']");
+            if (btn) btn.click();
+          }
+        };
+      }
 
-        if ("serviceWorker" in navigator && window.isSecureContext) {
-          const swCode = `
-            self.addEventListener("install", (event) => {
-              self.skipWaiting();
-            });
-            self.addEventListener("activate", (event) => {
-              event.waitUntil(self.clients.claim());
-            });
-            self.addEventListener("fetch", (event) => {
-              if (event.request.method !== "GET") return;
-              event.respondWith(
-                fetch(event.request).catch(() => caches.match(event.request))
-              );
-            });
-          `;
-          const swBlob = new Blob([swCode], { type: "text/javascript" });
-          const swUrl = URL.createObjectURL(swBlob);
-          navigator.serviceWorker.register(swUrl, { scope: "./" }).catch(() => {});
-        }
-      } catch (err) {
-        console.warn("Initialisation PWA ignorée :", err);
+      const quickShopQtyInp = document.getElementById("quick-add-shop-qty");
+      if (quickShopQtyInp) {
+        quickShopQtyInp.onkeydown = (e) => {
+          if (e.key === "Enter") {
+            const btn = document.querySelector("[data-action='quick-add-shop-btn']");
+            if (btn) btn.click();
+          }
+        };
       }
     }
 
-    async function bootPopoteApp() {
-      setupAndroidPwaManifestAndWorker();
-      state.householdCode = normalizeHouseholdCode(state.householdCode);
+    // =========================================================================
+    // 8. CONFIGURATION PWA & INITIALISATION
+    // =========================================================================
+    function setupPwaSupport() {
+      try {
+        const iconCanvas = document.createElement("canvas");
+        iconCanvas.width = 512;
+        iconCanvas.height = 512;
+        const ctx = iconCanvas.getContext("2d");
+        if (ctx) {
+          const grad = ctx.createLinearGradient(0, 0, 512, 512);
+          grad.addColorStop(0, "#4f46e5");
+          grad.addColorStop(1, "#7c3aed");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.roundRect(0, 0, 512, 512, 112);
+          ctx.fill();
+          ctx.font = "270px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("🍲", 256, 270);
+
+          const iconPng = iconCanvas.toDataURL("image/png");
+          const appleLink = document.getElementById("pwa-apple-icon");
+          if (appleLink) appleLink.href = iconPng;
+
+          const manifestObj = {
+            name: "Popote — Cuisine & Planning Familial",
+            short_name: "Popote",
+            start_url: window.location.href,
+            display: "standalone",
+            background_color: "#eef2ff",
+            theme_color: "#4f46e5",
+            icons: [
+              { src: iconPng, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+            ]
+          };
+          const blob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
+          const manifestLink = document.getElementById("pwa-manifest-link");
+          if (manifestLink) manifestLink.href = URL.createObjectURL(blob);
+        }
+      } catch {}
+    }
+
+    window.addEventListener("load", async () => {
+      setupPwaSupport();
       render();
-      if (state.firebaseConfigJson && state.firebaseConfigJson.trim()) {
-        await connectCloudSync();
-        render();
+      if (state.firebaseConfigJson.trim()) {
+        const connected = await connectCloudSync();
+        if (connected) render();
       }
-    }
-
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", bootPopoteApp);
-    } else {
-      bootPopoteApp();
-    }
+    });
   </script>
 </body>
 </html>
