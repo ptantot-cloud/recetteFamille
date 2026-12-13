@@ -1697,22 +1697,167 @@
       }
     }
 
-    function parseReadableMarkdownRecipe(mdText, sourceUrl, fallbackTitle = "") {
-      const lines = String(mdText || "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !isBogusStepLine(l));
-      const titleLine = lines.find((l) => /^#\s+/.test(l));
-      const title = titleLine ? titleLine.replace(/^#+\s*/, "").trim() : (fallbackTitle || "Recette importée");
-      const scoped = extractScopedRecipeSections(mdText);
+    function buildRecipeFromHelloFreshPayload(found, sourceUrl, fallbackTitle = "") {
+      if (!found || typeof found !== "object") return null;
+      const yieldsList = Array.isArray(found.yields)
+        ? found.yields
+        : Object.entries(found.yields || {}).map(([k, v]) =>
+            Array.isArray(v) ? { yields: Number(k), ingredients: v } : { yields: Number(k), ...(v || {}) }
+          );
+      const yield4 = yieldsList.find((y) => Number(y?.yields ?? y?.servings ?? y?.portions) === 4);
+      if (!yield4 || !Array.isArray(yield4.ingredients) || !yield4.ingredients.length) return null;
+
+      const ingMap = new Map();
+      for (const ing of found.ingredients || []) {
+        if (ing && ing.id) ingMap.set(ing.id, ing);
+        if (ing && ing.slug) ingMap.set(ing.slug, ing);
+      }
+
+      const ingredients = yield4.ingredients.map((yi) => {
+        const meta = ingMap.get(yi.id) || ingMap.get(yi.slug) || {};
+        const name = meta.name || yi.name || "Ingrédient";
+        const rawAmount =
+          yi.amount !== null && yi.amount !== undefined
+            ? Number(yi.amount)
+            : yi.quantity !== null && yi.quantity !== undefined
+            ? Number(yi.quantity)
+            : NaN;
+        return {
+          name,
+          quantity: Number.isFinite(rawAmount) && rawAmount > 0 ? Math.round(rawAmount * 100) / 100 : 1,
+          unit: yi.unit || meta.unit || "pièce(s)",
+          aisle: guessAisle(name)
+        };
+      });
+
+      const steps = (found.steps || []).map((st) => {
+        const rawStep = Array.isArray(st.instructions) ? st.instructions.join("\n") : (st.instructions || "");
+        if (isBogusStepLine(rawStep) || isBogusStepLine(st.title || st.heading || "")) return null;
+        const formatted = formatStepWithTitleAndBullets(rawStep, st.title || st.heading || "");
+        if (!formatted || isBogusStepLine(formatted)) return null;
+        const tm = formatted.match(/(\d+)\s*min/i);
+        return { text: formatted, timerMinutes: tm ? Number(tm[1]) : 0 };
+      }).filter(Boolean);
+
+      const title = found.name || fallbackTitle || "Recette HelloFresh";
+      const prepTime = parseInt(String(found.prepTime || "30").replace(/\D/g, ""), 10) || 30;
+      const img = found.imageUrl || found.image || (found.imagePath ? `https://media.hellofresh.com/q_100,w_1200,f_auto,c_limit,fl_lossy${found.imagePath}` : "");
+
+      return normalizeRecipeForFourServings({
+        id: `hf-official4-${Date.now()}`,
+        title,
+        subtitle: found.headline || "Valeurs officielles palier 4 personnes",
+        prepTime,
+        servings: 4,
+        categories: inferRecipeTags(title, found.headline || "", ingredients, prepTime, (found.cuisines || []).map((c) => c.name)),
+        image: /^https?:\/\//i.test(img) ? img : "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80",
+        sourceUrl,
+        extractionSource: "✅ Valeurs officielles palier 4 personnes",
+        ingredients,
+        steps
+      });
+    }
+
+    async function fetchHelloFreshOfficialFourYieldRecipe(cleanUrl, html, fallbackTitle = "") {
+      // 1. Extraction depuis les chunks Next.js App Router (self.__next_f.push) présents dans le HTML
+      if (html) {
+        try {
+          const flightChunks = [...html.matchAll(/self\.__next_f\.push\(\[\d+,"([\s\S]*?)"\]\)/g)]
+            .map((m) => {
+              try { return JSON.parse(`"${m[1]}"`); } catch { return m[1]; }
+            })
+            .join("\n");
+          if (flightChunks.includes('"yields"')) {
+            const yieldsIdx = flightChunks.indexOf('"yields"');
+            const windowStr = flightChunks.slice(Math.max(0, yieldsIdx - 12000), yieldsIdx + 25000);
+            const firstBrace = windowStr.indexOf("{");
+            const lastBrace = windowStr.lastIndexOf("}");
+            if (firstBrace !== -1 && lastBrace > firstBrace) {
+              // Extraction ciblée du bloc yields:4 et ingredients depuis le flux RSC
+              const yield4Match = windowStr.match(/"yields"\s*:\s*(\[[\s\S]*?\])\s*,\s*"(?:steps|cuisines|allergens|utensils|nutrition|id|name)"/);
+              const ingListMatch = windowStr.match(/"ingredients"\s*:\s*(\[[\s\S]*?\])\s*,\s*"(?:yields|allergens|utensils|steps)"/);
+              if (yield4Match && ingListMatch) {
+                const parsedYields = JSON.parse(yield4Match[1]);
+                const parsedIngs = JSON.parse(ingListMatch[1]);
+                const built = buildRecipeFromHelloFreshPayload({ yields: parsedYields, ingredients: parsedIngs, name: fallbackTitle }, cleanUrl, fallbackTitle);
+                if (built) return built;
+              }
+            }
+          }
+        } catch {}
+      }
+
+      // 2. Appel direct à l'API officielle de la fiche recette HelloFresh via son ID (ex: 6ac758f3656d0794cabe0286)
+      const idMatch = cleanUrl.match(/-([a-f0-9]{24})(?:[/?#]|$)/i);
+      if (!idMatch) return null;
+      const recipeHexId = idMatch[1];
+      let hostOrigin = "https://www.hellofresh.fr";
+      let country = "fr";
+      let locale = "fr-FR";
+      try {
+        const u = new URL(cleanUrl);
+        hostOrigin = u.origin;
+        const tld = u.hostname.split(".").pop().toLowerCase();
+        if (tld === "be") { country = "be"; locale = "fr-BE"; }
+        else if (tld === "ch") { country = "ch"; locale = "fr-CH"; }
+        else if (tld === "ca") { country = "ca"; locale = "fr-CA"; }
+      } catch {}
+
+      const apiUrls = [
+        `${hostOrigin}/gw/recipes/recipes/${recipeHexId}?country=${country}&locale=${locale}`,
+        `${hostOrigin}/gw/api/recipes/${recipeHexId}?country=${country}&locale=${locale}`
+      ];
+
+      for (const apiUrl of apiUrls) {
+        const rawJson = await fetchHtmlViaCorsProxies(apiUrl);
+        if (!rawJson) continue;
+        try {
+          const data = JSON.parse(rawJson);
+          const candidate = data?.yields ? data : data?.data?.yields ? data.data : null;
+          const built = buildRecipeFromHelloFreshPayload(candidate, cleanUrl, fallbackTitle);
+          if (built) return built;
+        } catch {}
+      }
+      return null;
+    }
+
+    function parseReadableMarkdownRecipe(markdownText, sourceUrl, fallbackTitle = "") {
+      const text = String(markdownText || "");
+      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !isBogusStepLine(l));
+      if (!lines.length) return null;
+
+      let title = fallbackTitle || "";
+      for (const line of lines) {
+        if (/^#\s+/.test(line)) {
+          title = line.replace(/^#+\s+/, "").replace(/\s*\|\s*HelloFresh.*$/i, "").trim();
+          break;
+        }
+        const titleMeta = line.match(/^Title:\s*(.+)$/i);
+        if (titleMeta) {
+          title = titleMeta[1].replace(/\s*\|\s*HelloFresh.*$/i, "").trim();
+          break;
+        }
+      }
+      if (!title) title = "Recette importée";
+
+      const scoped = extractScopedRecipeSections(text);
       const ingredients = [...scoped.ingredients];
       const steps = [...scoped.steps];
       let sectionMode = "";
 
-      for (const line of lines) {
-        if (scoped.ingredients.length > 0 && scoped.steps.length > 0) break;
-        if (/^(?:valeurs nutritionnelles|ustensiles|télécharger notre app|nos engagements|©hellofresh|c'est parti|non merci)\b/i.test(line)) break;
-        if (/^#+\s*/.test(line) || line.startsWith("http") || /^(?:title|url source|published time|markdown content)\s*:/i.test(line)) {
-          if (/ingr[ée]dients/i.test(line)) sectionMode = "ingredients";
-          else if (/pr[ée]paration|étapes|instructions/i.test(line)) sectionMode = "steps";
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line || isBogusStepLine(line)) continue;
+        if (/^(?:#+\s*)?ingr[ée]dients/i.test(line)) {
+          sectionMode = "ingredients";
           continue;
+        }
+        if (/^(?:#+\s*)?(?:pr[ée]paration|étapes|instructions)/i.test(line)) {
+          sectionMode = "steps";
+          continue;
+        }
+        if (/^(?:valeurs nutritionnelles|ustensiles|télécharger notre app|©hellofresh)/i.test(line)) {
+          break;
         }
         if (/^\[[^\]]+\]\([^)]+\)$/.test(line)) continue;
 
@@ -2058,8 +2203,11 @@
         ]);
         const bestPhoto = html ? extractBestImageFromHtml(html) : "";
 
-        // Priorité à __NEXT_DATA__ (contient les vraies quantités officielles pour 4 personnes) avant JSON-LD (souvent figé sur 2 pers.)
-        const nextDataRecipe = html ? parseNextDataRecipeFromHtml(html, cleanUrl, sharedTitle) : null;
+        // Priorité absolue : récupérer l'objet officiel HelloFresh (palier exact "4") via flux Next.js ou API fiche recette
+        const officialFourRecipe = /hellofresh\./i.test(cleanUrl)
+          ? await fetchHelloFreshOfficialFourYieldRecipe(cleanUrl, html, sharedTitle)
+          : null;
+        const nextDataRecipe = officialFourRecipe || (html ? parseNextDataRecipeFromHtml(html, cleanUrl, sharedTitle) : null);
         const schemaOrgRecipe = html ? parseSchemaOrgRecipeFromHtml(html, cleanUrl, sharedTitle) : null;
         const structuredRecipe = nextDataRecipe || schemaOrgRecipe;
         const domExtractedIngredients = html ? extractIngredientsFromHtmlDom(html) : [];
