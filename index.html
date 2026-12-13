@@ -1597,14 +1597,12 @@
 
         let found = null;
         function walk(node, depth = 0) {
-          if (!node || typeof node !== "object" || depth > 25 || found) return;
-          if (
-            Array.isArray(node.ingredients) &&
-            node.ingredients.length > 0 &&
-            Array.isArray(node.yields) &&
-            node.yields.length > 0 &&
-            (node.name || node.headline)
-          ) {
+          if (!node || typeof node !== "object" || depth > 30 || found) return;
+          const hasIngredients = Array.isArray(node.ingredients) && node.ingredients.length > 0;
+          const hasYields =
+            (Array.isArray(node.yields) && node.yields.length > 0) ||
+            (node.yields && typeof node.yields === "object" && !Array.isArray(node.yields) && Object.keys(node.yields).length > 0);
+          if (hasIngredients && hasYields && (node.name || node.headline || node.slug || node.id)) {
             found = node;
             return;
           }
@@ -1630,22 +1628,34 @@
         }
         if (!found) return null;
 
-        // Sélectionner en priorité absolue le palier officiel 4 personnes (vraies doses de la fiche)
-        const yield4 = (found.yields || []).find((y) => Number(y.yields) === 4);
-        const yield2 = (found.yields || []).find((y) => Number(y.yields) === 2);
-        const yieldBlock = yield4 || yield2 || (found.yields || [])[0];
-        const baseYield = Number(yieldBlock?.yields || 2) || 2;
+        // Normaliser yields (tableau ou objet indexé par nombre de portions) et sélectionner en priorité absolue le palier officiel 4 personnes
+        const yieldsList = Array.isArray(found.yields)
+          ? found.yields
+          : Object.entries(found.yields || {}).map(([k, v]) =>
+              Array.isArray(v) ? { yields: Number(k), ingredients: v } : { yields: Number(k), ...(v || {}) }
+            );
+        const yield4 = yieldsList.find((y) => Number(y?.yields ?? y?.servings ?? y?.portions) === 4);
+        const yield2 = yieldsList.find((y) => Number(y?.yields ?? y?.servings ?? y?.portions) === 2);
+        const yieldBlock = yield4 || yield2 || yieldsList[0];
+        const baseYield = Number(yieldBlock?.yields ?? yieldBlock?.servings ?? 2) || 2;
         const yieldFactor = yield4 ? 1 : (baseYield > 0 && baseYield !== 4 ? 4 / baseYield : 1);
 
         const ingMap = new Map();
         for (const ing of found.ingredients || []) {
           if (ing && ing.id) ingMap.set(ing.id, ing);
+          if (ing && ing.slug) ingMap.set(ing.slug, ing);
         }
 
-        const ingredients = (yieldBlock?.ingredients || []).map((yi) => {
-          const meta = ingMap.get(yi.id) || {};
+        const rawYieldIngredients = Array.isArray(yieldBlock?.ingredients) ? yieldBlock.ingredients : [];
+        const ingredients = rawYieldIngredients.map((yi) => {
+          const meta = ingMap.get(yi.id) || ingMap.get(yi.slug) || {};
           const name = meta.name || yi.name || "Ingrédient";
-          const rawAmount = yi.amount !== null && yi.amount !== undefined ? Number(yi.amount) : NaN;
+          const rawAmount =
+            yi.amount !== null && yi.amount !== undefined
+              ? Number(yi.amount)
+              : yi.quantity !== null && yi.quantity !== undefined
+              ? Number(yi.quantity)
+              : NaN;
           const exactAmount = Number.isFinite(rawAmount) && rawAmount > 0
             ? Math.round(rawAmount * yieldFactor * 100) / 100
             : 1;
@@ -2084,12 +2094,12 @@
         const detectedSourceYield = schemaOrgRecipe?.servings || (isHelloFreshUrl ? 2 : 4);
 
         // Si __NEXT_DATA__ a déjà extrait les vraies doses officielles 4 personnes, on les utilise directement sans risque d'extrapolation
-        if (nextDataRecipe && nextDataRecipe.ingredients?.length > 1 && nextDataRecipe.extractionSource?.startsWith("✅")) {
+        if (nextDataRecipe && nextDataRecipe.ingredients?.length > 1) {
           recipe = nextDataRecipe;
           extractionEngineLabel = nextDataRecipe.extractionSource;
         } else if (hasGeminiKey && (aiSourceText || structuredRecipe)) {
           const structuredHint = structuredRecipe
-            ? `\nDonnées structurées extraites (CALIBRÉES POUR 4 PERSONNES) : ${JSON.stringify({
+            ? `\nDonnées structurées extraites (DÉJÀ MULTIPLIÉES POUR 4 PERSONNES — UTILISE CES QUANTITÉS EXACTES) : ${JSON.stringify({
                 title: structuredRecipe.title,
                 prepTime: structuredRecipe.prepTime,
                 ingredientsFor4Servings: structuredRecipe.ingredients || [],
@@ -2098,11 +2108,11 @@
             : "";
 
           const promptText = `Tu es un chef et extracteur de recettes. Extrais les VRAIES DOSES POUR 4 PERSONNES ("servings": 4) à partir de la page ci-dessous.
-RÈGLES CRITIQUES SUR LES QUANTITÉS (TRÈS IMPORTANT) :
-1. Sur HelloFresh, le rendu web initial et les boutons [2 | 3 | 4 | 5 | 6] affichent TOUJOURS par défaut les quantités pour **2 PERSONNES** dans le texte brut (par exemple 200 g de nouilles = pour 2 personnes, donc il faut **400 g** pour 4 personnes !).
-2. Si "ingredientsFor4Servings" est fourni dans les données structurées ci-dessous, il est DÉJÀ converti pour 4 personnes : utilise ces quantités exactes comme référence !
-3. Sinon, dans le texte brut de la page HelloFresh, les quantités affichées sont pour **2 personnes** (sauf mention explicite contraire) : tu DOIS donc **MULTIPLIER PAR 2** toutes les quantités lues dans le texte brut (ex: 200 g -> 400 g, 125 g -> 250 g, 1 pièce -> 2 pièces) pour obtenir les doses pour **4 personnes** !
-4. Ne retourne JAMAIS les quantités de 2 personnes telles quelles pour 4 personnes. Retourne toujours "servings": 4.
+RÈGLES CRITIQUES SUR LES QUANTITÉS (NE PAS IGNORER) :
+1. Si "ingredientsFor4Servings" est présent dans les données structurées ci-dessous, il contient DÉJÀ les quantités converties pour 4 personnes : recopie ses quantités et unités telles quelles !
+2. Sinon, sur HelloFresh (${isHelloFreshUrl ? "OUI, C'EST UNE FICHE HELLOFRESH" : "fiche web"}), la page brute affiche par défaut les quantités pour **2 PERSONNES** (par exemple 200 g de nouilles = 2 personnes, 1 oignon = 2 personnes). Tu DOIS IMPÉRATIVEMENT **MULTIPLIER PAR 2** toutes les quantités lues dans le texte brut pour obtenir les doses pour **4 PERSONNES** (ex: 200 g -> 400 g, 1 -> 2, 125 g -> 250 g) !
+3. Ignore totalement le tableau "Valeurs nutritionnelles / Par portion pour XXX g" : ne confonds jamais les grammes nutritionnels (ex: 50 g) avec la quantité d'un ingrédient !
+4. Retourne toujours "servings": 4.
 Règles strictes pour les étapes ("steps") :
 - Extrais UNIQUEMENT les étapes réelles de la recette (de la 1ère à la dernière), SANS ajouter d'étape d'introduction ou de titre "Préparation" fictif qui n'existe pas sur la fiche.
 - Chaque étape doit être une chaîne formatée ainsi :
@@ -2128,7 +2138,7 @@ Renvoie UNIQUEMENT un JSON valide (sans markdown) avec cette structure exacte :
   ]
 }${structuredHint}
 
-Contenu brut de la page (attention : sur HelloFresh, ce texte brut affiche les quantités de l'onglet 2 personnes par défaut, multiplie-les par 2 pour 4 personnes) :
+Contenu brut de la page (sur HelloFresh, ce texte brut correspond à l'onglet 2 personnes : multiplie par 2 si ingredientsFor4Servings n'est pas fourni) :
 ${aiSourceText || JSON.stringify(structuredRecipe)}`;
 
           const modelsToTry = Array.from(
@@ -2292,6 +2302,10 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
             }
             if (bestPhoto && recipe.image.includes("unsplash.com")) {
               recipe.image = bestPhoto;
+            }
+            // Sur HelloFresh, le texte brut Jina affiche par défaut l'onglet 2 personnes : convertir vers 4 personnes
+            if (isHelloFreshUrl) {
+              recipe.servings = 2;
             }
             recipe = normalizeRecipeForFourServings(recipe);
             extractionEngineLabel = cleanGeminiKey
@@ -3320,7 +3334,12 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                 </div>
 
                 <div>
-                  <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-700 mb-2">Ingrédients (4 personnes)</h3>
+                  <div class="flex items-center justify-between gap-2 mb-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-700">Ingrédients (4 personnes)</h3>
+                    <button data-action="double-recipe-quantities" data-id="${rec.id}" title="Multiplier toutes les quantités par 2 si la source était pour 2 personnes" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-bold transition">
+                      × 2 (Ajuster 2p → 4p)
+                    </button>
+                  </div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     ${(rec.ingredients || []).map((ing) => `
                       <div class="px-3 py-2 rounded-xl bg-slate-50 flex items-center justify-between text-xs">
@@ -3994,6 +4013,19 @@ service cloud.firestore {
           } else if (action === "toggle-edit-recipe" && state.modal?.type === "detail") {
             state.modal.editing = !state.modal.editing;
             render();
+          } else if (action === "double-recipe-quantities") {
+            const id = el.getAttribute("data-id");
+            const rec = state.recipes.find((r) => r.id === id);
+            if (rec && Array.isArray(rec.ingredients)) {
+              rec.ingredients = rec.ingredients.map((ing) => ({
+                ...ing,
+                quantity: Math.round((Number(ing.quantity) || 1) * 2 * 100) / 100
+              }));
+              rec.servings = TARGET_HOUSEHOLD_SERVINGS;
+              await persistState(true);
+              showToast("Quantités doublées pour 4 personnes (× 2) !");
+              render();
+            }
           } else if (action === "save-full-recipe-edit") {
             const id = el.getAttribute("data-id");
             const rec = state.recipes.find((r) => r.id === id);
