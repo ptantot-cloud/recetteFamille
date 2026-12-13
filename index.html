@@ -2543,44 +2543,45 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
 
       return `
         <section class="max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade">
-          <div class="no-print glass-card rounded-2xl border border-indigo-100 p-3 sm:p-4 shadow-sm mb-5 flex flex-wrap items-center justify-between gap-2.5">
-            <div class="flex items-center h-10 rounded-xl border border-indigo-200 bg-white shadow-xs w-full sm:w-auto sm:min-w-[330px] sm:max-w-[400px] overflow-hidden">
-              <button data-action="prev-week" title="Semaine précédente" class="h-full px-3 text-indigo-700 hover:bg-indigo-50 font-bold transition">◀</button>
-              <select id="week-selector" class="h-full flex-1 bg-transparent text-xs sm:text-sm font-semibold text-slate-800 px-1 focus:outline-none truncate">
+          <div class="no-print glass-card rounded-2xl border border-indigo-100 p-2.5 sm:p-4 shadow-sm mb-5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center h-9 sm:h-10 rounded-xl border border-indigo-200 bg-white shadow-xs w-full sm:w-auto sm:min-w-[330px] sm:max-w-[400px] overflow-hidden">
+              <button data-action="prev-week" title="Semaine précédente" class="h-full px-2 sm:px-3 text-indigo-700 hover:bg-indigo-50 font-bold text-xs sm:text-sm transition shrink-0">◀</button>
+              <select id="week-selector" class="h-full flex-1 min-w-0 bg-transparent text-[11px] sm:text-sm font-semibold text-slate-800 px-1 focus:outline-none truncate">
                 ${weekOptions.map((w) => `<option value="${w}" ${w === state.selectedWeekMonday ? "selected" : ""}>${formatWeekLabel(w)}</option>`).join("")}
               </select>
-              <label title="Choisir une date sur le calendrier" class="relative h-full px-2.5 flex items-center justify-center text-indigo-600 hover:bg-indigo-50 cursor-pointer border-l border-indigo-100">
-                <span>📅</span>
+              <label title="Choisir une date sur le calendrier" class="relative h-full px-2 sm:px-2.5 flex items-center justify-center text-indigo-600 hover:bg-indigo-50 cursor-pointer border-l border-indigo-100 shrink-0">
+                <span class="text-xs sm:text-sm">📅</span>
                 <input id="jump-date-input" type="date" value="${state.selectedWeekMonday}" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
               </label>
-              <button data-action="next-week" title="Semaine suivante" class="h-full px-3 text-indigo-700 hover:bg-indigo-50 font-bold border-l border-indigo-100 transition">▶</button>
+              <button data-action="next-week" title="Semaine suivante" class="h-full px-2 sm:px-3 text-indigo-700 hover:bg-indigo-50 font-bold text-xs sm:text-sm border-l border-indigo-100 transition shrink-0">▶</button>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <span title="Saison : ${season}" class="h-10 px-3 rounded-xl bg-violet-50 border border-violet-200 text-violet-800 text-sm font-semibold flex items-center justify-center select-none">
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-between sm:justify-end">
+              <span title="Saison : ${season}" class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-violet-50 border border-violet-200 text-violet-800 text-xs sm:text-sm font-semibold flex items-center justify-center select-none">
                 ${seasonIcons[season] || "🍂"}
               </span>
 
-              <span class="h-10 px-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+              <span class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1">
                 🍽️ ${plannedCount}/14
               </span>
 
-              <button data-action="print-week-menu" title="Imprimer le menu de la semaine au format A4" aria-label="Imprimer le menu de la semaine" class="h-10 w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-base font-semibold shadow-xs flex items-center justify-center transition">
+              <button data-action="print-week-menu" title="Imprimer le menu de la semaine au format A4" aria-label="Imprimer le menu de la semaine" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm sm:text-base font-semibold shadow-xs flex items-center justify-center transition">
                 🖨️
               </button>
 
               ${!isCurrentWeek ? `
-                <button data-action="today-week" title="Revenir à aujourd'hui" aria-label="Revenir à aujourd'hui" class="h-10 w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-base font-bold shadow-xs flex items-center justify-center transition">
+                <button data-action="today-week" title="Revenir à aujourd'hui" aria-label="Revenir à aujourd'hui" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm sm:text-base font-bold shadow-xs flex items-center justify-center transition">
                   ↩️
                 </button>
               ` : `
-                <span title="Semaine en cours" aria-label="Semaine en cours" class="h-10 w-10 rounded-xl bg-indigo-100 border border-indigo-200 text-indigo-700 text-base font-bold flex items-center justify-center select-none">
+                <span title="Semaine en cours" aria-label="Semaine en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100 border border-indigo-200 text-indigo-700 text-sm sm:text-base font-bold flex items-center justify-center select-none">
                   🗓️
                 </span>
               `}
 
-              <button data-action="autofill-dinners" class="h-10 px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center gap-1.5 transition">
-                ✨ Soirs auto
+              <button data-action="autofill-dinners" title="Compléter automatiquement les soirs" aria-label="Compléter automatiquement les soirs" class="h-9 w-9 sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
+                <span>✨</span>
+                <span class="hidden sm:inline">Soirs auto</span>
               </button>
             </div>
           </div>
@@ -2769,12 +2770,20 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
 
       return `
         <section class="max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade space-y-5">
-          <div class="glass-card rounded-2xl border border-indigo-100 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 class="font-extrabold text-lg text-slate-900">Carnet de recettes</h2>
-              <p class="text-xs text-slate-500">${state.recipes.length} recette(s) calibrée(s) pour 4 personnes</p>
+          <div class="glass-card rounded-2xl border border-indigo-100 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h2 class="font-extrabold text-lg text-slate-900">Carnet de recettes</h2>
+                <p class="text-xs text-slate-500">${state.recipes.length} recette(s) calibrée(s) pour 4 personnes</p>
+              </div>
+              <button
+                data-action="open-import"
+                class="sm:hidden h-9 px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs font-bold shadow-sm flex items-center gap-1 shrink-0"
+              >
+                ✨ Importer
+              </button>
             </div>
-            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div class="flex items-center gap-2 w-full sm:w-auto">
               <input
                 id="recipe-library-search"
                 type="text"
@@ -2784,7 +2793,7 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
               />
               <button
                 data-action="open-import"
-                class="h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center gap-1.5 shrink-0"
+                class="hidden sm:flex h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm items-center gap-1.5 shrink-0"
               >
                 ✨ Importer
               </button>
@@ -2905,8 +2914,8 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                   </button>
                 `}
               ` : ""}
-              <button data-action="toggle-shop-meal-panel" title="${state.shoppingMealSelectorExpanded ? "Masquer repas" : "Choisir repas"}" aria-label="${state.shoppingMealSelectorExpanded ? "Masquer repas" : "Choisir repas"}" class="h-10 w-10 sm:w-auto sm:px-3.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 text-sm font-semibold flex items-center justify-center gap-1.5">
-                <span>${state.shoppingMealSelectorExpanded ? "▲" : "🍽️"}</span>
+              <button data-action="toggle-shop-meal-panel" title="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" aria-label="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" class="h-10 w-10 sm:w-auto sm:px-3.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 text-sm font-semibold flex items-center justify-center gap-1.5">
+                <span>${state.shoppingMealSelectorExpanded ? "📋" : "🍽️"}</span>
                 <span class="hidden sm:inline">${state.shoppingMealSelectorExpanded ? "Masquer repas" : "Choisir repas"}</span>
               </button>
             </div>
@@ -2920,7 +2929,7 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                 <span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold">${state.selectedShoppingMealKeys.size}</span>
               </div>
               <button data-action="toggle-shop-meal-panel" title="${state.shoppingMealSelectorExpanded ? "Réduire" : "Développer"}" class="text-xs font-bold text-indigo-700 hover:underline">
-                ${state.shoppingMealSelectorExpanded ? "▲" : "▼"}
+                ${state.shoppingMealSelectorExpanded ? "📋" : "🍽️"}
               </button>
             </div>
 
@@ -3020,17 +3029,21 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
             </div>
 
             <div class="p-4 bg-white/90 space-y-4">
-              <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 flex flex-col sm:flex-row gap-2">
-                <input id="quick-add-shop-name" type="text" placeholder="Ajouter un ingrédient..." class="flex-1 h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" />
-                <input id="quick-add-shop-qty" type="text" placeholder="Qté" class="w-full sm:w-28 h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" />
-                <select id="quick-add-shop-aisle" class="h-10 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium">
-                  <option value="auto">Rayon auto</option>
-                  ${AISLE_ORDER.map((a) => `<option value="${a}">${a}</option>`).join("")}
-                </select>
-                <button data-action="quick-add-shop-btn" title="Ajouter" aria-label="Ajouter" class="h-10 w-10 sm:w-auto sm:px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shrink-0 flex items-center justify-center gap-1">
-                  <span>+</span>
-                  <span class="hidden sm:inline">Ajouter</span>
-                </button>
+              <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 flex flex-col gap-2">
+                <div class="flex items-center gap-2">
+                  <input id="quick-add-shop-name" type="text" placeholder="Ajouter un ingrédient..." class="flex-1 min-w-0 h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm leading-normal" />
+                  <input id="quick-add-shop-qty" type="text" placeholder="Qté" class="w-24 sm:w-28 h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm leading-normal shrink-0" />
+                </div>
+                <div class="flex items-center gap-2">
+                  <select id="quick-add-shop-aisle" class="flex-1 min-w-0 h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium">
+                    <option value="auto">Rayon auto</option>
+                    ${AISLE_ORDER.map((a) => `<option value="${a}">${a}</option>`).join("")}
+                  </select>
+                  <button data-action="quick-add-shop-btn" title="Ajouter" aria-label="Ajouter" class="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shrink-0 flex items-center justify-center gap-1.5">
+                    <span>+</span>
+                    <span>Ajouter</span>
+                  </button>
+                </div>
               </div>
 
               ${totalItems > 0 ? `
@@ -3043,29 +3056,29 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                       </div>
                       <div class="divide-y divide-slate-100">
                         ${grouped[aisle].map((item) => `
-                          <div class="px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3 ${item.checked ? "bg-slate-50/80 opacity-60" : ""}">
-                            <button data-action="toggle-shop-item" data-id="${item.id}" class="flex items-center gap-3 flex-1 text-left min-w-0">
+                          <div class="px-3.5 sm:px-4 py-2 flex items-center justify-between gap-2 ${item.checked ? "bg-slate-50/80 opacity-60" : ""}">
+                            <button data-action="toggle-shop-item" data-id="${item.id}" class="flex items-center gap-2.5 flex-1 text-left min-w-0">
                               <span class="w-5 h-5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 ${
                                 item.checked ? "bg-emerald-600 text-white" : "border-2 border-indigo-300"
                               }">${item.checked ? "✓" : ""}</span>
-                              <span class="text-sm font-medium ${item.checked ? "line-through text-slate-400" : "text-slate-800"} truncate">
+                              <span class="text-[11px] sm:text-sm font-medium leading-tight break-words ${item.checked ? "line-through text-slate-400" : "text-slate-800"}">
                                 ${escapeHtml(item.name)}
                               </span>
                             </button>
-                            <div class="flex items-center gap-1.5 shrink-0">
+                            <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
                               <button
                                 data-action="step-shop-item-qty"
                                 data-id="${item.id}"
                                 data-delta="-1"
                                 title="Diminuer la quantité"
                                 aria-label="Diminuer la quantité"
-                                class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 hover:text-indigo-700 font-bold text-xs flex items-center justify-center transition"
+                                class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 hover:text-indigo-700 font-bold text-xs flex items-center justify-center transition"
                               >−</button>
                               <button
                                 data-action="edit-shop-item-qty"
                                 data-id="${item.id}"
                                 title="Modifier la quantité"
-                                class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold tabular-nums whitespace-nowrap transition"
+                                class="inline-flex items-center justify-center px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] sm:text-xs font-bold tabular-nums whitespace-nowrap transition"
                               >
                                 ${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}
                               </button>
@@ -3075,9 +3088,9 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                                 data-delta="1"
                                 title="Augmenter la quantité"
                                 aria-label="Augmenter la quantité"
-                                class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 hover:text-indigo-700 font-bold text-xs flex items-center justify-center transition"
+                                class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 text-slate-700 hover:text-indigo-700 font-bold text-xs flex items-center justify-center transition"
                               >+</button>
-                              <button data-action="remove-shop-item" data-id="${item.id}" title="Supprimer l'article" class="text-slate-400 hover:text-rose-600 text-xs px-1.5">✕</button>
+                              <button data-action="remove-shop-item" data-id="${item.id}" title="Supprimer l'article" class="text-slate-400 hover:text-rose-600 text-xs px-1">✕</button>
                             </div>
                           </div>
                         `).join("")}
