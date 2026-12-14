@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#4f46e5" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -21,6 +21,8 @@
       background: radial-gradient(circle at top left, #eef2ff 0%, #f8fafc 45%, #f3e8ff 100%);
       color: #0f172a;
       -webkit-tap-highlight-color: transparent;
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
     }
 
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -35,6 +37,81 @@
     .glass-card {
       background: rgba(255, 255, 255, 0.94);
       backdrop-filter: blur(10px);
+    }
+
+    /* Adaptation spécifique téléphone portable en mode paysage */
+    @media (orientation: landscape) and (max-height: 540px) {
+      .landscape-header-bar {
+        padding-top: 0.3rem !important;
+        padding-bottom: 0.3rem !important;
+      }
+      .landscape-section-pad {
+        padding-top: 0.65rem !important;
+      }
+      .landscape-planning-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.65rem !important;
+      }
+      @media (min-width: 740px) {
+        .landscape-planning-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        }
+      }
+      .landscape-meal-card {
+        height: 132px !important;
+      }
+      .landscape-meal-card-img {
+        height: 3.1rem !important;
+      }
+      .landscape-recipes-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 0.65rem !important;
+      }
+      .landscape-recipe-img {
+        height: 5.25rem !important;
+      }
+      .landscape-cook-header {
+        padding-top: 0.45rem !important;
+        padding-bottom: 0.45rem !important;
+      }
+      .landscape-cook-grid {
+        display: grid !important;
+        grid-template-columns: minmax(220px, 36%) 1fr !important;
+        overflow: hidden !important;
+        padding: 0.65rem 0.9rem !important;
+        gap: 0.85rem !important;
+      }
+      .landscape-cook-ingredients {
+        height: 100% !important;
+        max-height: 100% !important;
+        overflow-y: auto !important;
+        padding: 0.65rem !important;
+      }
+      .landscape-cook-steps {
+        height: 100% !important;
+        overflow-y: auto !important;
+        padding-right: 0.35rem !important;
+      }
+      .landscape-store-header {
+        padding-top: 0.45rem !important;
+        padding-bottom: 0.45rem !important;
+      }
+      .landscape-store-grid {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.75rem !important;
+        align-items: start !important;
+      }
+      .landscape-store-grid > * {
+        margin-top: 0 !important;
+      }
+      .landscape-modal-box {
+        max-height: 94vh !important;
+        border-radius: 1.15rem !important;
+      }
+      .landscape-detail-hero {
+        height: 7.5rem !important;
+      }
     }
 
     @media print {
@@ -271,8 +348,14 @@
     ];
 
     // =========================================================================
-    // 2. OUTILS DE DATES, SAISONS & FORMATAGE
+    // 2. DÉTECTION ORIENTATION MOBILE, DATES, SAISONS & FORMATAGE
     // =========================================================================
+    function detectMobileLandscape() {
+      const w = window.innerWidth || document.documentElement.clientWidth || 0;
+      const h = window.innerHeight || document.documentElement.clientHeight || 0;
+      return w > h && h <= 540;
+    }
+
     function escapeHtml(str) {
       return String(str || "")
         .replace(/&/g, "&amp;")
@@ -413,62 +496,6 @@
         .join("");
 
       return `${titleHtml}<div class="space-y-1">${bulletsHtml}</div>`;
-    }
-
-    function formatStepWithTitleAndBullets(stepRaw, fallbackTitle = "") {
-      const rawStr = String(stepRaw || "").trim();
-      if (!rawStr || isBogusStepLine(rawStr)) return "";
-
-      let title = String(fallbackTitle || "")
-        .replace(/^étape\s*\d+\s*[:\-–.]?\s*/i, "")
-        .replace(/^\*+|\*+$/g, "")
-        .trim();
-      if (isBogusStepLine(title)) title = "";
-      let bodyRaw = rawStr;
-
-      const boldMatch = rawStr.match(/^\*\*(.+?)\*\*\s*(?:\r?\n|$)([\s\S]*)$/);
-      if (boldMatch) {
-        if (!title) title = boldMatch[1].trim();
-        bodyRaw = (boldMatch[2] || "").trim();
-      } else {
-        const lines = rawStr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-        if (!title && lines.length > 1 && !lines[0].startsWith("•") && lines[0].length <= 65 && !/[.!?]$/.test(lines[0])) {
-          title = lines[0].replace(/^\*+|\*+$/g, "").replace(/^étape\s*\d+\s*[:\-–.]?\s*/i, "").trim();
-          bodyRaw = lines.slice(1).join("\n");
-        }
-      }
-
-      const rawLines = bodyRaw
-        .split(/\r?\n/)
-        .map((l) => l.replace(/^[•\-*\d.)\s]+/, "").replace(/\*+/g, "").trim())
-        .filter((l) => l.length > 2 && !isBogusStepLine(l));
-
-      const bullets = [];
-      for (const line of rawLines) {
-        const splitDots = line
-          .split(/\s+•\s+/)
-          .map((s) => s.replace(/^[•\-*\s]+/, "").trim())
-          .filter((s) => s.length > 2 && !isBogusStepLine(s));
-        for (const seg of splitDots) {
-          const sentences = seg
-            .split(/(?<=[.!?])\s+(?=[A-ZÉÈÊÀÂÎÏÔÙÛÇ0-9])/)
-            .map((s) => s.replace(/^[•\-*\s]+/, "").trim())
-            .filter((s) => s.length > 2 && !isBogusStepLine(s));
-          if (sentences.length > 1) {
-            bullets.push(...sentences.map((s) => `• ${s}`));
-          } else {
-            bullets.push(`• ${seg}`);
-          }
-        }
-      }
-
-      if (bullets.length === 0) {
-        const cleanSingle = bodyRaw.replace(/\*+/g, "").trim();
-        if (cleanSingle && !isBogusStepLine(cleanSingle)) bullets.push(`• ${cleanSingle}`);
-      }
-
-      if (bullets.length === 0) return "";
-      return title ? `**${title}**\n${bullets.join("\n")}` : bullets.join("\n");
     }
 
     function getMondayOfDate(dateInput) {
@@ -732,6 +759,7 @@
     }, null, 2);
 
     const state = {
+      isMobileLandscape: detectMobileLandscape(),
       activeTab: "planning",
       selectedWeekMonday: CURRENT_MONDAY_ISO,
       shoppingWeek1Monday: CURRENT_MONDAY_ISO,
@@ -1269,6 +1297,7 @@
       const cookTooltip = todayCook.recipe
         ? `Cuisiner (${slotText}) : ${todayCook.recipe.title}`
         : `Choisir la recette de ce ${slotText.toLowerCase()}`;
+      const isLandscape = state.isMobileLandscape;
 
       const tabs = [
         { id: "planning", label: "Planning", icon: "📅" },
@@ -1279,17 +1308,17 @@
       return `
         <header class="no-print sticky top-0 z-30 border-b border-indigo-100/80 bg-white/85 backdrop-blur-xl shadow-sm">
           <div class="h-1 w-full bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-500"></div>
-          <div class="max-w-7xl mx-auto px-2.5 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-4">
+          <div class="landscape-header-bar max-w-7xl mx-auto px-2.5 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-4">
             <div class="flex items-center gap-2 sm:gap-5 min-w-0">
               <div class="flex items-center gap-2.5 shrink-0">
                 <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center text-lg sm:text-xl shadow-md shadow-indigo-200">
                   🍲
                 </div>
-                <div class="hidden sm:block">
-                  <div class="font-extrabold text-lg tracking-tight bg-gradient-to-r from-indigo-700 to-violet-700 bg-clip-text text-transparent leading-none">
+                <div class="${isLandscape ? "block" : "hidden sm:block"}">
+                  <div class="font-extrabold text-base sm:text-lg tracking-tight bg-gradient-to-r from-indigo-700 to-violet-700 bg-clip-text text-transparent leading-none">
                     Popote
                   </div>
-                  <div class="text-[11px] font-medium text-slate-400 mt-0.5">Menus & courses · 4 pers.</div>
+                  ${isLandscape ? "" : `<div class="text-[11px] font-medium text-slate-400 mt-0.5">Menus & courses · 4 pers.</div>`}
                 </div>
               </div>
 
@@ -1304,14 +1333,14 @@
                       title="${t.label}"
                       data-action="nav-tab"
                       data-tab="${t.id}"
-                      class="h-8 sm:h-9 px-2.5 sm:px-4 rounded-lg sm:rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5 transition-all shrink-0 ${
+                      class="h-8 sm:h-9 px-2.5 sm:px-4 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all shrink-0 ${
                         active
                           ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-200 ring-2 ring-indigo-300/60"
                           : "text-slate-600 hover:text-indigo-700 hover:bg-white/70"
                       }"
                     >
                       <span class="text-base sm:text-sm">${t.icon}</span>
-                      <span class="hidden sm:inline">${t.label}</span>
+                      <span class="${isLandscape ? "inline" : "hidden sm:inline"}">${t.label}</span>
                       ${t.badge !== null && t.badge !== undefined ? `
                         <span class="px-1.5 py-0.2 rounded-full text-[10px] sm:text-[11px] font-bold ${
                           active ? "bg-white text-indigo-700" : "bg-indigo-100 text-indigo-700"
@@ -1329,9 +1358,10 @@
                 ${todayCook.recipe ? `data-id="${todayCook.recipe.id}" data-guests="${todayCook.guests}"` : `data-day="${todayCook.dayIndex}" data-slot="${todayCook.slotKey}"`}
                 title="${escapeHtml(cookTooltip)}"
                 aria-label="${escapeHtml(cookTooltip)}"
-                class="relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition"
+                class="relative h-9 ${isLandscape ? "px-2.5 gap-1.5" : "w-9"} sm:h-10 sm:w-10 sm:px-0 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition"
               >
-                👨‍🍳
+                <span>👨‍🍳</span>
+                ${isLandscape ? `<span class="text-xs font-bold sm:hidden">Cuisiner</span>` : ""}
                 ${todayCook.recipe ? `<span class="absolute -top-1 -right-1 w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-400 ring-2 ring-white"></span>` : ""}
               </button>
 
@@ -1362,11 +1392,12 @@
       const isCurrentWeek = state.selectedWeekMonday === CURRENT_MONDAY_ISO;
       const todayIso = toIsoDate(new Date());
       const weekTitleLabel = formatWeekLabel(state.selectedWeekMonday);
+      const isLandscape = state.isMobileLandscape;
 
       return `
-        <section class="max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade">
-          <div class="no-print glass-card rounded-2xl border border-indigo-100 p-2.5 sm:p-4 shadow-sm mb-5 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center h-9 sm:h-10 rounded-xl border border-indigo-200 bg-white shadow-xs w-full sm:w-auto sm:min-w-[330px] sm:max-w-[400px] overflow-hidden">
+        <section class="landscape-section-pad max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade">
+          <div class="no-print glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2 mb-3 flex-nowrap" : "p-2.5 sm:p-4 mb-5 flex-wrap"} shadow-sm flex items-center justify-between gap-2">
+            <div class="flex items-center h-9 sm:h-10 rounded-xl border border-indigo-200 bg-white shadow-xs ${isLandscape ? "w-auto min-w-[240px] max-w-[300px]" : "w-full sm:w-auto sm:min-w-[330px] sm:max-w-[400px]"} overflow-hidden">
               <button data-action="prev-week" title="Semaine précédente" class="h-full px-2 sm:px-3 text-indigo-700 hover:bg-indigo-50 font-bold text-xs sm:text-sm transition shrink-0">◀</button>
               <select id="week-selector" class="h-full flex-1 min-w-0 bg-transparent text-[11px] sm:text-sm font-semibold text-slate-800 px-1 focus:outline-none truncate">
                 ${weekOptions.map((w) => `<option value="${w}" ${w === state.selectedWeekMonday ? "selected" : ""}>${formatWeekLabel(w)}</option>`).join("")}
@@ -1378,7 +1409,7 @@
               <button data-action="next-week" title="Semaine suivante" class="h-full px-2 sm:px-3 text-indigo-700 hover:bg-indigo-50 font-bold text-xs sm:text-sm border-l border-indigo-100 transition shrink-0">▶</button>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-between sm:justify-end">
+            <div class="flex ${isLandscape ? "flex-nowrap w-auto" : "flex-wrap w-full sm:w-auto justify-between sm:justify-end"} items-center gap-1.5 sm:gap-2">
               <span title="Saison : ${season}" class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-violet-50 border border-violet-200 text-violet-800 text-xs sm:text-sm font-semibold flex items-center justify-center select-none">
                 ${seasonIcons[season] || "🍂"}
               </span>
@@ -1401,14 +1432,14 @@
                 </span>
               `}
 
-              <button data-action="autofill-dinners" title="Compléter automatiquement les soirs" aria-label="Compléter automatiquement les soirs" class="h-9 w-9 sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
+              <button data-action="autofill-dinners" title="Compléter automatiquement les soirs" aria-label="Compléter automatiquement les soirs" class="h-9 ${isLandscape ? "px-2.5" : "w-9"} sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
                 <span>✨</span>
-                <span class="hidden sm:inline">Soirs auto</span>
+                <span class="${isLandscape ? "inline" : "hidden sm:inline"}">Soirs auto</span>
               </button>
             </div>
           </div>
 
-          <div class="no-print grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-4">
+          <div class="no-print landscape-planning-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-4">
             ${DAYS.map((dayName, dIdx) => {
               const dt = addDaysToIso(state.selectedWeekMonday, dIdx);
               const dateIso = toIsoDate(dt);
@@ -1416,10 +1447,10 @@
               const dateLabel = dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 
               return `
-                <div class="rounded-2xl border transition-all border-indigo-400 ring-2 ring-indigo-200 bg-indigo-50/40 shadow-md p-3 flex flex-col gap-2.5">
-                  <div class="flex items-center justify-between pb-1.5 border-b border-indigo-200">
-                    <span class="font-extrabold text-sm text-indigo-800">${dayName}</span>
-                    <span class="text-xs font-semibold ${isToday ? "bg-indigo-600 text-white px-2 py-0.5 rounded-full" : "text-indigo-600"}">
+                <div class="rounded-2xl border transition-all border-indigo-400 ring-2 ring-indigo-200 bg-indigo-50/40 shadow-md p-2.5 sm:p-3 flex flex-col gap-2">
+                  <div class="flex items-center justify-between pb-1 border-b border-indigo-200">
+                    <span class="font-extrabold text-xs sm:text-sm text-indigo-800">${dayName}</span>
+                    <span class="text-[11px] sm:text-xs font-semibold ${isToday ? "bg-indigo-600 text-white px-2 py-0.5 rounded-full" : "text-indigo-600"}">
                       ${isToday ? "Aujourd'hui" : dateLabel}
                     </span>
                   </div>
@@ -1434,23 +1465,23 @@
                           data-action="open-pick-meal"
                           data-day="${dIdx}"
                           data-slot="${slot.key}"
-                          class="group h-[188px] w-full rounded-xl border border-dashed border-slate-200 hover:border-indigo-400 bg-slate-50/60 hover:bg-indigo-50/50 p-3 text-left transition flex flex-col justify-between shrink-0"
+                          class="landscape-meal-card group h-[188px] w-full rounded-xl border border-dashed border-slate-200 hover:border-indigo-400 bg-slate-50/60 hover:bg-indigo-50/50 p-2.5 text-left transition flex flex-col justify-between shrink-0"
                         >
                           <div class="flex items-center justify-between text-xs font-semibold text-slate-400 group-hover:text-indigo-600">
                             <span>${slot.icon} ${slot.label}</span>
                             <span class="text-base leading-none">+</span>
                           </div>
-                          <span class="text-xs text-slate-400 group-hover:text-indigo-700 font-medium mt-2">Ajouter un repas</span>
+                          <span class="text-xs text-slate-400 group-hover:text-indigo-700 font-medium mt-1">Ajouter un repas</span>
                         </button>
                       `;
                     }
 
                     return `
-                      <div class="h-[188px] w-full rounded-xl border border-slate-200/80 bg-white shadow-xs overflow-hidden flex flex-col shrink-0">
-                        <div class="relative h-20 bg-slate-100 cursor-pointer shrink-0" data-action="open-detail" data-id="${rec.id}">
+                      <div class="landscape-meal-card h-[188px] w-full rounded-xl border border-slate-200/80 bg-white shadow-xs overflow-hidden flex flex-col shrink-0">
+                        <div class="landscape-meal-card-img relative h-20 bg-slate-100 cursor-pointer shrink-0" data-action="open-detail" data-id="${rec.id}">
                           <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/400x240/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
                           <div class="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent"></div>
-                          <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-lg bg-white/90 text-[11px] font-bold text-slate-800 shadow-xs">
+                          <span class="absolute top-1 left-1.5 px-1.5 py-0.5 rounded-lg bg-white/90 text-[10px] sm:text-[11px] font-bold text-slate-800 shadow-xs">
                             ${slot.icon} ${slot.label} · ${entry.guests || 4}p
                           </span>
                           <button
@@ -1458,7 +1489,7 @@
                             data-day="${dIdx}"
                             data-slot="${slot.key}"
                             title="Retirer du planning"
-                            class="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition"
+                            class="absolute top-1 right-1.5 w-6 h-6 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition"
                           >✕</button>
                           ${state.confirmRemoveMeal?.dayIndex === dIdx && state.confirmRemoveMeal?.slotKey === slot.key ? `
                             <div onclick="event.stopPropagation()" class="absolute inset-0 bg-slate-950/85 backdrop-blur-2xs flex flex-col items-center justify-center p-2 text-center gap-1.5 z-10 animate-fade">
@@ -1478,7 +1509,7 @@
                             </div>
                           ` : ""}
                         </div>
-                        <div class="p-2.5 flex-1 min-h-0 flex flex-col justify-between gap-1.5">
+                        <div class="p-2 flex-1 min-h-0 flex flex-col justify-between gap-1">
                           <div data-action="open-detail" data-id="${rec.id}" class="text-xs font-bold text-slate-800 hover:text-indigo-700 line-clamp-2 cursor-pointer leading-snug">
                             ${escapeHtml(rec.title)}
                           </div>
@@ -1585,21 +1616,22 @@
           (r.ingredients || []).some((i) => i.name.toLowerCase().includes(q));
         return matchCat && matchSearch;
       });
+      const isLandscape = state.isMobileLandscape;
 
       return `
-        <section class="max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade space-y-5">
-          <div class="glass-card rounded-2xl border border-indigo-100 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <section class="landscape-section-pad max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade space-y-3 sm:space-y-5">
+          <div class="glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2.5 flex-row" : "p-4 flex-col sm:flex-row"} shadow-sm flex sm:items-center justify-between gap-3">
             <div>
-              <h2 class="font-extrabold text-lg text-slate-900">Carnet de recettes</h2>
+              <h2 class="font-extrabold text-base sm:text-lg text-slate-900">Carnet de recettes</h2>
               <p class="text-xs text-slate-500">${state.recipes.length} recette(s) calibrée(s) pour 4 personnes</p>
             </div>
-            <div class="flex items-center gap-2 w-full sm:w-auto">
+            <div class="flex items-center gap-2 ${isLandscape ? "w-64" : "w-full sm:w-auto"}">
               <input
                 id="recipe-library-search"
                 type="text"
                 value="${escapeHtml(state.recipeSearchFilter)}"
                 placeholder="Rechercher un plat, un ingrédient..."
-                class="flex-1 sm:w-72 h-10 rounded-xl border border-slate-200 bg-white px-3.5 text-sm focus:outline-none focus:border-indigo-400"
+                class="flex-1 sm:w-72 h-9 sm:h-10 rounded-xl border border-slate-200 bg-white px-3.5 text-sm focus:outline-none focus:border-indigo-400"
               />
             </div>
           </div>
@@ -1630,16 +1662,16 @@
               <p class="text-xs text-slate-500">Modifiez votre recherche ou choisissez une autre catégorie.</p>
             </div>
           ` : `
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+            <div class="landscape-recipes-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
               ${filtered.map((rec) => `
                 <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs hover:shadow-md hover:border-indigo-300 transition overflow-hidden flex flex-col">
-                  <div data-action="open-detail" data-id="${rec.id}" class="relative h-28 bg-slate-100 cursor-pointer">
+                  <div data-action="open-detail" data-id="${rec.id}" class="landscape-recipe-img relative h-28 bg-slate-100 cursor-pointer">
                     <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/600x360/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
                     <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-slate-900/75 text-white text-[10px] font-bold">
                       ⏱️ ${rec.prepTime || 30}m · 4p
                     </span>
                   </div>
-                  <div class="p-3 flex-1 flex flex-col justify-between gap-2">
+                  <div class="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-2">
                     <div>
                       <div class="flex flex-wrap gap-1 mb-1">
                         ${(rec.categories || []).slice(0, 2).map((c) => `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">${escapeHtml(c)}</span>`).join("")}
@@ -1649,7 +1681,7 @@
                       </h3>
                       <p class="text-[11px] text-slate-500 line-clamp-1 mt-0.5">${escapeHtml(rec.subtitle || "")}</p>
                     </div>
-                    <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-1.5">
+                    <div class="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-1.5">
                       <button data-action="open-detail" data-id="${rec.id}" class="text-[11px] font-bold text-slate-600 hover:text-indigo-700">
                         Fiche
                       </button>
@@ -1675,6 +1707,7 @@
       const totalItems = state.shoppingList.length;
       const checkedItems = state.shoppingList.filter((i) => i.checked).length;
       const remainingItems = totalItems - checkedItems;
+      const isLandscape = state.isMobileLandscape;
 
       const grouped = {};
       AISLE_ORDER.forEach((a) => { grouped[a] = []; });
@@ -1684,23 +1717,23 @@
       });
 
       return `
-        <section class="max-w-5xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade space-y-5">
-          <div class="glass-card rounded-2xl border border-indigo-100 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <section class="landscape-section-pad max-w-5xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade space-y-4 sm:space-y-5">
+          <div class="glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2.5" : "p-4"} shadow-sm flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 class="font-extrabold text-lg text-slate-900">Liste de courses</h2>
+              <h2 class="font-extrabold text-base sm:text-lg text-slate-900">Liste de courses</h2>
               <p class="text-xs text-slate-500">
                 ${totalItems ? `${remainingItems} article(s) restant(s) sur ${totalItems}` : "Sélectionnez vos repas pour générer la liste"}
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               ${totalItems > 0 ? `
-                <button data-action="open-store-mode" title="Mode Magasin" aria-label="Mode Magasin" class="h-10 w-10 sm:w-auto sm:px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-md shadow-indigo-200 flex items-center justify-center gap-2">
+                <button data-action="open-store-mode" title="Mode Magasin" aria-label="Mode Magasin" class="h-9 sm:h-10 ${isLandscape ? "px-3" : "w-10"} sm:w-auto sm:px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-200 flex items-center justify-center gap-2">
                   <span>🛍️</span>
-                  <span class="hidden sm:inline">Mode Magasin</span>
+                  <span class="${isLandscape ? "inline" : "hidden sm:inline"}">Mode Magasin</span>
                 </button>
-                <button data-action="save-shopping-for-store" title="Sauvegarder" aria-label="Sauvegarder" class="h-10 w-10 sm:w-auto sm:px-3.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-sm font-semibold flex items-center justify-center gap-1.5">
+                <button data-action="save-shopping-for-store" title="Sauvegarder" aria-label="Sauvegarder" class="h-9 sm:h-10 ${isLandscape ? "px-3" : "w-10"} sm:w-auto sm:px-3.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5">
                   <span>💾</span>
-                  <span class="hidden sm:inline">Sauvegarder</span>
+                  <span class="${isLandscape ? "inline" : "hidden sm:inline"}">Sauvegarder</span>
                 </button>
                 ${state.confirmClearShopping ? `
                   <div class="flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2 py-1 rounded-xl">
@@ -1712,15 +1745,15 @@
                     </button>
                   </div>
                 ` : `
-                  <button data-action="ask-clear-shopping" title="Vider la liste" aria-label="Vider la liste" class="h-10 w-10 sm:w-auto sm:px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-sm font-semibold flex items-center justify-center gap-1.5 transition">
+                  <button data-action="ask-clear-shopping" title="Vider la liste" aria-label="Vider la liste" class="h-9 sm:h-10 w-9 sm:w-auto sm:px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-sm font-semibold flex items-center justify-center gap-1.5 transition">
                     <span>🗑️</span>
                     <span class="hidden sm:inline">Vider</span>
                   </button>
                 `}
               ` : ""}
-              <button data-action="toggle-shop-meal-panel" title="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" aria-label="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" class="h-10 w-10 sm:w-auto sm:px-3.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 text-sm font-semibold flex items-center justify-center gap-1.5">
+              <button data-action="toggle-shop-meal-panel" title="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" aria-label="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" class="h-9 sm:h-10 ${isLandscape ? "px-3" : "w-10"} sm:w-auto sm:px-3.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5">
                 <span>${state.shoppingMealSelectorExpanded ? "📋" : "🍽️"}</span>
-                <span class="hidden sm:inline">${state.shoppingMealSelectorExpanded ? "Masquer repas" : "Choisir repas"}</span>
+                <span class="${isLandscape ? "inline" : "hidden sm:inline"}">${state.shoppingMealSelectorExpanded ? "Masquer repas" : "Choisir repas"}</span>
               </button>
             </div>
           </div>
@@ -1739,7 +1772,7 @@
 
             ${state.shoppingMealSelectorExpanded ? `
               <div class="p-4 bg-white/90 space-y-4">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 ${isLandscape ? "grid-cols-2" : ""} gap-3">
                   <div>
                     <label class="block text-xs font-bold text-slate-500 mb-1">Semaine 1</label>
                     <select id="shop-week1-selector" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm font-medium bg-white">
@@ -1763,7 +1796,7 @@
                 ${meals.length === 0 ? `
                   <p class="text-sm text-slate-500 py-4 text-center">Aucun repas n'est encore planifié sur ces deux semaines.</p>
                 ` : `
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 ${isLandscape ? "grid-cols-2 max-h-48" : "max-h-72"} gap-2 overflow-y-auto pr-1">
                     ${meals.map((m) => {
                       const checked = state.selectedShoppingMealKeys.has(m.key);
                       return `
@@ -1824,7 +1857,7 @@
               </div>
 
               ${totalItems > 0 ? `
-                <div class="space-y-4">
+                <div class="${isLandscape ? "grid grid-cols-2 gap-3 space-y-0 items-start" : "space-y-4"}">
                   ${AISLE_ORDER.filter((a) => grouped[a].length > 0).map((aisle) => `
                     <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
                       <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
@@ -1916,17 +1949,17 @@
           : state.recipes;
 
         return `
-          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-            <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-indigo-100">
-              <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+            <div onclick="event.stopPropagation()" class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-indigo-100">
+              <div class="px-4 py-3 sm:px-5 sm:py-4 border-b border-slate-100 flex items-center justify-between">
                 <div>
-                  <h3 class="font-extrabold text-lg text-slate-900">${DAYS[dayIndex]} · ${slotObj.icon} ${slotObj.label}</h3>
+                  <h3 class="font-extrabold text-base sm:text-lg text-slate-900">${DAYS[dayIndex]} · ${slotObj.icon} ${slotObj.label}</h3>
                   <p class="text-xs text-slate-500">Suggestions adaptées aux produits de saison d'Île-de-France</p>
                 </div>
                 <button data-action="close-modal" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
               </div>
 
-              <div class="p-5 overflow-y-auto space-y-5">
+              <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
                 <div class="flex flex-wrap items-center gap-3">
                   <input id="pick-meal-search" type="text" value="${escapeHtml(search || "")}" placeholder="Filtrer les recettes..." class="flex-1 min-w-[200px] h-10 rounded-xl border border-slate-200 px-3.5 text-sm" />
                   <div class="flex items-center gap-2">
@@ -1939,14 +1972,14 @@
 
                 ${!q && suggestions?.length ? `
                   <div>
-                    <div class="flex items-center justify-between mb-2.5">
+                    <div class="flex items-center justify-between mb-2">
                       <span class="text-xs font-bold uppercase tracking-wider text-indigo-700">✨ Recommandations intelligentes</span>
                       <button data-action="reroll-suggestions" class="text-xs font-semibold text-indigo-600 hover:underline">🔄 Autres idées</button>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 ${state.isMobileLandscape ? "grid-cols-2" : ""} gap-2.5">
                       ${suggestions.map(({ recipe, reasons }) => `
-                        <button data-action="assign-meal" data-recipe-id="${recipe.id}" class="p-3 rounded-2xl border border-indigo-100 bg-indigo-50/40 hover:bg-indigo-100/70 text-left transition flex items-center gap-3">
-                          <img src="${escapeHtml(recipe.image)}" alt="" onerror="this.src='https://placehold.co/120x120/e0e7ff/4338ca?text=Plat'" class="w-14 h-14 rounded-xl object-cover shrink-0" />
+                        <button data-action="assign-meal" data-recipe-id="${recipe.id}" class="p-2.5 rounded-2xl border border-indigo-100 bg-indigo-50/40 hover:bg-indigo-100/70 text-left transition flex items-center gap-3">
+                          <img src="${escapeHtml(recipe.image)}" alt="" onerror="this.src='https://placehold.co/120x120/e0e7ff/4338ca?text=Plat'" class="w-12 h-12 rounded-xl object-cover shrink-0" />
                           <div class="min-w-0 flex-1">
                             <div class="text-xs font-bold text-slate-900 line-clamp-2">${escapeHtml(recipe.title)}</div>
                             <div class="flex flex-wrap gap-1 mt-1">
@@ -1996,9 +2029,9 @@
             .join("\n\n");
 
           return `
-            <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-              <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+              <div onclick="event.stopPropagation()" class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+                <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
                   <h3 class="font-extrabold text-lg text-slate-900">✏️ Modifier la recette</h3>
                   <button data-action="toggle-edit-recipe" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold">Annuler</button>
                 </div>
@@ -2035,27 +2068,27 @@
         }
 
         return `
-          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-            <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-              <div class="relative h-52 bg-slate-100 shrink-0">
+          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+            <div onclick="event.stopPropagation()" class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+              <div class="landscape-detail-hero relative h-52 bg-slate-100 shrink-0">
                 <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/800x400/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
                 <button data-action="close-modal" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-slate-900/70 text-white font-bold">✕</button>
               </div>
-              <div class="p-5 overflow-y-auto space-y-5">
+              <div class="p-4 sm:p-5 overflow-y-auto space-y-4 sm:space-y-5">
                 <div>
                   <div class="flex flex-wrap items-center gap-1.5 mb-2">
                     ${(rec.categories || []).map((c) => `<span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold">${escapeHtml(c)}</span>`).join("")}
                     ${rec.extractionSource ? `<span class="px-2.5 py-0.5 rounded-full ${rec.extractionSource.startsWith("✨") ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"} text-xs font-bold">${escapeHtml(rec.extractionSource)}</span>` : ""}
                   </div>
-                  <h2 class="text-xl font-extrabold text-slate-900">${escapeHtml(rec.title)}</h2>
-                  <p class="text-sm text-slate-500 mt-1">${escapeHtml(rec.subtitle || "")}</p>
+                  <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">${escapeHtml(rec.title)}</h2>
+                  <p class="text-xs sm:text-sm text-slate-500 mt-1">${escapeHtml(rec.subtitle || "")}</p>
                 </div>
 
                 <div>
                   <div class="flex items-center justify-between gap-2 mb-2">
                     <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-700">Ingrédients (4 personnes)</h3>
                   </div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 ${state.isMobileLandscape ? "grid-cols-2" : ""} gap-1.5">
                     ${(rec.ingredients || []).map((ing) => `
                       <div class="px-3 py-2 rounded-xl bg-slate-50 flex items-center justify-between text-xs">
                         <span class="font-medium text-slate-700">${escapeHtml(ing.name)}</span>
@@ -2067,7 +2100,7 @@
 
                 <div>
                   <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-700 mb-2">Étapes de préparation</h3>
-                  <ol class="space-y-3">
+                  <ol class="space-y-2.5">
                     ${(rec.steps || []).map((st, idx) => `
                       <li class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 text-sm text-slate-700 flex items-start gap-3">
                         <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
@@ -2101,9 +2134,9 @@
             ? { cls: "bg-rose-50 border-rose-200 text-rose-800", txt: "🔴 Erreur de synchronisation" }
             : { cls: "bg-slate-100 border-slate-200 text-slate-700", txt: "⚪ Local uniquement" };
         return `
-          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-            <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-              <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+            <div onclick="event.stopPropagation()" class="landscape-modal-box bg-white rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+              <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
                 <h3 class="font-extrabold text-lg text-slate-900">⚙️ Foyer & Synchronisation</h3>
                 <button data-action="close-modal" class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 font-bold">✕</button>
               </div>
@@ -2185,28 +2218,32 @@ service cloud.firestore {
       if (!rec) return "";
       const guests = state.cookOverlay.guests || 4;
       const ratio = guests / (rec.servings || 4);
+      const isLandscape = state.isMobileLandscape;
 
       return `
         <div class="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col overflow-hidden">
-          <div class="px-4 sm:px-6 py-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
-            <div class="min-w-0">
-              <div class="text-xs font-bold text-indigo-400 uppercase tracking-wider">Mode Cuisine</div>
-              <h2 class="font-extrabold text-base sm:text-lg truncate">${escapeHtml(rec.title)}</h2>
+          <div class="landscape-cook-header px-4 sm:px-6 py-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+            <div class="min-w-0 flex items-center gap-2.5">
+              ${isLandscape ? `<span class="px-2 py-0.5 rounded-lg bg-indigo-600/30 border border-indigo-500/40 text-[10px] font-bold text-indigo-300 uppercase shrink-0">👨‍🍳 Cuisine</span>` : ""}
+              <div class="min-w-0">
+                ${isLandscape ? "" : `<div class="text-xs font-bold text-indigo-400 uppercase tracking-wider">Mode Cuisine</div>`}
+                <h2 class="font-extrabold text-sm sm:text-lg truncate">${escapeHtml(rec.title)}</h2>
+              </div>
             </div>
-            <div class="flex items-center gap-2.5 shrink-0">
-              <select id="cook-guests-select" class="h-10 rounded-xl bg-slate-800 border border-slate-700 px-3 text-sm font-bold text-white">
+            <div class="flex items-center gap-2 shrink-0">
+              <select id="cook-guests-select" class="h-9 sm:h-10 rounded-xl bg-slate-800 border border-slate-700 px-2.5 sm:px-3 text-xs sm:text-sm font-bold text-white">
                 ${[1, 2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}" ${n === guests ? "selected" : ""}>${n} pers.</option>`).join("")}
               </select>
-              <button data-action="close-cook" class="h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-sm font-bold">Quitter</button>
+              <button data-action="close-cook" class="h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs sm:text-sm font-bold">Quitter</button>
             </div>
           </div>
 
-          <div id="cook-scroll-root" class="flex-1 min-h-0 overflow-y-auto md:overflow-hidden p-4 sm:p-6 max-w-6xl mx-auto w-full grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 h-fit md:max-h-full md:overflow-y-auto">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">Ingrédients (${guests} pers.)</h3>
-              <ul class="space-y-2 text-sm">
+          <div id="cook-scroll-root" class="landscape-cook-grid flex-1 min-h-0 overflow-y-auto md:overflow-hidden p-4 sm:p-6 max-w-6xl mx-auto w-full grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="landscape-cook-ingredients rounded-2xl bg-slate-900 border border-slate-800 p-4 h-fit md:max-h-full md:overflow-y-auto">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-2.5">Ingrédients (${guests} pers.)</h3>
+              <ul class="space-y-1.5 sm:space-y-2 text-xs sm:text-sm">
                 ${(rec.ingredients || []).map((ing) => `
-                  <li class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80 last:border-b-0 last:pb-0">
+                  <li class="flex items-center justify-between gap-2 pb-1.5 sm:pb-2 border-b border-slate-800/80 last:border-b-0 last:pb-0">
                     <span class="text-slate-200">${escapeHtml(ing.name)}</span>
                     <span class="font-bold text-indigo-300 shrink-0">${formatQty((Number(ing.quantity) || 0) * ratio)} ${escapeHtml(ing.unit)}</span>
                   </li>
@@ -2214,7 +2251,7 @@ service cloud.firestore {
               </ul>
             </div>
 
-            <div id="cook-steps-pane" class="md:col-span-2 md:h-full md:overflow-y-auto md:pr-2 space-y-3 pb-6">
+            <div id="cook-steps-pane" class="landscape-cook-steps md:col-span-2 md:h-full md:overflow-y-auto md:pr-2 space-y-2.5 sm:space-y-3 pb-6">
               <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400">Étapes (touchez pour cocher et réduire)</h3>
               ${(rec.steps || []).map((st, idx) => {
                 const done = !!state.cookOverlay.checkedSteps[idx];
@@ -2226,20 +2263,20 @@ service cloud.firestore {
                   <button
                     data-action="toggle-cook-step"
                     data-idx="${idx}"
-                    class="w-full ${done ? "px-4 py-2.5" : "p-4"} rounded-2xl border text-left transition flex ${done ? "items-center" : "items-start"} gap-3.5 ${
+                    class="w-full ${done ? "px-3.5 py-2" : "p-3.5 sm:p-4"} rounded-2xl border text-left transition flex ${done ? "items-center" : "items-start"} gap-3 ${
                       done ? "bg-emerald-950/40 border-emerald-700/60 opacity-70" : "bg-slate-900 border-slate-800 hover:border-indigo-500"
                     }"
                   >
-                    <span class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${done ? "" : "mt-0.5"} ${
+                    <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs sm:text-sm font-extrabold shrink-0 ${done ? "" : "mt-0.5"} ${
                       done ? "bg-emerald-500 text-slate-950" : "bg-indigo-600 text-white"
                     }">${done ? "✓" : idx + 1}</span>
                     ${done ? `
                       <div class="flex-1 min-w-0 flex items-center justify-between gap-2">
-                        <span class="font-bold text-sm sm:text-base line-through text-slate-400 truncate">${escapeHtml(stepTitle)}</span>
+                        <span class="font-bold text-xs sm:text-base line-through text-slate-400 truncate">${escapeHtml(stepTitle)}</span>
                         <span class="text-[11px] font-semibold text-emerald-400/80 shrink-0">Afficher</span>
                       </div>
                     ` : `
-                      <div class="flex-1 min-w-0 text-base leading-relaxed text-slate-100">${formattedCookStep}</div>
+                      <div class="flex-1 min-w-0 text-sm sm:text-base leading-relaxed text-slate-100">${formattedCookStep}</div>
                     `}
                   </button>
                 `;
@@ -2256,6 +2293,7 @@ service cloud.firestore {
       const total = state.shoppingList.length;
       const remaining = state.shoppingList.filter((i) => !i.checked).length;
       const pct = total ? Math.round(((total - remaining) / total) * 100) : 100;
+      const isLandscape = state.isMobileLandscape;
 
       const grouped = {};
       AISLE_ORDER.forEach((a) => { grouped[a] = []; });
@@ -2267,64 +2305,69 @@ service cloud.firestore {
 
       return `
         <div class="fixed inset-0 z-50 bg-slate-50 flex flex-col overflow-hidden">
-          <div class="bg-gradient-to-r from-indigo-700 to-violet-700 text-white px-4 py-3.5 shadow-md">
-            <div class="max-w-3xl mx-auto flex items-center justify-between gap-3">
-              <div>
-                <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">🛍️ Mode Magasin</div>
-                <h2 class="font-extrabold text-base sm:text-lg">${escapeHtml(listTitle || "Courses")} · ${remaining} restant(s)</h2>
+          <div class="landscape-store-header bg-gradient-to-r from-indigo-700 to-violet-700 text-white px-4 py-3.5 shadow-md">
+            <div class="max-w-4xl mx-auto flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                ${isLandscape ? `<span class="text-xs font-bold uppercase tracking-wider text-indigo-200 shrink-0">🛍️ Magasin ·</span>` : ""}
+                <div class="min-w-0">
+                  ${isLandscape ? "" : `<div class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">🛍️ Mode Magasin</div>`}
+                  <h2 class="font-extrabold text-sm sm:text-lg truncate">${escapeHtml(listTitle || "Courses")} · ${remaining} restant(s)</h2>
+                </div>
               </div>
-              <button data-action="close-store-mode" class="h-10 px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-bold">Fermer</button>
+              <button data-action="close-store-mode" class="h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold shrink-0">Fermer</button>
             </div>
-            <div class="max-w-3xl mx-auto mt-2.5">
-              <div class="h-2 rounded-full bg-indigo-950/40 overflow-hidden">
+            <div class="max-w-4xl mx-auto mt-2">
+              <div class="h-1.5 sm:h-2 rounded-full bg-indigo-950/40 overflow-hidden">
                 <div class="h-full bg-emerald-400 transition-all" style="width:${pct}%"></div>
               </div>
             </div>
           </div>
 
-          <div class="bg-white border-b border-slate-200 px-4 py-2.5">
-            <div class="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2">
-              <button data-action="toggle-store-hide-checked" class="h-9 px-3 rounded-xl text-xs font-bold border ${
+          <div class="bg-white border-b border-slate-200 px-4 py-2">
+            <div class="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
+              <button data-action="toggle-store-hide-checked" class="h-8 sm:h-9 px-3 rounded-xl text-xs font-bold border ${
                 hideChecked ? "bg-indigo-600 text-white border-indigo-600" : "bg-slate-100 text-slate-700 border-slate-200"
               }">
                 ${hideChecked ? "👁️ Afficher pris" : "🙈 Masquer déjà pris"}
               </button>
               <div class="flex items-center gap-1.5 flex-1 max-w-xs">
-                <input id="store-quick-add-input" type="text" placeholder="Imprévu en rayon..." class="flex-1 h-9 rounded-xl border border-slate-200 px-3 text-xs" />
-                <button data-action="store-quick-add-btn" class="h-9 px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold">+</button>
+                <input id="store-quick-add-input" type="text" placeholder="Imprévu en rayon..." class="flex-1 h-8 sm:h-9 rounded-xl border border-slate-200 px-3 text-xs" />
+                <button data-action="store-quick-add-btn" class="h-8 sm:h-9 px-3 rounded-xl bg-indigo-600 text-white text-xs font-bold">+</button>
               </div>
             </div>
           </div>
 
-          <div class="flex-1 overflow-y-auto p-4 max-w-3xl mx-auto w-full space-y-4">
-            ${AISLE_ORDER.filter((a) => grouped[a].length > 0).map((aisle) => `
-              <div class="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
-                <div class="px-4 py-2 bg-indigo-50/70 border-b border-indigo-100 font-extrabold text-xs uppercase tracking-wider text-indigo-900">
-                  ${aisle}
-                </div>
-                <div class="divide-y divide-slate-100">
-                  ${grouped[aisle].map((item) => `
-                    <button
-                      data-action="toggle-shop-item"
-                      data-id="${item.id}"
-                      class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left active:bg-indigo-50 transition ${item.checked ? "opacity-50 bg-slate-50" : ""}"
-                    >
-                      <div class="flex items-center gap-3.5 min-w-0">
-                        <span class="w-7 h-7 rounded-xl flex items-center justify-center text-sm font-extrabold shrink-0 ${
-                          item.checked ? "bg-emerald-600 text-white" : "border-2 border-indigo-400"
-                        }">${item.checked ? "✓" : ""}</span>
-                        <span class="text-base font-semibold ${item.checked ? "line-through text-slate-400" : "text-slate-900"}">
-                          ${escapeHtml(item.name)}
+          <div class="flex-1 overflow-y-auto p-3 sm:p-4 max-w-4xl mx-auto w-full">
+            <div class="landscape-store-grid space-y-4">
+              ${AISLE_ORDER.filter((a) => grouped[a].length > 0).map((aisle) => `
+                <div class="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
+                  <div class="px-4 py-2 bg-indigo-50/70 border-b border-indigo-100 font-extrabold text-xs uppercase tracking-wider text-indigo-900">
+                    ${aisle}
+                  </div>
+                  <div class="divide-y divide-slate-100">
+                    ${grouped[aisle].map((item) => `
+                      <button
+                        data-action="toggle-shop-item"
+                        data-id="${item.id}"
+                        class="w-full px-3.5 py-2.5 sm:px-4 sm:py-3.5 flex items-center justify-between gap-3 text-left active:bg-indigo-50 transition ${item.checked ? "opacity-50 bg-slate-50" : ""}"
+                      >
+                        <div class="flex items-center gap-3 min-w-0">
+                          <span class="w-6 h-6 sm:w-7 sm:h-7 rounded-xl flex items-center justify-center text-xs sm:text-sm font-extrabold shrink-0 ${
+                            item.checked ? "bg-emerald-600 text-white" : "border-2 border-indigo-400"
+                          }">${item.checked ? "✓" : ""}</span>
+                          <span class="text-sm sm:text-base font-semibold ${item.checked ? "line-through text-slate-400" : "text-slate-900"}">
+                            ${escapeHtml(item.name)}
+                          </span>
+                        </div>
+                        <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-800 text-xs font-extrabold tabular-nums whitespace-nowrap shrink-0">
+                          ${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}
                         </span>
-                      </div>
-                      <span class="inline-flex items-center justify-center px-3 py-1 rounded-xl bg-indigo-50 text-indigo-800 text-xs font-extrabold tabular-nums whitespace-nowrap shrink-0">
-                        ${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}
-                      </span>
-                    </button>
-                  `).join("")}
+                      </button>
+                    `).join("")}
+                  </div>
                 </div>
-              </div>
-            `).join("")}
+              `).join("")}
+            </div>
           </div>
         </div>
       `;
@@ -3091,8 +3134,16 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 8. CONFIGURATION PWA & INITIALISATION
+    // 8. CONFIGURATION PWA, ORIENTATION & INITIALISATION
     // =========================================================================
+    function handleOrientationResize() {
+      const nextLandscape = detectMobileLandscape();
+      if (nextLandscape !== state.isMobileLandscape) {
+        state.isMobileLandscape = nextLandscape;
+        render();
+      }
+    }
+
     function setupPwaSupport() {
       try {
         const iconCanvas = document.createElement("canvas");
@@ -3121,6 +3172,7 @@ service cloud.firestore {
             short_name: "Popote",
             start_url: window.location.href,
             display: "standalone",
+            orientation: "any",
             background_color: "#eef2ff",
             theme_color: "#4f46e5",
             icons: [
@@ -3134,7 +3186,11 @@ service cloud.firestore {
       } catch {}
     }
 
+    window.addEventListener("resize", handleOrientationResize);
+    window.addEventListener("orientationchange", handleOrientationResize);
+
     window.addEventListener("load", async () => {
+      state.isMobileLandscape = detectMobileLandscape();
       setupPwaSupport();
       render();
       if (state.firebaseConfigJson.trim()) {
