@@ -186,6 +186,7 @@
       "Boucherie & Poissonnerie",
       "Crèmerie & Œufs",
       "Boulangerie & Frais",
+      "Conserves & Bocaux",
       "Épicerie & Pâtes",
       "Sauces & Condiments",
       "Boissons",
@@ -209,7 +210,7 @@
           { name: "Poivron rouge", quantity: 2, unit: "pièce(s)", aisle: "Fruits & Légumes" },
           { name: "Carottes", quantity: 2, unit: "pièce(s)", aisle: "Fruits & Légumes" },
           { name: "Oignons nouveaux", quantity: 4, unit: "tige(s)", aisle: "Fruits & Légumes" },
-          { name: "Gousses d'ail", quantity: 2, unit: "pièce(s)", aisle: "Fruits & Légumes" },
+          { name: "Gousses d'ail", quantity: 2, unit: "gousse(s)", aisle: "Fruits & Légumes" },
           { name: "Sauce soja salée", quantity: 60, unit: "ml", aisle: "Sauces & Condiments" },
           { name: "Huile de sésame", quantity: 2, unit: "c. à soupe", aisle: "Sauces & Condiments" }
         ],
@@ -234,7 +235,7 @@
           { name: "Champignons de Paris bruns", quantity: 400, unit: "g", aisle: "Fruits & Légumes" },
           { name: "Échalotes", quantity: 2, unit: "pièce(s)", aisle: "Fruits & Légumes" },
           { name: "Parmesan râpé", quantity: 100, unit: "g", aisle: "Crèmerie & Œufs" },
-          { name: "Bouillon de légumes", quantity: 1.2, unit: "L", aisle: "Épicerie & Pâtes" },
+          { name: "Bouillon de légumes", quantity: 1.2, unit: "L", aisle: "Sauces & Condiments" },
           { name: "Beurre doux", quantity: 40, unit: "g", aisle: "Crèmerie & Œufs" }
         ],
         steps: [
@@ -325,7 +326,7 @@
           { name: "Pousses d'épinards frais", quantity: 300, unit: "g", aisle: "Fruits & Légumes" },
           { name: "Bûche de chèvre", quantity: 180, unit: "g", aisle: "Crèmerie & Œufs" },
           { name: "Crème fraîche liquide", quantity: 150, unit: "ml", aisle: "Crèmerie & Œufs" },
-          { name: "Cerneaux de noix", quantity: 40, unit: "g", aisle: "Fruits & Légumes" }
+          { name: "Cerneaux de noix", quantity: 40, unit: "g", aisle: "Épicerie & Pâtes" }
         ],
         steps: [
           { text: "**Dorage des gnocchis**\n• Faites dorer les gnocchis dans une grande poêle avec un filet d'huile d'olive pendant 8 minutes.", timerMinutes: 8 },
@@ -384,7 +385,7 @@
     }
 
     function normalizeUnitToBase(unit, qty) {
-      const u = String(unit || "").trim().toLowerCase();
+      const u = String(unit || "").trim().toLowerCase().replace(/\s+/g, " ");
       const q = Number(qty) || 0;
       if (/^(kg|kilogramme|kilogrammes)$/.test(u)) {
         return { family: "mass", baseQty: q * 1000, displayUnit: "g" };
@@ -400,6 +401,12 @@
       }
       if (/^(cl|centilitre|centilitres)$/.test(u)) {
         return { family: "volume", baseQty: q * 10, displayUnit: "ml" };
+      }
+      if (/^(cs|c\.s\.?|c\.\s*à\s*s\.?|c\.\s*à\s*soupe|cuill[èe]res?\s+à\s+soupe)$/.test(u)) {
+        return { family: "unit", baseQty: q, displayUnit: "c. à soupe" };
+      }
+      if (/^(cc|c\.c\.?|c\.\s*à\s*c\.?|c\.\s*à\s*caf[ée]|cuill[èe]res?\s+à\s+caf[ée])$/.test(u)) {
+        return { family: "unit", baseQty: q, displayUnit: "c. à café" };
       }
       return { family: "unit", baseQty: q, displayUnit: unit || "pièce(s)" };
     }
@@ -588,14 +595,14 @@
       if (/bœuf|boeuf|steak|veau/.test(text)) return "boeuf";
       if (/porc|lardon|jambon|saucisse/.test(text)) return "porc";
       if (/agneau/.test(text)) return "agneau";
-      if (/saumon|cabillaud|thon|truite|crevette|poisson/.test(text)) return "poisson";
+      if (/saumon|cabillaud|thon|truite|crevette|lieu|colin|merlu|dorade|daurade|maquereau|sardine|sole|limande|[ée]glefin|haddock|turbot|lotte|rouget|moule|saint[- ]jacques|calamar|encornet|poisson/.test(text)) return "poisson";
       return "vegetarien";
     }
 
     function detectRecipePrimaryStarch(recipe) {
       const text = `${recipe.title} ${(recipe.ingredients || []).map((i) => i.name).join(" ")}`.toLowerCase();
       if (/riz|risotto/.test(text)) return "riz";
-      if (/pâte|pate|nouille|gnocchi|spaghetti|penne|tagliatelle|udon/.test(text)) return "pates";
+      if (/pâte|pate|nouille|gnocchi|spaghetti|penne|tagliatelle|rigatoni|fusilli|farfalle|macaroni|coquillette|linguine|lasagne|orzo|udon/.test(text)) return "pates";
       if (/pomme de terre|patate/.test(text)) return "pomme_de_terre";
       if (/tortilla|pain|brioche|galette/.test(text)) return "pain";
       return "autre";
@@ -1042,16 +1049,135 @@
     }
 
     // =========================================================================
-    // 4. OUTILS D'INGRÉDIENTS & CATÉGORIES
+    // 4. OUTILS D'INGRÉDIENTS, REGROUPEMENTS & CATÉGORIES
     // =========================================================================
     function guessAisle(ingredientName) {
       const n = String(ingredientName || "").toLowerCase();
-      if (/poulet|dinde|bœuf|boeuf|porc|lardon|jambon|saucisse|canard|agneau|veau|saumon|cabillaud|thon|crevette|poisson|steak/.test(n)) return "Boucherie & Poissonnerie";
-      if (/lait|crème|creme|beurre|fromage|parmesan|mozzarella|burrata|chèvre|chevre|feta|yaourt|œuf|oeuf/.test(n)) return "Crèmerie & Œufs";
-      if (/pain|tortilla|brioche|gnocchi|pâte feuilletée|pate feuilletee|galette/.test(n)) return "Boulangerie & Frais";
-      if (/sauce|soja|pesto|moutarde|vinaigre|huile|curry|épice|epice|paprika|cumin|sel|poivre|miel|teriyaki|bouillon/.test(n)) return "Sauces & Condiments";
-      if (/riz|pâte|pate|nouille|spaghetti|penne|tagliatelle|udon/.test(n)) return "Épicerie & Pâtes";
+
+      // 1. Conserves & Bocaux (toute conserve, en boîte, en bocal, maïs, préparations de tomates en boîte/tube, etc.)
+      if (/\bconserver?\b|en\s+conserve|en\s+bo[îi]te|\bbo[îi]te\b\s+(?:de|d')|en\s+bocal|\bbocal\b\s+(?:de|d')|ma[ïi]s\s+(?:doux|en\s+conserve|en\s+bo[îi]te)|\bma[ïi]s\b|concentr[ée]\s+de\s+tomate|coulis\s+de\s+tomate|pur[ée]e\s+de\s+tomate|pulpe\s+de\s+tomate|chaire?\s+de\s+tomates?|tomates?\s+pel[ée]es?|tomates?\s+concass[ée]es?|conserve\s+de\s+tomates?|mac[ée]doine|ratatouille\s+en\s+(?:conserve|bocal)|olives?\s+en\s+(?:bocal|conserve)|cornichons?|c[âa]pres?/.test(n)) {
+        return "Conserves & Bocaux";
+      }
+
+      // 2. Sauces, condiments, épices & bouillons
+      if (/sauce|soja|pesto|moutarde|vinaigre|huile|curry|épice|epice|paprika|cumin|curcuma|cannelle|sel|poivre|miel|teriyaki|bouillon|ketchup|mayonnaise|harissa|nuoc|tahini|tabasco/.test(n)) {
+        return "Sauces & Condiments";
+      }
+
+      // 3. Boucherie, volaille, charcuterie & poissonnerie
+      if (/poulet|dinde|bœuf|boeuf|porc|lardon|jambon|saucisse|canard|agneau|veau|saumon|cabillaud|thon|crevette|lieu\s+(?:noir|jaune)|\blieu\b|colin|merlu|dorade|daurade|\bbar\b|maquereau|sardine|sole|limande|[ée]glefin|haddock|turbot|lotte|rouget|truite|moule|saint[- ]jacques|calamar|encornet|poisson|steak|hach[ée]|merguez|chorizo|bacon|filet\s+mignon|escalope/.test(n)) {
+        return "Boucherie & Poissonnerie";
+      }
+
+      // 4. Crèmerie & œufs (hors lait de coco)
+      if (/lait\s+de\s+coco/.test(n)) {
+        return "Épicerie & Pâtes";
+      }
+      if (/lait|crème|creme|beurre|fromage|parmesan|mozzarella|burrata|chèvre|chevre|feta|yaourt|œuf|oeuf|mascarpone|ricotta|comt[ée]|emmental|gruy[èe]re|reblochon|roquefort|gouda|cheddar|chedar|raclette|mimolette|cantal|camembert|brie|kiri|saint[- ]moret|philadelphia/.test(n)) {
+        return "Crèmerie & Œufs";
+      }
+
+      // 5. Boulangerie & frais
+      if (/pain|tortilla|brioche|gnocchi|pâte\s+feuilletée|pate\s+feuilletee|pâte\s+brisée|pate\s+brisee|pâte\s+sablée|galette|baguette|wrap/.test(n)) {
+        return "Boulangerie & Frais";
+      }
+
+      // 6. Épicerie, féculents & pâtisserie
+      if (/riz|pâte|pate|nouille|spaghetti|penne|tagliatelle|rigatoni|fusilli|farfalle|macaroni|coquillette|linguine|lasagne|orzo|ravioli|tortellini|vermicelle|udon|farine|sucre|cassonade|vergeoise|levure|maïzena|maizena|lentille|pois\s+chiche|haricot\s+rouge|haricot\s+blanc|semoule|quinoa|boulgour|couscous|polenta|chapelure|amande|noisette|pignon|sésame|sesame|chocolat|cacao/.test(n)) {
+        return "Épicerie & Pâtes";
+      }
+
+      // 7. Boissons
+      if (/\beau\b|jus\s+de|vin\s+blanc|vin\s+rouge|bière|biere|cidre|sirop|café|cafe|\bthé\b|\bthe\b|infusion/.test(n)) {
+        return "Boissons";
+      }
+
       return "Fruits & Légumes";
+    }
+
+    function isFishOrSeafoodItem(name) {
+      return /saumon|cabillaud|thon|crevette|lieu\s+(?:noir|jaune)|\blieu\b|colin|merlu|dorade|daurade|\bbar\b|maquereau|sardine|sole|limande|[ée]glefin|haddock|turbot|lotte|rouget|truite|moule|saint[- ]jacques|calamar|encornet|poisson|crabe|langoustine|homard|hu[îi]tre/.test(String(name || "").toLowerCase());
+    }
+
+    function getSauceCondimentGroupOrder(name) {
+      const n = String(name || "").toLowerCase();
+      if (/bouillon|fond\s+de\s+(?:veau|volaille|l[ée]gumes|poisson)|fumet/.test(n)) return 2;
+      if (/[ée]pice|paprika|cumin|curcuma|cannelle|curry|sel|poivre|muscade|gingembre|piment|herbes|origan|thym|romarin|basilic|coriandre|persil|safran|vanille|garam|ras\s+el\s+hanout/.test(n)) return 1;
+      return 0;
+    }
+
+    function getCreameryGroupOrder(name) {
+      const n = String(name || "").toLowerCase();
+      if (/œuf|oeuf/.test(n)) return 2;
+      if (/fromage|parmesan|mozzarella|burrata|ch[èe]vre|feta|mascarpone|ricotta|comt[ée]|emmental|gruy[èe]re|reblochon|roquefort|gouda|cheddar|chedar|raclette|mimolette|cantal|camembert|brie|kiri|saint[- ]moret|philadelphia|r[âa]p[ée]/.test(n)) return 1;
+      return 0;
+    }
+
+    function sortAisleItems(aisle, items) {
+      if (aisle === "Boucherie & Poissonnerie") {
+        return [...items].sort((a, b) => {
+          const aFish = isFishOrSeafoodItem(a.name) ? 1 : 0;
+          const bFish = isFishOrSeafoodItem(b.name) ? 1 : 0;
+          return aFish - bFish;
+        });
+      }
+      if (aisle === "Crèmerie & Œufs") {
+        return [...items].sort((a, b) => {
+          const groupDiff = getCreameryGroupOrder(a.name) - getCreameryGroupOrder(b.name);
+          if (groupDiff !== 0) return groupDiff;
+          return String(a.name || "").localeCompare(String(b.name || ""), "fr", { sensitivity: "base" });
+        });
+      }
+      if (aisle === "Sauces & Condiments") {
+        return [...items].sort((a, b) => {
+          const groupDiff = getSauceCondimentGroupOrder(a.name) - getSauceCondimentGroupOrder(b.name);
+          if (groupDiff !== 0) return groupDiff;
+          return String(a.name || "").localeCompare(String(b.name || ""), "fr", { sensitivity: "base" });
+        });
+      }
+      return items;
+    }
+
+    function canonicalizeIngredientForShopping(rawName, rawQuantity, rawUnit, rawAisle) {
+      const nameClean = String(rawName || "").trim();
+      const norm = nameClean.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+      const parsedNum = Number(rawQuantity);
+      const qty = Number.isFinite(parsedNum) && parsedNum > 0 ? parsedNum : 1;
+      const unitStr = String(rawUnit || "").trim();
+      const unitLow = unitStr.toLowerCase().replace(/\s+/g, " ");
+      let normalizedUnit = unitStr || "pièce(s)";
+      if (/^(cs|c\.s\.?|c\.\s*à\s*s\.?|c\.\s*à\s*soupe|cuill[èe]res?\s+à\s+soupe)$/.test(unitLow)) {
+        normalizedUnit = "c. à soupe";
+      } else if (/^(cc|c\.c\.?|c\.\s*à\s*c\.?|c\.\s*à\s*caf[ée]|cuill[èe]res?\s+à\s+caf[ée])$/.test(unitLow)) {
+        normalizedUnit = "c. à café";
+      }
+
+      // Regroupement tête d'ail = gousse d'ail (1 pour 1, sans calcul)
+      if (/^(?:tetes?\s+d['’]ail|gousses?\s+d['’]ail|ail(?:\s+frais|\s+rose|\s+blanc)?)$/.test(norm)) {
+        return {
+          name: "Gousses d'ail",
+          quantity: Math.round(qty * 100) / 100,
+          unit: "gousse(s)",
+          aisle: "Fruits & Légumes"
+        };
+      }
+
+      // Regroupement salade en sachet / salade verte / laitue -> Salade
+      if (/^(?:salade\s+en\s+sachet|sachet\s+de\s+salade|salade\s+verte|salade|melange\s+de\s+salade|laitue)$/.test(norm)) {
+        return {
+          name: "Salade",
+          quantity: qty,
+          unit: /sachet/.test(unitLow) ? "sachet(s)" : normalizedUnit,
+          aisle: "Fruits & Légumes"
+        };
+      }
+
+      return {
+        name: nameClean,
+        quantity: qty,
+        unit: normalizedUnit,
+        aisle: rawAisle || guessAisle(nameClean)
+      };
     }
 
     function filterCulinaryCategories(rawCats) {
@@ -1095,7 +1221,7 @@
       if (!s || s.length < 2) return null;
 
       const qtyUnitMatch = s.match(
-        /^([¼½¾⅓⅔]|\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?(?:\s*(?:-|à|–)\s*\d+(?:[.,]\d+)?)?)\s*(kg|kilogrammes?|g|gr|grammes?|mg|l|litres?|dl|cl|millilitres?|ml|c\.\s*à\s*s\.?|c\.\s*à\s*c\.?|c\.\s*à\s*soupe|c\.\s*à\s*café|cuillères?\s+à\s+soupe|cuillères?\s+à\s+café|cs|cc|pièces?\(?s?\)?|pce|pcs|tiges?\(?s?\)?|branches?\(?s?\)?|brins?\(?s?\)?|gousses?\(?s?\)?|tranches?\(?s?\)?|feuilles?\(?s?\)?|sachets?\(?s?\)?|boîtes?\(?s?\)?|pots?\(?s?\)?|paquets?\(?s?\)?|verres?\(?s?\)?|tasses?\(?s?\)?|poignées?\(?s?\)?|noisettes?|noix|bouquets?\(?s?\)?)?(?:\s+(?:de|d'|du|des)\s+|\s+)?(.+)$/i
+        /^([¼½¾⅓⅔]|\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?(?:\s*(?:-|à|–)\s*\d+(?:[.,]\d+)?)?)\s*(kg|kilogrammes?|g|gr|grammes?|mg|l|litres?|dl|cl|millilitres?|ml|c\.\s*à\s*s\.?|c\.\s*à\s*c\.?|c\.\s*à\s*soupe|c\.\s*à\s*café|cuillères?\s+à\s+soupe|cuillères?\s+à\s+café|cs|cc|pièces?\(?s?\)?|pce|pcs|tiges?\(?s?\)?|branches?\(?s?\)?|brins?\(?s?\)?|gousses?\(?s?\)?|têtes?\(?s?\)?|tranches?\(?s?\)?|feuilles?\(?s?\)?|sachets?\(?s?\)?|boîtes?\(?s?\)?|pots?\(?s?\)?|paquets?\(?s?\)?|verres?\(?s?\)?|tasses?\(?s?\)?|poignées?\(?s?\)?|noisettes?|noix|bouquets?\(?s?\)?)?(?:\s+(?:de|d'|du|des)\s+|\s+)?(.+)$/i
       );
 
       if (qtyUnitMatch) {
@@ -1133,6 +1259,7 @@
         else if (/^paquets?\(?s?\)?$/i.test(uLow)) unit = "paquet(s)";
         else if (/^sachets?\(?s?\)?$/i.test(uLow)) unit = "sachet(s)";
         else if (/^gousses?\(?s?\)?$/i.test(uLow)) unit = "gousse(s)";
+        else if (/^têtes?\(?s?\)?$/i.test(uLow)) unit = "tête(s)";
         else if (/^tiges?\(?s?\)?$/i.test(uLow)) unit = "tige(s)";
 
         return {
@@ -1202,55 +1329,21 @@
     // =========================================================================
     // 5. LISTE DE COURSES & FUSION DES INGRÉDIENTS
     // =========================================================================
-    function normalizeIngredientKey(name) {
-      return String(name || "")
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .trim();
-    }
-
-    function getDishCountByIngredientForSelectedMeals() {
-      const meals = getTwoWeeksMealsList();
-      if (!state.selectedShoppingMealKeys) {
-        state.selectedShoppingMealKeys = new Set(meals.filter((m) => m.isWedToWedDefault).map((m) => m.key));
-      }
-      const chosenMeals = meals.filter((m) => state.selectedShoppingMealKeys.has(m.key));
-      const counts = new Map();
-
-      chosenMeals.forEach((m) => {
-        const seenInMeal = new Set();
-        (m.recipe?.ingredients || []).forEach((ing) => {
-          const normKey = normalizeIngredientKey(ing.name);
-          if (normKey && !seenInMeal.has(normKey)) {
-            seenInMeal.add(normKey);
-            counts.set(normKey, (counts.get(normKey) || 0) + 1);
-          }
-        });
-      });
-
-      return counts;
-    }
-
-    function resolveItemDishCount(item, liveMealCounts = null) {
-      if (item?.isManual) return 0;
-      const stored = Number(item?.dishCount);
-      if (Number.isFinite(stored) && stored > 0) return stored;
-      const normKey = normalizeIngredientKey(item?.name);
-      if (!normKey) return 0;
-      const mapToUse = liveMealCounts || getDishCountByIngredientForSelectedMeals();
-      return mapToUse.get(normKey) || 0;
-    }
-
     function mergeShoppingItemIntoList(targetList, incoming) {
-      const incName = String(incoming.name || "").trim();
+      const canon = canonicalizeIngredientForShopping(
+        incoming.name,
+        incoming.quantity,
+        incoming.unit,
+        incoming.aisle || guessAisle(incoming.name)
+      );
+      const incName = canon.name;
       if (!incName) return;
-      const incNormName = normalizeIngredientKey(incName);
-      const incParsed = normalizeUnitToBase(incoming.unit, incoming.quantity);
+      const incNormName = incName.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+      const incParsed = normalizeUnitToBase(canon.unit, canon.quantity);
 
       const existing = targetList.find((item) => {
         if (item.checked) return false;
-        const itemNorm = normalizeIngredientKey(item.name);
+        const itemNorm = String(item.name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
         if (itemNorm !== incNormName) return false;
         const itemParsed = normalizeUnitToBase(item.unit, item.quantity);
         return itemParsed.family === incParsed.family && (itemParsed.family !== "unit" || itemParsed.displayUnit.toLowerCase() === incParsed.displayUnit.toLowerCase());
@@ -1260,12 +1353,16 @@
       if (existing) {
         const exParsed = normalizeUnitToBase(existing.unit, existing.quantity);
         if (exParsed.family === "unit") {
-          existing.quantity = Math.round(((Number(existing.quantity) || 0) + (Number(incoming.quantity) || 0)) * 100) / 100;
+          existing.quantity = Math.round(((Number(existing.quantity) || 0) + (Number(canon.quantity) || 0)) * 100) / 100;
         } else {
           const totalBase = exParsed.baseQty + incParsed.baseQty;
           const converted = formatConvertedQuantity(exParsed.family, totalBase, exParsed.displayUnit);
           existing.quantity = converted.quantity;
           existing.unit = converted.unit;
+        }
+        existing.aisle = guessAisle(existing.name);
+        if (incoming.isManual) {
+          existing.isManual = true;
         }
         if (incDishCount > 0) {
           existing.dishCount = (Number(existing.dishCount) || 0) + incDishCount;
@@ -1274,14 +1371,35 @@
         targetList.push({
           id: incoming.id || `shop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           name: incName,
-          quantity: Number(incoming.quantity) || 1,
-          unit: incoming.unit || "pièce(s)",
-          aisle: incoming.aisle || guessAisle(incName),
+          quantity: Number(canon.quantity) || 1,
+          unit: canon.unit || "pièce(s)",
+          aisle: guessAisle(incName),
           checked: !!incoming.checked,
           isManual: !!incoming.isManual,
           dishCount: incDishCount
         });
       }
+    }
+
+    function normalizeExistingShoppingList(list) {
+      if (!Array.isArray(list) || list.length === 0) return { list: list || [], changed: false };
+      const rebuilt = [];
+      list.forEach((item) => {
+        if (item.checked) {
+          const canon = canonicalizeIngredientForShopping(item.name, item.quantity, item.unit, item.aisle);
+          rebuilt.push({
+            ...item,
+            name: canon.name,
+            quantity: canon.quantity,
+            unit: canon.unit,
+            aisle: guessAisle(canon.name)
+          });
+        } else {
+          mergeShoppingItemIntoList(rebuilt, item);
+        }
+      });
+      const changed = JSON.stringify(rebuilt) !== JSON.stringify(list);
+      return { list: rebuilt, changed };
     }
 
     function getTwoWeeksMealsList() {
@@ -1329,15 +1447,16 @@
         const ratio = (m.guests || 4) / (m.recipe.servings || 4);
         const seenInMeal = new Set();
         (m.recipe.ingredients || []).forEach((ing) => {
-          const normKey = String(ing.name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+          const canon = canonicalizeIngredientForShopping(ing.name, ing.quantity, ing.unit, ing.aisle);
+          const normKey = canon.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
           const isFirstInDish = normKey && !seenInMeal.has(normKey);
           if (normKey) seenInMeal.add(normKey);
-          const scaledQty = (Number(ing.quantity) || 0) * ratio;
+          const scaledQty = (Number(canon.quantity) || 0) * ratio;
           mergeShoppingItemIntoList(aggregated, {
-            name: ing.name,
+            name: canon.name,
             quantity: scaledQty,
-            unit: ing.unit || "pièce(s)",
-            aisle: ing.aisle || guessAisle(ing.name),
+            unit: canon.unit || "pièce(s)",
+            aisle: canon.aisle,
             checked: false,
             dishCount: isFirstInDish ? 1 : 0
           });
@@ -1346,7 +1465,16 @@
 
       const manualExtras = state.shoppingList.filter((i) => i.isManual);
       state.shoppingList = [...aggregated];
-      manualExtras.forEach((ex) => mergeShoppingItemIntoList(state.shoppingList, ex));
+      manualExtras.forEach((ex) => {
+        const exNorm = String(ex.name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+        const alreadyInRecipes = state.shoppingList.some((it) => {
+          const itNorm = String(it.name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+          return itNorm === exNorm;
+        });
+        if (!alreadyInRecipes) {
+          mergeShoppingItemIntoList(state.shoppingList, ex);
+        }
+      });
       persistState(true);
       showToast(`${state.shoppingList.length} article(s) préparés par rayon !`);
     }
@@ -1850,7 +1978,6 @@
       if (!state.selectedShoppingMealKeys) {
         state.selectedShoppingMealKeys = new Set(meals.filter((m) => m.isWedToWedDefault).map((m) => m.key));
       }
-      const liveDishCounts = getDishCountByIngredientForSelectedMeals();
       const weekOptions = buildWeekOptions(state.shoppingWeek1Monday);
       const totalItems = state.shoppingList.length;
       const checkedItems = state.shoppingList.filter((i) => i.checked).length;
@@ -1860,8 +1987,12 @@
       const grouped = {};
       AISLE_ORDER.forEach((a) => { grouped[a] = []; });
       state.shoppingList.forEach((item) => {
-        const a = grouped[item.aisle] ? item.aisle : "Fruits & Légumes";
+        const computedAisle = guessAisle(item.name);
+        const a = grouped[computedAisle] ? computedAisle : (grouped[item.aisle] ? item.aisle : "Fruits & Légumes");
         grouped[a].push(item);
+      });
+      AISLE_ORDER.forEach((a) => {
+        grouped[a] = sortAisleItems(a, grouped[a]);
       });
 
       return `
@@ -2013,16 +2144,14 @@
                         <span class="text-xs font-semibold text-slate-500">${grouped[aisle].length}</span>
                       </div>
                       <div class="divide-y divide-slate-100">
-                        ${grouped[aisle].map((item) => {
-                          const mealCount = resolveItemDishCount(item, liveDishCounts);
-                          return `
+                        ${grouped[aisle].map((item) => `
                           <div class="px-3.5 sm:px-4 py-2 flex items-center justify-between gap-2 ${item.checked ? "bg-slate-50/80 opacity-60" : ""}">
                             <button data-action="toggle-shop-item" data-id="${item.id}" class="flex items-center gap-2.5 flex-1 text-left min-w-0">
                               <span class="w-5 h-5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 ${
                                 item.checked ? "bg-emerald-600 text-white" : "border-2 border-indigo-300"
                               }">${item.checked ? "✓" : ""}</span>
                               <span class="text-[11px] sm:text-sm font-medium leading-tight break-words ${item.checked ? "line-through text-slate-400" : "text-slate-800"}">
-                                ${escapeHtml(item.name)}${mealCount > 0 ? ` <span class="text-[10px] sm:text-xs font-semibold ${item.checked ? "text-slate-400" : "text-indigo-600"}">(${mealCount})</span>` : ""}
+                                ${escapeHtml(item.name)}${Number(item.dishCount) > 0 ? ` <span class="text-[10px] sm:text-xs font-semibold ${item.checked ? "text-slate-400" : "text-indigo-600"}">(${item.dishCount})</span>` : ""}
                               </span>
                             </button>
                             <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
@@ -2053,8 +2182,7 @@
                               <button data-action="remove-shop-item" data-id="${item.id}" title="Supprimer l'article" class="text-slate-400 hover:text-rose-600 text-xs px-1">✕</button>
                             </div>
                           </div>
-                        `;
-                        }).join("")}
+                        `).join("")}
                       </div>
                     </div>
                   `).join("")}
@@ -2480,7 +2608,6 @@ service cloud.firestore {
     function renderStoreOverlay() {
       if (!state.storeOverlay) return "";
       const { hideChecked, listTitle } = state.storeOverlay;
-      const liveDishCounts = getDishCountByIngredientForSelectedMeals();
       const total = state.shoppingList.length;
       const remaining = state.shoppingList.filter((i) => !i.checked).length;
       const pct = total ? Math.round(((total - remaining) / total) * 100) : 100;
@@ -2490,8 +2617,12 @@ service cloud.firestore {
       AISLE_ORDER.forEach((a) => { grouped[a] = []; });
       state.shoppingList.forEach((item) => {
         if (hideChecked && item.checked) return;
-        const a = grouped[item.aisle] ? item.aisle : "Fruits & Légumes";
+        const computedAisle = guessAisle(item.name);
+        const a = grouped[computedAisle] ? computedAisle : (grouped[item.aisle] ? item.aisle : "Fruits & Légumes");
         grouped[a].push(item);
+      });
+      AISLE_ORDER.forEach((a) => {
+        grouped[a] = sortAisleItems(a, grouped[a]);
       });
 
       return `
@@ -2536,9 +2667,7 @@ service cloud.firestore {
                     ${aisle}
                   </div>
                   <div class="divide-y divide-slate-100">
-                    ${grouped[aisle].map((item) => {
-                      const mealCount = resolveItemDishCount(item, liveDishCounts);
-                      return `
+                    ${grouped[aisle].map((item) => `
                       <button
                         data-action="toggle-shop-item"
                         data-id="${item.id}"
@@ -2549,15 +2678,14 @@ service cloud.firestore {
                             item.checked ? "bg-emerald-600 text-white" : "border-2 border-indigo-400"
                           }">${item.checked ? "✓" : ""}</span>
                           <span class="text-sm sm:text-base font-semibold ${item.checked ? "line-through text-slate-400" : "text-slate-900"}">
-                            ${escapeHtml(item.name)}${mealCount > 0 ? ` <span class="text-xs sm:text-sm font-bold ${item.checked ? "text-slate-400" : "text-indigo-600"}">(${mealCount})</span>` : ""}
+                            ${escapeHtml(item.name)}${Number(item.dishCount) > 0 ? ` <span class="text-xs sm:text-sm font-bold ${item.checked ? "text-slate-400" : "text-indigo-600"}">(${item.dishCount})</span>` : ""}
                           </span>
                         </div>
                         <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-800 text-xs font-extrabold tabular-nums whitespace-nowrap shrink-0">
                           ${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}
                         </span>
                       </button>
-                    `;
-                    }).join("")}
+                    `).join("")}
                   </div>
                 </div>
               `).join("")}
@@ -3075,18 +3203,13 @@ service cloud.firestore {
             render();
           } else if (action === "save-shopping-for-store") {
             if (!state.shoppingList.length) return;
-            const liveDishCounts = getDishCountByIngredientForSelectedMeals();
-            const normalizedItems = state.shoppingList.map((item) => ({
-              ...item,
-              dishCount: resolveItemDishCount(item, liveDishCounts)
-            }));
             const todayStr = new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-            const label = `Courses du ${new Date().toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })} (${normalizedItems.length} art.)`;
+            const label = `Courses du ${new Date().toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })} (${state.shoppingList.length} art.)`;
             const snapshot = {
               id: `saved-list-${Date.now()}`,
               name: label,
               createdAtLabel: todayStr,
-              items: JSON.parse(JSON.stringify(normalizedItems))
+              items: JSON.parse(JSON.stringify(state.shoppingList))
             };
             state.savedShoppingLists = [snapshot, ...(state.savedShoppingLists || [])];
             await persistState(true);
@@ -3096,7 +3219,8 @@ service cloud.firestore {
             const id = el.getAttribute("data-id");
             const found = (state.savedShoppingLists || []).find((s) => s.id === id);
             if (found) {
-              state.shoppingList = JSON.parse(JSON.stringify(found.items || []));
+              const normalized = normalizeExistingShoppingList(JSON.parse(JSON.stringify(found.items || [])));
+              state.shoppingList = normalized.list;
               state.storeOverlay = {
                 hideChecked: false,
                 activeSavedId: found.id,
@@ -3392,11 +3516,23 @@ service cloud.firestore {
 
     window.addEventListener("load", async () => {
       state.isMobileLandscape = detectMobileLandscape();
+      const normRes = normalizeExistingShoppingList(state.shoppingList);
+      if (normRes.changed) {
+        state.shoppingList = normRes.list;
+        await persistState(false);
+      }
       setupPwaSupport();
       render();
       if (state.firebaseConfigJson.trim()) {
         const connected = await connectCloudSync();
-        if (connected) render();
+        if (connected) {
+          const afterRemoteNorm = normalizeExistingShoppingList(state.shoppingList);
+          if (afterRemoteNorm.changed) {
+            state.shoppingList = afterRemoteNorm.list;
+            await persistState(true);
+          }
+          render();
+        }
       }
     });
   </script>
