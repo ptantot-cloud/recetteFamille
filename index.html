@@ -345,6 +345,25 @@
       );
     }
 
+    function extractStepTitle(stepText, fallbackIndex = 0) {
+      const raw = String(stepText || "").trim();
+      if (!raw) return `Étape ${fallbackIndex + 1}`;
+
+      const boldTitleMatch = raw.match(/^\*\*(.+?)\*\*\s*(?:\r?\n|$)/);
+      if (boldTitleMatch) {
+        return boldTitleMatch[1].trim();
+      }
+
+      const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length > 0) {
+        const firstClean = lines[0].replace(/^[•\-*\s]+/, "").replace(/\*+/g, "").trim();
+        if (firstClean.length <= 70) return firstClean;
+        return `${firstClean.slice(0, 67)}...`;
+      }
+
+      return `Étape ${fallbackIndex + 1}`;
+    }
+
     function formatStepBulletsHtml(stepText) {
       const raw = String(stepText || "").trim();
       if (!raw || isBogusStepLine(raw)) return "";
@@ -957,60 +976,15 @@
     }
 
     // =========================================================================
-    // 4. EXTRACTION DE RECETTES, DOSES 4 PERSONNES & ANTI-DOUBLONS
+    // 4. OUTILS D'INGRÉDIENTS & CATÉGORIES
     // =========================================================================
-    const geminiModelCache = new Map();
-
-    function extractPublicRecipeUrl(rawInput) {
-      const txt = String(rawInput || "").trim();
-      if (!txt) return "";
-      const urlMatches = txt.match(/https?:\/\/[^\s<>"')\]]+/gi) || [];
-      if (urlMatches.length === 0) return txt;
-
-      const cleanedUrls = urlMatches.map((u) => u.replace(/[.,;:!?]+$/g, ""));
-      const isPromoOrReferral = (u) =>
-        /\/gw\/share\/|\/plans\b|\/referral|\/parrainage|\/invite|app\.adjust|onelink\.me|bit\.ly/i.test(u);
-
-      const recipeUrl =
-        cleanedUrls.find((u) => !isPromoOrReferral(u) && /\/(?:recipes?|recettes?|plats?|dishes?)\//i.test(u)) ||
-        cleanedUrls.find((u) => !isPromoOrReferral(u)) ||
-        cleanedUrls[0];
-
-      try {
-        const parsed = new URL(recipeUrl);
-        const dropParams = [];
-        parsed.searchParams.forEach((_v, k) => {
-          if (/^(?:utm_|sharing_|c|hs|ref|gclid|fbclid|mc_|icid|s_kwcid)/i.test(k)) {
-            dropParams.push(k);
-          }
-        });
-        dropParams.forEach((k) => parsed.searchParams.delete(k));
-        return parsed.toString();
-      } catch {
-        return recipeUrl.split("?")[0];
-      }
-    }
-
-    function extractSharedRecipeTitle(rawInput) {
-      const txt = String(rawInput || "").trim();
-      if (!txt) return "";
-      const firstLine = txt.split(/\r?\n/)[0] || "";
-      const cleaned = firstLine
-        .replace(/https?:\/\/[^\s<>"')\]]+/gi, "")
-        .replace(/^cette recette a l'air incroyable\s*[:\-–]?\s*/i, "")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (!cleaned || cleaned.length > 120) return "";
-      return cleaned;
-    }
-
     function guessAisle(ingredientName) {
       const n = String(ingredientName || "").toLowerCase();
       if (/poulet|dinde|bœuf|boeuf|porc|lardon|jambon|saucisse|canard|agneau|veau|saumon|cabillaud|thon|crevette|poisson|steak/.test(n)) return "Boucherie & Poissonnerie";
       if (/lait|crème|creme|beurre|fromage|parmesan|mozzarella|burrata|chèvre|chevre|feta|yaourt|œuf|oeuf/.test(n)) return "Crèmerie & Œufs";
       if (/pain|tortilla|brioche|gnocchi|pâte feuilletée|pate feuilletee|galette/.test(n)) return "Boulangerie & Frais";
       if (/sauce|soja|pesto|moutarde|vinaigre|huile|curry|épice|epice|paprika|cumin|sel|poivre|miel|teriyaki|bouillon/.test(n)) return "Sauces & Condiments";
-      if (/riz|pâte|pate|nouille|spaghetti|penne|farine|sucre|sésame|sesame|lentille|pois chiche|haricot rouge|lait de coco/.test(n)) return "Épicerie & Pâtes";
+      if (/riz|pâte|pate|nouille|spaghetti|penne|tagliatelle|udon/.test(n)) return "Épicerie & Pâtes";
       return "Fruits & Légumes";
     }
 
@@ -1041,72 +1015,9 @@
       return out;
     }
 
-    function inferRecipeTags(title, subtitle, ingredients, prepTime, existingCats) {
-      const filteredExisting = filterCulinaryCategories(existingCats);
-      if (filteredExisting.length >= 2) return filteredExisting.slice(0, 4);
-
-      const text = `${title || ""} ${subtitle || ""} ${(ingredients || []).map((i) => i.name).join(" ")}`.toLowerCase();
-      const tags = new Set(filteredExisting);
-      if (/poulet|dinde|volaille/.test(text)) tags.add("Volaille");
-      if (/bœuf|boeuf|steak|veau/.test(text)) tags.add("Bœuf");
-      if (/porc|lardon|jambon|saucisse|chorizo/.test(text)) tags.add("Porc");
-      if (/canard/.test(text)) tags.add("Canard");
-      if (/saumon|cabillaud|thon|truite|crevette|poisson/.test(text)) tags.add("Poisson");
-      if (!Array.from(tags).some((t) => ["Volaille", "Bœuf", "Porc", "Canard", "Poisson"].includes(t))) {
-        tags.add("Végétarien");
-      }
-      if (/soja|teriyaki|thaï|thai|udon|nouille|wok|gingembre|sésame|sesame/.test(text)) tags.add("Asiatique");
-      if (/parmesan|risotto|gnocchi|pesto|burrata|mozzarella|penne|spaghetti|tagliatelle|italien/.test(text)) tags.add("Italien");
-      if (/tortilla|tacos|fajita|avocat|citron vert|mexicain/.test(text)) tags.add("Mexicain");
-      if (/curry|naan|tikka|masala|indien/.test(text)) tags.add("Indien");
-      if (Number(prepTime) > 0 && Number(prepTime) <= 25) tags.add("Rapide");
-      if (!Array.from(tags).some((t) => ["Rapide", "Familial"].includes(t))) {
-        tags.add("Familial");
-      }
-      return Array.from(tags).slice(0, 4);
-    }
-
     function parseIngredientLine(line) {
       const rawLine = String(line || "").trim();
       if (!rawLine || rawLine.length < 2) return null;
-
-      if (
-        /^(?:markdown content|published time|url source|title|ingrédients|préparation|étapes|étapes de préparation|instructions|ustensiles|valeurs nutritionnelles|par portion|pour\s+\d+\s+g|temps de préparation|difficulté|pour\s+\d+\s+personnes?|quantité|selon le goût|poivre et sel|comment ça marche|nos engagements|livraison|nos recettes|au menu|toutes nos recettes|connexion|inscription|mon compte|aide|faq|télécharger notre app|hellofresh|à propos|travailler avec nous|besoin d'aide\s*\??|moyens de paiement|©hellofresh|c'est parti|non merci)\s*:?$/i.test(rawLine)
-      ) {
-        return null;
-      }
-
-      if (
-        /^(?:par portion pour\s+\d+\s*g|énergie\s*\((?:kj|kcal)\)|matières grasses|dont acides gras|glucides|dont sucres|fibres alimentaires|protéines|sel\b|potassium\b|calcium\b|iron\b|fer\b|sodium\b|vitamine\b)/i.test(
-          rawLine.replace(/^[•\-*\s]+/, "")
-        )
-      ) {
-        return null;
-      }
-
-      if (
-        /^(?:plaque de cuisson|papier sulfurisé|éplucheur|économe|poêle|casserole|faitout|saladier|planche à découper|couteau|passoire|fouet|spatule)\b/i.test(
-          rawLine.replace(/^[•\-*\s]+/, "")
-        )
-      ) {
-        return null;
-      }
-
-      if (/^\[[^\]]+\]\([^)]+\)$/.test(rawLine) || /^https?:\/\//i.test(rawLine) || /^#+\s*/.test(rawLine)) {
-        return null;
-      }
-
-      if (/^(?:\d+\s+){1,}\d+$/.test(rawLine) || /^(?:\(s\)|s)$/i.test(rawLine)) {
-        return null;
-      }
-
-      if (
-        /^(?:[¼½¾⅓⅔]|\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?)\s*(?:kg|kilogrammes?|g|gr|grammes?|mg|l|litres?|dl|cl|millilitres?|ml|c\.\s*à\s*s\.?|c\.\s*à\s*c\.?|c\.\s*à\s*soupe|c\.\s*à\s*café|cuillères?\s+à\s+soupe|cuillères?\s+à\s+café|cs|cc|pièces?\(?s?\)?|pce|pcs|tiges?\(?s?\)?|branches?\(?s?\)?|brins?\(?s?\)?|gousses?\(?s?\)?|tranches?\(?s?\)?|feuilles?\(?s?\)?|sachets?\(?s?\)?|boîtes?\(?s?\)?|pots?\(?s?\)?|paquets?\(?s?\)?|verres?\(?s?\)?|tasses?\(?s?\)?|poignées?\(?s?\)?|bouquets?\(?s?\)?)$/i.test(
-          rawLine
-        )
-      ) {
-        return null;
-      }
 
       const withoutMdLinks = rawLine.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
       const s = withoutMdLinks
@@ -1116,14 +1027,6 @@
         .trim();
 
       if (!s || s.length < 2) return null;
-
-      if (
-        s.length > 55 ||
-        /[:=]/.test(s) ||
-        /\b(?:kj|kcal|mg\b|par portion|pour 100\s*g|matières grasses|glucides|fibres|potassium|calcium|iron|plaque de cuisson|papier sulfurisé|éplucheur|poêle|casserole|télécharger notre app|moyens de paiement|©hellofresh|c'est parti|non merci|selon le goût|poivre et sel)\b/i.test(s)
-      ) {
-        return null;
-      }
 
       const qtyUnitMatch = s.match(
         /^([¼½¾⅓⅔]|\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?(?:\s*(?:-|à|–)\s*\d+(?:[.,]\d+)?)?)\s*(kg|kilogrammes?|g|gr|grammes?|mg|l|litres?|dl|cl|millilitres?|ml|c\.\s*à\s*s\.?|c\.\s*à\s*c\.?|c\.\s*à\s*soupe|c\.\s*à\s*café|cuillères?\s+à\s+soupe|cuillères?\s+à\s+café|cs|cc|pièces?\(?s?\)?|pce|pcs|tiges?\(?s?\)?|branches?\(?s?\)?|brins?\(?s?\)?|gousses?\(?s?\)?|tranches?\(?s?\)?|feuilles?\(?s?\)?|sachets?\(?s?\)?|boîtes?\(?s?\)?|pots?\(?s?\)?|paquets?\(?s?\)?|verres?\(?s?\)?|tasses?\(?s?\)?|poignées?\(?s?\)?|noisettes?|noix|bouquets?\(?s?\)?)?(?:\s+(?:de|d'|du|des)\s+|\s+)?(.+)$/i
@@ -1174,23 +1077,6 @@
         };
       }
 
-      const endQtyMatch = s.match(
-        /^(.+?)\s*(?:[-–:]|\()\s*(\d+(?:[.,]\d+)?)\s*(kg|g|gr|ml|cl|l|c\.\s*à\s*soupe|c\.\s*à\s*café|pièces?|gousses?|tranches?|sachets?)?\)?$/i
-      );
-      if (endQtyMatch) {
-        const name = String(endQtyMatch[1] || "").trim();
-        const quantity = parseFloat(String(endQtyMatch[2] || "1").replace(",", ".")) || 1;
-        const unit = (endQtyMatch[3] || "pièce(s)").trim();
-        if (name && name.length >= 2) {
-          return {
-            name: name.charAt(0).toUpperCase() + name.slice(1),
-            quantity: Math.round(quantity * 100) / 100,
-            unit,
-            aisle: guessAisle(name)
-          };
-        }
-      }
-
       return {
         name: s.charAt(0).toUpperCase() + s.slice(1),
         quantity: 1,
@@ -1199,908 +1085,7 @@
       };
     }
 
-    function extractScopedRecipeSections(rawContent) {
-      const text = String(rawContent || "");
-      const lines = text
-        .split(/\r?\n/)
-        .map((l) => l.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").trim())
-        .filter((l) => l && !isBogusStepLine(l));
-
-      const stopSectionRegex = /^(?:valeurs nutritionnelles|information nutritionnelle|nutrition|ustensiles|ce dont vous aurez besoin|télécharger notre app|nos engagements|comment ça marche|©hellofresh|c'est parti|non merci)\b/i;
-      const startIngredientsRegex = /^(?:#+\s*)?ingr[ée]dients(?:\s*\([^)]*\))?\s*:?$/i;
-      const startStepsRegex = /^(?:#+\s*)?(?:pr[ée]paration|étapes de préparation|étapes|instructions)\s*:?$/i;
-
-      let ingStart = -1;
-      let stepStart = -1;
-      let ingEnd = lines.length;
-      let stepEnd = lines.length;
-
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i];
-        if (ingStart === -1 && startIngredientsRegex.test(l)) {
-          ingStart = i + 1;
-          continue;
-        }
-        if (ingStart !== -1 && stepStart === -1 && (startStepsRegex.test(l) || stopSectionRegex.test(l))) {
-          ingEnd = i;
-          if (startStepsRegex.test(l)) stepStart = i + 1;
-          break;
-        }
-      }
-
-      if (stepStart === -1) {
-        for (let i = Math.max(0, ingStart); i < lines.length; i++) {
-          if (startStepsRegex.test(lines[i])) {
-            stepStart = i + 1;
-            break;
-          }
-        }
-      }
-
-      if (stepStart !== -1) {
-        for (let i = stepStart; i < lines.length; i++) {
-          if (stopSectionRegex.test(lines[i])) {
-            stepEnd = i;
-            break;
-          }
-        }
-      }
-
-      const ingredientLines = ingStart !== -1 ? lines.slice(ingStart, ingEnd) : [];
-      const stepLines = stepStart !== -1 ? lines.slice(stepStart, stepEnd) : [];
-
-      const scopedIngredients = [];
-      for (let i = 0; i < ingredientLines.length; i++) {
-        const line = ingredientLines[i];
-        if (/^(?:quantité|2\s+3\s+4\s+5\s+6|\(s\)|par portion pour\s+\d+\s*g)$/i.test(line)) continue;
-        if (/^(?:énergie|matières grasses|dont acides gras|glucides|dont sucres|fibres alimentaires|potassium|calcium|iron)\b/i.test(line)) break;
-        if (/^(?:plaque de cuisson|papier sulfurisé|éplucheur|poêle|télécharger notre app|hellofresh|à propos|©hellofresh|c'est parti|non merci)\b/i.test(line)) break;
-
-        const qtyOnlyMatch = line.match(
-          /^([¼½¾⅓⅔]|\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?)\s*(kg|g|gr|ml|cl|l|c\.\s*à\s*soupe|c\.\s*à\s*café|pièces?\(?s?\)?|paquets?\(?s?\)?|sachets?\(?s?\)?|gousses?\(?s?\)?|tiges?\(?s?\)?)?$/i
-        );
-        if (qtyOnlyMatch && i + 1 < ingredientLines.length) {
-          const nextName = ingredientLines[i + 1];
-          if (
-            nextName &&
-            !/^(?:quantité|2\s+3\s+4\s+5\s+6|\(s\)|énergie|matières grasses|glucides|fibres|potassium|calcium|iron|plaque de cuisson|éplucheur|poêle|télécharger notre app|hellofresh|©hellofresh|c'est parti|non merci)/i.test(nextName) &&
-            nextName.length <= 55
-          ) {
-            const parsedCombined = parseIngredientLine(`${line} ${nextName}`);
-            if (parsedCombined && !/^(?:voir liste|à compléter)/i.test(parsedCombined.name)) {
-              scopedIngredients.push(parsedCombined);
-              i += 1;
-              continue;
-            }
-          }
-        }
-
-        const parsed = parseIngredientLine(line);
-        if (parsed && parsed.name) {
-          scopedIngredients.push(parsed);
-        }
-      }
-
-      const groupedSteps = [];
-      let currentTitle = "";
-      let currentBullets = [];
-
-      function flushStepGroup() {
-        if (currentTitle || currentBullets.length > 0) {
-          const titleClean = String(currentTitle || "")
-            .replace(/^étape\s*\d+\s*[:\-–.]?\s*/i, "")
-            .replace(/^\*+|\*+$/g, "")
-            .trim();
-          const bulletsClean = currentBullets
-            .map((b) => String(b || "").replace(/^[•\-*\s]+/, "").replace(/\*+/g, "").trim())
-            .filter((b) => b.length > 2 && !isBogusStepLine(b));
-          if (bulletsClean.length > 0 && !isBogusStepLine(titleClean)) {
-            const formatted = titleClean
-              ? `**${titleClean}**\n${bulletsClean.map((b) => `• ${b}`).join("\n")}`
-              : bulletsClean.map((b) => `• ${b}`).join("\n");
-            const tm = formatted.match(/(\d+)\s*min/i);
-            groupedSteps.push({
-              text: formatted,
-              timerMinutes: tm ? Number(tm[1]) : 0
-            });
-          }
-        }
-        currentTitle = "";
-        currentBullets = [];
-      }
-
-      for (const rawLine of stepLines) {
-        const line = rawLine.trim();
-        if (!line || isBogusStepLine(line)) continue;
-        if (stopSectionRegex.test(line)) break;
-        if (/^(?:étapes de préparation|préparation|étapes|instructions)\s*:?$/i.test(line)) continue;
-
-        const stepHeaderMatch = line.match(/^(?:étape\s*(\d+)|(\d+))\s*[:\-–.]?\s*(.*)$/i);
-        if (stepHeaderMatch && !/^\d+\s+(?:g|kg|ml|cl|l|min|minutes?|secondes?)\b/i.test(line)) {
-          flushStepGroup();
-          const rest = (stepHeaderMatch[3] || "").trim();
-          if (rest && rest.length <= 65 && !/[.!?]$/.test(rest) && !isBogusStepLine(rest)) {
-            currentTitle = rest;
-          } else if (rest && !isBogusStepLine(rest)) {
-            currentTitle = `Étape ${stepHeaderMatch[1] || stepHeaderMatch[2]}`;
-            currentBullets.push(rest);
-          } else {
-            currentTitle = `Étape ${stepHeaderMatch[1] || stepHeaderMatch[2]}`;
-          }
-          continue;
-        }
-
-        if (
-          !currentTitle &&
-          line.length <= 65 &&
-          !/[.!?]$/.test(line) &&
-          !/^[•\-*]/.test(line) &&
-          currentBullets.length === 0
-        ) {
-          currentTitle = line;
-          continue;
-        }
-
-        currentBullets.push(line);
-      }
-      flushStepGroup();
-
-      return {
-        ingredients: scopedIngredients.slice(0, 35),
-        steps: groupedSteps
-      };
-    }
-
-    function extractStepsFromHtmlDom(html) {
-      if (!html) return [];
-      try {
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(html, "text/html");
-        const instructionsContainer =
-          doc.querySelector('[data-test-id="instructions"], [data-test-id*="instructions"], [class*="instructions"], #instructions') || doc;
-        const stepNodes = Array.from(
-          instructionsContainer.querySelectorAll('[data-test-id*="instruction-step"], [class*="instruction-step"], [class*="InstructionStep"]')
-        );
-        const out = [];
-        const seen = new Set();
-        for (const node of stepNodes) {
-          const rawNodeTxt = node.innerText || node.textContent || "";
-          if (isBogusStepLine(rawNodeTxt)) continue;
-          const headingEl = node.querySelector("h2, h3, h4, strong, [data-test-id*='title'], [class*='title']");
-          const stepTitle = headingEl ? String(headingEl.textContent || "").replace(/\s+/g, " ").trim() : "";
-          if (isBogusStepLine(stepTitle)) continue;
-          const formatted = formatStepWithTitleAndBullets(node.innerHTML || rawNodeTxt, stepTitle);
-          if (formatted && formatted.length > 8 && !isBogusStepLine(formatted) && !seen.has(formatted)) {
-            seen.add(formatted);
-            const tm = formatted.match(/(\d+)\s*min/i);
-            out.push({ text: formatted, timerMinutes: tm ? Number(tm[1]) : 0 });
-          }
-        }
-        return out;
-      } catch {
-        return [];
-      }
-    }
-
-    function extractIngredientsFromHtmlDom(html) {
-      if (!html) return [];
-      try {
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(html, "text/html");
-
-        const dedicatedList = doc.querySelector(
-          '[data-test-id="ingredients-list"], [data-test-id*="ingredients-list"], [class*="ingredients-list"], #ingredients-list'
-        );
-        const searchRoot = dedicatedList || doc;
-        const fourBtn = searchRoot.querySelector('button[name="4"], [role="button"][name="4"], input[name="4"]');
-        if (fourBtn && typeof fourBtn.click === "function") {
-          try { fourBtn.click(); } catch {}
-        }
-        const candidates = [];
-
-        const nodes = Array.from(
-          searchRoot.querySelectorAll(
-            dedicatedList
-              ? '[data-test-id*="ingredient-item"], [class*="ingredient-item"], li, [data-test-id*="ingredient"], [class*="ingredient"], div'
-              : '[data-test-id*="ingredient"], [class*="ingredient"], [id*="ingredient"], ul li, ol li'
-          )
-        ).filter((el) => !el.querySelector('[data-test-id*="ingredient-item"], [class*="ingredient-item"]'));
-
-        for (const node of nodes) {
-          if (
-            node.closest(
-              "nav, header, footer, aside, [data-test-id*='step'], [class*='step'], [class*='instruction'], [data-test-id*='nutrition'], [class*='nutrition']"
-            )
-          ) {
-            continue;
-          }
-          const lines = String(node.innerText || node.textContent || "")
-            .split(/\r?\n/)
-            .map((l) => l.replace(/\s+/g, " ").trim())
-            .filter(Boolean);
-          const txt = lines.join(" ").trim();
-          if (!txt || txt.length < 2 || txt.length > 110) continue;
-          if (/\b(?:faites|faire|mélangez|ajoutez|versez|enfournez|coupez|émincez|préchauffez|laissez mijoter|servez)\b/i.test(txt) && txt.length > 55) {
-            continue;
-          }
-
-          const fourPortionEl =
-            node.querySelector('[data-serving="4"], [data-yields="4"], [aria-label*="4"]') ||
-            (fourBtn ? node.querySelector('[data-for-servings="4"], [data-portions="4"]') : null);
-          const qtyEl =
-            fourPortionEl ||
-            node.querySelector('[data-test-id*="quantity"], [class*="quantity"], [class*="amount"]') ||
-            node.parentElement?.querySelector('[data-test-id*="quantity"], [class*="quantity"], [class*="amount"]') ||
-            null;
-          const nameEl = node.querySelector('[data-test-id*="name"], [class*="name"], [class*="label"]');
-          let combinedText = txt;
-          if (nameEl) {
-            const nTxt = String(nameEl.textContent || "").replace(/\s+/g, " ").trim();
-            const qTxt = qtyEl
-              ? String(qtyEl.textContent || "").replace(/\(s\)/gi, "").replace(/\s+/g, " ").trim()
-              : "";
-            if (nTxt) {
-              combinedText = qTxt ? `${qTxt} ${nTxt}` : nTxt;
-            }
-          } else if (lines.length >= 2) {
-            const firstIsQty = /^([¼½¾⅓⅔]|\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?)/.test(lines[0]);
-            combinedText = firstIsQty ? `${lines[0]} ${lines.slice(1).join(" ")}` : `${lines.slice(1).join(" ")} ${lines[0]}`;
-          } else if (qtyEl && qtyEl !== node) {
-            const qTxt = String(qtyEl.textContent || "").replace(/\(s\)/gi, "").replace(/\s+/g, " ").trim();
-            if (qTxt && !txt.startsWith(qTxt)) {
-              combinedText = `${qTxt} ${txt}`;
-            }
-          }
-
-          const parsed = parseIngredientLine(combinedText);
-          if (parsed && parsed.name) {
-            const key = `${parsed.name.toLowerCase()}|${parsed.quantity}|${parsed.unit.toLowerCase()}`;
-            if (!candidates.some((c) => `${c.name.toLowerCase()}|${c.quantity}|${c.unit.toLowerCase()}` === key)) {
-              candidates.push(parsed);
-            }
-          }
-        }
-        return candidates.slice(0, 35);
-      } catch {
-        return [];
-      }
-    }
-
-    function normalizeRecipeForFourServings(recipe) {
-      if (!recipe || typeof recipe !== "object") return recipe;
-
-      const parsedServings = parseFloat(String(recipe.servings ?? "").replace(",", "."));
-      const scaleFactor =
-        Number.isFinite(parsedServings) && parsedServings > 0 && parsedServings !== 4
-          ? 4 / parsedServings
-          : 1;
-
-      const normalizedIngredients = (Array.isArray(recipe.ingredients) ? recipe.ingredients : [])
-        .map((ing) => {
-          const rawQty = Number(ing.quantity);
-          const exactQty = Number.isFinite(rawQty) && rawQty > 0
-            ? Math.round(rawQty * scaleFactor * 100) / 100
-            : 1;
-          const cleanName = String(ing.name || "Ingrédient").replace(/\s+/g, " ").trim();
-          return {
-            name: cleanName,
-            quantity: exactQty,
-            unit: String(ing.unit || "pièce(s)").trim() || "pièce(s)",
-            aisle: ing.aisle || guessAisle(cleanName)
-          };
-        })
-        .filter((i) => i.name);
-
-      const normalizedSteps = (Array.isArray(recipe.steps) ? recipe.steps : [])
-        .map((st) => {
-          const rawText = typeof st === "string" ? st : (st?.text || "");
-          if (isBogusStepLine(rawText)) return null;
-          const formatted = formatStepWithTitleAndBullets(rawText, st?.title || "");
-          if (!formatted || isBogusStepLine(formatted)) return null;
-          const tm = formatted.match(/(\d+)\s*min/i);
-          return {
-            text: formatted,
-            timerMinutes: Number(st?.timerMinutes) || (tm ? Number(tm[1]) : 0)
-          };
-        })
-        .filter(Boolean);
-
-      const cleanTitle = String(recipe.title || "Recette importée")
-        .replace(/\*+/g, "")
-        .replace(/\s*\|\s*HelloFresh.*$/i, "")
-        .replace(/\s+/g, " ")
-        .trim();
-
-      const cleanSubtitle = String(recipe.subtitle || "Doses pour 4 personnes")
-        .replace(/\*+/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
-
-      return {
-        ...recipe,
-        title: cleanTitle,
-        subtitle: cleanSubtitle,
-        servings: TARGET_HOUSEHOLD_SERVINGS,
-        ingredients: normalizedIngredients.length
-          ? normalizedIngredients
-          : [{ name: "Ingrédients à compléter depuis la fiche", quantity: 1, unit: "portion(s)", aisle: "Épicerie & Pâtes" }],
-        steps: normalizedSteps.length
-          ? normalizedSteps
-          : [{ text: "**Préparation**\n• Suivez les étapes de la fiche recette.", timerMinutes: 0 }]
-      };
-    }
-
-    function extractBestImageFromHtml(html) {
-      if (!html) return "";
-      const ogMatch = html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["']/i);
-      if (ogMatch && /^https?:\/\//i.test(ogMatch[1]) && !/logo|icon|avatar|1x1/i.test(ogMatch[1])) {
-        return ogMatch[1].replace(/w_\d+/i, "w_1200");
-      }
-      const hfMatch = html.match(/https:\/\/(?:media\.hellofresh\.com|img\.hellofresh\.com)[^\s"'<>]+recipes\/image[^\s"'<>]*/i);
-      if (hfMatch) {
-        return hfMatch[0].replace(/w_\d+/i, "w_1200");
-      }
-      return "";
-    }
-
-    function parseSchemaOrgRecipeFromHtml(html, sourceUrl, fallbackTitle = "") {
-      try {
-        const matches = [...html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
-        for (const m of matches) {
-          const parsed = JSON.parse(m[1]);
-          const list = Array.isArray(parsed) ? parsed : parsed?.["@graph"] ? parsed["@graph"] : [parsed];
-          const rec = list.find((item) => item && (item["@type"] === "Recipe" || (Array.isArray(item["@type"]) && item["@type"].includes("Recipe"))));
-          if (rec) {
-            const title = rec.name || fallbackTitle || "Recette importée";
-            const prepMatch = String(rec.totalTime || rec.prepTime || "PT30M").match(/(\d+)/);
-            const prepTime = prepMatch ? Number(prepMatch[1]) : 30;
-            const yieldMatch = String(rec.recipeYield || "4").match(/(\d+(?:[.,]\d+)?)/);
-            const sourceServings = yieldMatch ? parseFloat(yieldMatch[1].replace(",", ".")) : TARGET_HOUSEHOLD_SERVINGS;
-            const img = Array.isArray(rec.image) ? (rec.image[0]?.url || rec.image[0]) : (rec.image?.url || rec.image || "");
-            const ingredients = (rec.recipeIngredient || []).map((line) => parseIngredientLine(line)).filter(Boolean);
-            const rawInstructions = Array.isArray(rec.recipeInstructions) ? rec.recipeInstructions : [rec.recipeInstructions].filter(Boolean);
-            const steps = rawInstructions.map((st) => {
-              const stepTitle = typeof st === "object" ? (st.name || "") : "";
-              const stepBody = typeof st === "string" ? st : (st?.text || st?.name || "");
-              if (isBogusStepLine(stepTitle) || isBogusStepLine(stepBody)) return null;
-              const formatted = formatStepWithTitleAndBullets(stepBody, stepTitle);
-              if (!formatted || isBogusStepLine(formatted)) return null;
-              const tm = formatted.match(/(\d+)\s*min/i);
-              return { text: formatted, timerMinutes: tm ? Number(tm[1]) : 0 };
-            }).filter(Boolean);
-
-            return normalizeRecipeForFourServings({
-              id: `hf-ld-${Date.now()}`,
-              title,
-              subtitle: rec.description || "Importée depuis le web (4 personnes)",
-              prepTime,
-              servings: Number.isFinite(sourceServings) && sourceServings > 0 ? sourceServings : TARGET_HOUSEHOLD_SERVINGS,
-              categories: inferRecipeTags(title, rec.description || "", ingredients, prepTime, []),
-              image: /^https?:\/\//i.test(img) ? img : "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80",
-              sourceUrl,
-              ingredients,
-              steps
-            });
-          }
-        }
-      } catch {}
-      return null;
-    }
-
-    function parseNextDataRecipeFromHtml(html, sourceUrl, fallbackTitle = "") {
-      try {
-        const scriptMatches = [
-          ...html.matchAll(/<script[^>]+id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/gi),
-          ...html.matchAll(/<script[^>]+type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi)
-        ];
-        if (!scriptMatches.length) return null;
-
-        let found = null;
-        function walk(node, depth = 0) {
-          if (!node || typeof node !== "object" || depth > 30 || found) return;
-          const hasIngredients = Array.isArray(node.ingredients) && node.ingredients.length > 0;
-          const hasYields =
-            (Array.isArray(node.yields) && node.yields.length > 0) ||
-            (node.yields && typeof node.yields === "object" && !Array.isArray(node.yields) && Object.keys(node.yields).length > 0);
-          if (hasIngredients && hasYields && (node.name || node.headline || node.slug || node.id)) {
-            found = node;
-            return;
-          }
-          if (Array.isArray(node)) {
-            for (let i = 0; i < node.length; i++) {
-              walk(node[i], depth + 1);
-              if (found) return;
-            }
-          } else {
-            for (const k of Object.keys(node)) {
-              walk(node[k], depth + 1);
-              if (found) return;
-            }
-          }
-        }
-
-        for (const m of scriptMatches) {
-          try {
-            const parsed = JSON.parse(m[1]);
-            walk(parsed, 0);
-            if (found) break;
-          } catch {}
-        }
-        if (!found) return null;
-
-        // Normaliser yields (tableau ou objet indexé par nombre de portions) et sélectionner en priorité absolue le palier officiel 4 personnes
-        const yieldsList = Array.isArray(found.yields)
-          ? found.yields
-          : Object.entries(found.yields || {}).map(([k, v]) =>
-              Array.isArray(v) ? { yields: Number(k), ingredients: v } : { yields: Number(k), ...(v || {}) }
-            );
-        const yield4 = yieldsList.find((y) => Number(y?.yields ?? y?.servings ?? y?.portions) === 4);
-        const yield2 = yieldsList.find((y) => Number(y?.yields ?? y?.servings ?? y?.portions) === 2);
-        const yieldBlock = yield4 || yield2 || yieldsList[0];
-        const baseYield = Number(yieldBlock?.yields ?? yieldBlock?.servings ?? 2) || 2;
-        const yieldFactor = yield4 ? 1 : (baseYield > 0 && baseYield !== 4 ? 4 / baseYield : 1);
-
-        const ingMap = new Map();
-        for (const ing of found.ingredients || []) {
-          if (ing && ing.id) ingMap.set(ing.id, ing);
-          if (ing && ing.slug) ingMap.set(ing.slug, ing);
-        }
-
-        const rawYieldIngredients = Array.isArray(yieldBlock?.ingredients) ? yieldBlock.ingredients : [];
-        const ingredients = rawYieldIngredients.map((yi) => {
-          const meta = ingMap.get(yi.id) || ingMap.get(yi.slug) || {};
-          const name = meta.name || yi.name || "Ingrédient";
-          const rawAmount =
-            yi.amount !== null && yi.amount !== undefined
-              ? Number(yi.amount)
-              : yi.quantity !== null && yi.quantity !== undefined
-              ? Number(yi.quantity)
-              : NaN;
-          const exactAmount = Number.isFinite(rawAmount) && rawAmount > 0
-            ? Math.round(rawAmount * yieldFactor * 100) / 100
-            : 1;
-          return {
-            name,
-            quantity: exactAmount,
-            unit: yi.unit || meta.unit || "pièce(s)",
-            aisle: guessAisle(name)
-          };
-        });
-        const steps = (found.steps || []).map((st) => {
-          const rawStep = Array.isArray(st.instructions) ? st.instructions.join("\n") : (st.instructions || "");
-          if (isBogusStepLine(rawStep) || isBogusStepLine(st.title || st.heading || "")) return null;
-          const formatted = formatStepWithTitleAndBullets(rawStep, st.title || st.heading || "");
-          if (!formatted || isBogusStepLine(formatted)) return null;
-          const tm = formatted.match(/(\d+)\s*min/i);
-          return { text: formatted, timerMinutes: tm ? Number(tm[1]) : 0 };
-        }).filter(Boolean);
-
-        const title = found.name || fallbackTitle || "Recette HelloFresh";
-        const prepTime = parseInt(String(found.prepTime || "30").replace(/\D/g, ""), 10) || 30;
-        const img = found.imageUrl || found.image || (found.imagePath ? `https://media.hellofresh.com/q_100,w_1200,f_auto,c_limit,fl_lossy${found.imagePath}` : "");
-
-        return normalizeRecipeForFourServings({
-          id: `hf-next-${Date.now()}`,
-          title,
-          subtitle: found.headline || "Importée depuis HelloFresh (doses officielles 4 pers.)",
-          prepTime,
-          servings: 4,
-          categories: inferRecipeTags(title, found.headline || "", ingredients, prepTime, (found.cuisines || []).map((c) => c.name)),
-          image: /^https?:\/\//i.test(img) ? img : "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80",
-          sourceUrl,
-          extractionSource: yield4 ? "✅ Doses officielles 4 pers. (fiche recette)" : "⚠️ Doses ajustées depuis fiche 2 pers.",
-          ingredients,
-          steps
-        });
-      } catch {
-        return null;
-      }
-    }
-
-    function buildRecipeFromHelloFreshPayload(found, sourceUrl, fallbackTitle = "") {
-      if (!found || typeof found !== "object") return null;
-      const yieldsList = Array.isArray(found.yields)
-        ? found.yields
-        : Object.entries(found.yields || {}).map(([k, v]) =>
-            Array.isArray(v) ? { yields: Number(k), ingredients: v } : { yields: Number(k), ...(v || {}) }
-          );
-      const yield4 = yieldsList.find((y) => Number(y?.yields ?? y?.servings ?? y?.portions) === 4);
-      if (!yield4 || !Array.isArray(yield4.ingredients) || !yield4.ingredients.length) return null;
-
-      const ingMap = new Map();
-      for (const ing of found.ingredients || []) {
-        if (ing && ing.id) ingMap.set(ing.id, ing);
-        if (ing && ing.slug) ingMap.set(ing.slug, ing);
-      }
-
-      const ingredients = yield4.ingredients.map((yi) => {
-        const meta = ingMap.get(yi.id) || ingMap.get(yi.slug) || {};
-        const name = meta.name || yi.name || "Ingrédient";
-        const rawAmount =
-          yi.amount !== null && yi.amount !== undefined
-            ? Number(yi.amount)
-            : yi.quantity !== null && yi.quantity !== undefined
-            ? Number(yi.quantity)
-            : NaN;
-        return {
-          name,
-          quantity: Number.isFinite(rawAmount) && rawAmount > 0 ? Math.round(rawAmount * 100) / 100 : 1,
-          unit: yi.unit || meta.unit || "pièce(s)",
-          aisle: guessAisle(name)
-        };
-      });
-
-      const steps = (found.steps || []).map((st) => {
-        const rawStep = Array.isArray(st.instructions) ? st.instructions.join("\n") : (st.instructions || "");
-        if (isBogusStepLine(rawStep) || isBogusStepLine(st.title || st.heading || "")) return null;
-        const formatted = formatStepWithTitleAndBullets(rawStep, st.title || st.heading || "");
-        if (!formatted || isBogusStepLine(formatted)) return null;
-        const tm = formatted.match(/(\d+)\s*min/i);
-        return { text: formatted, timerMinutes: tm ? Number(tm[1]) : 0 };
-      }).filter(Boolean);
-
-      const title = found.name || fallbackTitle || "Recette HelloFresh";
-      const prepTime = parseInt(String(found.prepTime || "30").replace(/\D/g, ""), 10) || 30;
-      const img = found.imageUrl || found.image || (found.imagePath ? `https://media.hellofresh.com/q_100,w_1200,f_auto,c_limit,fl_lossy${found.imagePath}` : "");
-
-      return normalizeRecipeForFourServings({
-        id: `hf-official4-${Date.now()}`,
-        title,
-        subtitle: found.headline || "Valeurs officielles palier 4 personnes",
-        prepTime,
-        servings: 4,
-        categories: inferRecipeTags(title, found.headline || "", ingredients, prepTime, (found.cuisines || []).map((c) => c.name)),
-        image: /^https?:\/\//i.test(img) ? img : "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80",
-        sourceUrl,
-        extractionSource: "✅ Valeurs officielles palier 4 personnes",
-        ingredients,
-        steps
-      });
-    }
-
-    function extractBalancedJsonBlock(text, startIdx, openChar = "[", closeChar = "]") {
-      if (!text || startIdx < 0 || text[startIdx] !== openChar) return "";
-      let depth = 0;
-      let inString = false;
-      let escapeNext = false;
-      for (let i = startIdx; i < text.length; i++) {
-        const ch = text[i];
-        if (escapeNext) {
-          escapeNext = false;
-          continue;
-        }
-        if (ch === "\\" && inString) {
-          escapeNext = true;
-          continue;
-        }
-        if (ch === '"') {
-          inString = !inString;
-          continue;
-        }
-        if (inString) continue;
-        if (ch === openChar) depth++;
-        else if (ch === closeChar) {
-          depth--;
-          if (depth === 0) {
-            return text.slice(startIdx, i + 1);
-          }
-        }
-      }
-      return "";
-    }
-
-    async function fetchHelloFreshOfficialFourYieldRecipe(cleanUrl, html, fallbackTitle = "") {
-      // 1. Extraction par comptage de crochets équilibrés depuis tous les scripts & chunks Next.js (self.__next_f.push)
-      if (html) {
-        try {
-          const flightChunks = [...html.matchAll(/self\.__next_f\.push\(\s*\[\s*\d+\s*,\s*"([\s\S]*?)"\s*\]\s*\)/g)]
-            .map((m) => {
-              try { return JSON.parse(`"${m[1]}"`); } catch { return m[1]; }
-            })
-            .join("\n");
-          const combinedPayload = `${html}\n${flightChunks}`;
-
-          let searchPos = 0;
-          while (searchPos < combinedPayload.length) {
-            const yieldsKeyIdx = combinedPayload.indexOf('"yields"', searchPos);
-            if (yieldsKeyIdx === -1) break;
-            searchPos = yieldsKeyIdx + 8;
-
-            const bracketStart = combinedPayload.indexOf("[", yieldsKeyIdx);
-            if (bracketStart === -1 || bracketStart - yieldsKeyIdx > 25) continue;
-
-            const yieldsArrayRaw = extractBalancedJsonBlock(combinedPayload, bracketStart, "[", "]");
-            if (!yieldsArrayRaw) continue;
-
-            let parsedYields = null;
-            try { parsedYields = JSON.parse(yieldsArrayRaw); } catch {}
-            if (!Array.isArray(parsedYields) || !parsedYields.some((y) => Number(y?.yields ?? y?.servings) === 4)) {
-              continue;
-            }
-
-            // Chercher le tableau "ingredients" associé dans la fenêtre autour de "yields"
-            const contextStart = Math.max(0, yieldsKeyIdx - 35000);
-            const contextEnd = Math.min(combinedPayload.length, yieldsKeyIdx + yieldsArrayRaw.length + 35000);
-            const contextSlice = combinedPayload.slice(contextStart, contextEnd);
-            let ingSearchPos = 0;
-            while (ingSearchPos < contextSlice.length) {
-              const ingKeyIdx = contextSlice.indexOf('"ingredients"', ingSearchPos);
-              if (ingKeyIdx === -1) break;
-              ingSearchPos = ingKeyIdx + 13;
-
-              const ingBracketStart = contextSlice.indexOf("[", ingKeyIdx);
-              if (ingBracketStart === -1 || ingBracketStart - ingKeyIdx > 25) continue;
-
-              const ingArrayRaw = extractBalancedJsonBlock(contextSlice, ingBracketStart, "[", "]");
-              if (!ingArrayRaw) continue;
-
-              try {
-                const parsedIngs = JSON.parse(ingArrayRaw);
-                if (Array.isArray(parsedIngs) && parsedIngs.length > 0 && parsedIngs[0]?.name) {
-                  let parsedSteps = [];
-                  const stepsKeyIdx = contextSlice.indexOf('"steps"');
-                  if (stepsKeyIdx !== -1) {
-                    const stepsBracketStart = contextSlice.indexOf("[", stepsKeyIdx);
-                    if (stepsBracketStart !== -1 && stepsBracketStart - stepsKeyIdx <= 25) {
-                      const stepsRaw = extractBalancedJsonBlock(contextSlice, stepsBracketStart, "[", "]");
-                      if (stepsRaw) {
-                        try { parsedSteps = JSON.parse(stepsRaw); } catch {}
-                      }
-                    }
-                  }
-                  const built = buildRecipeFromHelloFreshPayload(
-                    { yields: parsedYields, ingredients: parsedIngs, steps: parsedSteps, name: fallbackTitle },
-                    cleanUrl,
-                    fallbackTitle
-                  );
-                  if (built) return built;
-                }
-              } catch {}
-            }
-          }
-        } catch {}
-      }
-
-      // 2. Appel direct à l'API officielle de la fiche recette HelloFresh via son ID (ex: 6ac758f3656d0794cabe0286)
-      // en récupérant le token public depuis le HTML ou depuis le bundle JS client de la page
-      const idMatch = cleanUrl.match(/-([a-f0-9]{24})(?:[/?#]|$)/i);
-      if (!idMatch) return null;
-      const recipeHexId = idMatch[1];
-      let hostOrigin = "https://www.hellofresh.fr";
-      let country = "fr";
-      let locale = "fr-FR";
-      try {
-        const u = new URL(cleanUrl);
-        hostOrigin = u.origin;
-        const tld = u.hostname.split(".").pop().toLowerCase();
-        if (tld === "be") { country = "be"; locale = "fr-BE"; }
-        else if (tld === "ch") { country = "ch"; locale = "fr-CH"; }
-        else if (tld === "ca") { country = "ca"; locale = "fr-CA"; }
-      } catch {}
-
-      let bearerToken = "";
-      if (html) {
-        const tokenMatch =
-          html.match(/"access_token"\s*:\s*"([^"]+)"/i) ||
-          html.match(/"token"\s*:\s*"(eyJ[^"]+)"/i) ||
-          html.match(/Bearer\s+(eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+)/);
-        if (tokenMatch) bearerToken = tokenMatch[1];
-
-        // Si le token n'est pas en clair dans le HTML, vérifier les scripts de config / _next/static référencés
-        if (!bearerToken) {
-          const scriptUrls = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)]
-            .map((m) => m[1])
-            .filter((src) => /_next\/static|config|auth|app/i.test(src))
-            .slice(0, 4);
-          for (const rawSrc of scriptUrls) {
-            try {
-              const absSrc = rawSrc.startsWith("http") ? rawSrc : new URL(rawSrc, hostOrigin).toString();
-              const jsTxt = await fetchHtmlViaCorsProxies(absSrc);
-              if (!jsTxt) continue;
-              const jsTokenMatch =
-                jsTxt.match(/"access_token"\s*:\s*"(eyJ[^"]+)"/i) ||
-                jsTxt.match(/Bearer\s+(eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+)/);
-              if (jsTokenMatch) {
-                bearerToken = jsTokenMatch[1];
-                break;
-              }
-            } catch {}
-          }
-        }
-      }
-
-      const apiUrls = [
-        `${hostOrigin}/gw/recipes/recipes/${recipeHexId}?country=${country}&locale=${locale}`,
-        `${hostOrigin}/gw/api/recipes/${recipeHexId}?country=${country}&locale=${locale}`,
-        `https://gw.hellofresh.com/api/recipes/recipes/${recipeHexId}?country=${country}&locale=${locale}`
-      ];
-
-      for (const apiUrl of apiUrls) {
-        try {
-          const headers = bearerToken ? { Authorization: `Bearer ${bearerToken}`, Accept: "application/json" } : { Accept: "application/json" };
-          const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 7000);
-          const directRes = await fetch(apiUrl, { headers, signal: ctrl.signal });
-          clearTimeout(timer);
-          if (directRes.ok) {
-            const data = await directRes.json();
-            const candidate = data?.yields ? data : data?.data?.yields ? data.data : null;
-            const built = buildRecipeFromHelloFreshPayload(candidate, cleanUrl, fallbackTitle);
-            if (built) return built;
-          }
-        } catch {}
-
-        const rawJson = await fetchHtmlViaCorsProxies(apiUrl);
-        if (!rawJson) continue;
-        try {
-          const data = JSON.parse(rawJson);
-          const candidate = data?.yields ? data : data?.data?.yields ? data.data : null;
-          const built = buildRecipeFromHelloFreshPayload(candidate, cleanUrl, fallbackTitle);
-          if (built) return built;
-        } catch {}
-      }
-      return null;
-    }
-
-    function parseReadableMarkdownRecipe(markdownText, sourceUrl, fallbackTitle = "") {
-      const text = String(markdownText || "");
-      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !isBogusStepLine(l));
-      if (!lines.length) return null;
-
-      let title = fallbackTitle || "";
-      for (const line of lines) {
-        if (/^#\s+/.test(line)) {
-          title = line.replace(/^#+\s+/, "").replace(/\s*\|\s*HelloFresh.*$/i, "").trim();
-          break;
-        }
-        const titleMeta = line.match(/^Title:\s*(.+)$/i);
-        if (titleMeta) {
-          title = titleMeta[1].replace(/\s*\|\s*HelloFresh.*$/i, "").trim();
-          break;
-        }
-      }
-      if (!title) title = "Recette importée";
-
-      const scoped = extractScopedRecipeSections(text);
-      const ingredients = [...scoped.ingredients];
-      const steps = [...scoped.steps];
-      let sectionMode = "";
-
-      for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (!line || isBogusStepLine(line)) continue;
-        if (/^(?:#+\s*)?ingr[ée]dients/i.test(line)) {
-          sectionMode = "ingredients";
-          continue;
-        }
-        if (/^(?:#+\s*)?(?:pr[ée]paration|étapes|instructions)/i.test(line)) {
-          sectionMode = "steps";
-          continue;
-        }
-        if (/^(?:valeurs nutritionnelles|ustensiles|télécharger notre app|©hellofresh)/i.test(line)) {
-          break;
-        }
-        if (/^\[[^\]]+\]\([^)]+\)$/.test(line)) continue;
-
-        if (!scoped.steps.length && (/^\d+[\.\)]\s+/.test(line) || /^étape\s*\d+/i.test(line) || sectionMode === "steps")) {
-          const cleanStep = line.replace(/^(?:étape\s*\d+\s*[:\-–.]?\s*|\d+[\.\)]\s*)/i, "").trim();
-          if (cleanStep.length > 10 && !isBogusStepLine(cleanStep)) {
-            const formatted = formatStepWithTitleAndBullets(cleanStep);
-            if (formatted && !isBogusStepLine(formatted)) {
-              const tm = formatted.match(/(\d+)\s*min/i);
-              steps.push({ text: formatted, timerMinutes: tm ? Number(tm[1]) : 0 });
-            }
-          }
-        } else if (!scoped.ingredients.length && (sectionMode === "ingredients" || /^[•\-*]\s*\d+/.test(line))) {
-          const parsedIng = parseIngredientLine(line);
-          if (parsedIng && parsedIng.name && parsedIng.name.length < 55) ingredients.push(parsedIng);
-        }
-      }
-
-      if (!ingredients.length && !steps.length) return null;
-      return normalizeRecipeForFourServings({
-        id: `hf-md-${Date.now()}`,
-        title,
-        subtitle: "Importée depuis le web",
-        prepTime: 30,
-        servings: 4,
-        categories: inferRecipeTags(title, "", ingredients, 30, []),
-        image: "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80",
-        sourceUrl,
-        ingredients: ingredients.length ? ingredients : [{ name: "Voir la fiche originale", quantity: 1, unit: "lot", aisle: "Épicerie & Pâtes" }],
-        steps: steps.length ? steps : [{ text: "**Préparation**\n• Suivez les étapes indiquées sur la page d'origine.", timerMinutes: 0 }]
-      });
-    }
-
-    function parsePastedRecipeText(rawText, customTitle = "") {
-      const lines = String(rawText || "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !isBogusStepLine(l));
-      const title = (customTitle || "").trim() || (lines[0] && lines[0].length < 90 ? lines[0] : "Nouvelle recette");
-      const scoped = extractScopedRecipeSections(rawText);
-      const ingredients = [...scoped.ingredients];
-      const steps = [...scoped.steps];
-
-      for (let i = 0; i < lines.length; i++) {
-        if (scoped.ingredients.length > 0 && scoped.steps.length > 0) break;
-        const line = lines[i];
-        if (i === 0 && !customTitle && line === title) continue;
-        if (/^(ingrédients|préparation|étapes|étapes de préparation|instructions)\s*:?$/i.test(line)) continue;
-        if (/^(?:valeurs nutritionnelles|ustensiles|télécharger notre app|©hellofresh|c'est parti|non merci)\b/i.test(line)) break;
-        if (!scoped.steps.length && (/^étape\s*\d+/i.test(line) || /^\d+[\.\)]\s+/.test(line) || line.length > 95)) {
-          const cleanStep = line.replace(/^(?:étape\s*\d+\s*[:\-–.]?\s*|\d+[\.\)]\s*)/i, "").trim();
-          if (cleanStep && !isBogusStepLine(cleanStep)) {
-            const formatted = formatStepWithTitleAndBullets(cleanStep);
-            if (formatted && !isBogusStepLine(formatted)) {
-              const tm = formatted.match(/(\d+)\s*min/i);
-              steps.push({ text: formatted, timerMinutes: tm ? Number(tm[1]) : 0 });
-            }
-          }
-        } else if (!scoped.ingredients.length) {
-          const ing = parseIngredientLine(line);
-          if (ing) ingredients.push(ing);
-        }
-      }
-
-      return normalizeRecipeForFourServings({
-        id: `rec-paste-${Date.now()}`,
-        title,
-        subtitle: "Ajoutée manuellement",
-        prepTime: 30,
-        servings: 4,
-        categories: inferRecipeTags(title, "", ingredients, 30, []),
-        image: "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80",
-        sourceUrl: "",
-        ingredients: ingredients.length ? ingredients : [{ name: "Ingrédients à préciser", quantity: 1, unit: "lot", aisle: "Épicerie & Pâtes" }],
-        steps: steps.length ? steps : [{ text: "**Préparation**\n• Préparez et cuisez selon vos habitudes.", timerMinutes: 0 }]
-      });
-    }
-
-    async function fetchHtmlViaCorsProxies(url) {
-      const proxies = [
-        (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
-        (u) => `https://corsproxy.io/?${encodeURIComponent(u)}`
-      ];
-      for (const buildProxy of proxies) {
-        try {
-          const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 9000);
-          const res = await fetch(buildProxy(url), { signal: ctrl.signal });
-          clearTimeout(timer);
-          if (res.ok) {
-            const txt = await res.text();
-            if (txt && txt.length > 400 && !/just a moment|cf-browser-verification/i.test(txt)) {
-              return txt;
-            }
-          }
-        } catch {}
-      }
-      return "";
-    }
-
-    async function fetchReadableViaJina(url) {
-      const requestConfigs = [
-        {
-          headers: {
-            "X-Engine": "browser",
-            "X-Wait-For-Selector": "[data-test-id='ingredients-list']",
-            "X-Target-Selector": "main"
-          }
-        },
-        {}
-      ];
-      for (const cfg of requestConfigs) {
-        try {
-          const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 13000);
-          const res = await fetch(`https://r.jina.ai/${url}`, { ...cfg, signal: ctrl.signal });
-          clearTimeout(timer);
-          if (res.ok) {
-            const txt = await res.text();
-            if (txt && txt.length > 250) return txt;
-          }
-        } catch {}
-      }
-      return "";
-    }
+    const geminiModelCache = new Map();
 
     async function discoverAvailableGeminiModels(apiKey) {
       const cleanKey = cleanGeminiApiKeyValue(apiKey);
@@ -2146,542 +1131,6 @@
       } catch {}
 
       return fallbackModels;
-    }
-
-    async function triggerCascadeSearch() {
-      if (!state.modal || state.modal.type !== "import") return;
-      const q = (state.modal.searchQuery || "").trim();
-      if (!q) return;
-
-      state.modal.isSearching = true;
-      state.modal.error = "";
-      state.modal.searchNotice = "";
-      state.modal.webResults = [];
-      render();
-
-      const localMatches = state.recipes.filter(
-        (r) => r.title.toLowerCase().includes(q.toLowerCase()) || (r.ingredients || []).some((i) => i.name.toLowerCase().includes(q.toLowerCase()))
-      );
-      state.modal.localMatches = localMatches;
-
-      try {
-        if (state.tavilyApiKey.trim()) {
-          const res = await fetch("https://api.tavily.com/search", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              api_key: state.tavilyApiKey.trim(),
-              query: `recette ${q} hellofresh`,
-              max_results: 5
-            })
-          });
-          if (res.ok) {
-            const data = await res.json();
-            state.modal.webResults = (data.results || [])
-              .filter((r) => /^https?:\/\//i.test(r.url))
-              .map((r) => ({ title: r.title || q, url: r.url }));
-          }
-        }
-      } catch {}
-
-      if (!state.modal.webResults.length) {
-        const slug = q
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-|-$/g, "");
-        state.modal.webResults = [
-          { title: `HelloFresh — ${q}`, url: `https://www.hellofresh.fr/recipes/${slug}` }
-        ];
-        state.modal.searchNotice = "Suggestion de fiche HelloFresh générée — cliquez sur Importer ou saisissez un lien exact.";
-      }
-
-      state.modal.isSearching = false;
-      render();
-    }
-
-    function normalizeRecipeTitleKey(title) {
-      return String(title || "")
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-z0-9]+/g, " ")
-        .trim();
-    }
-
-    function normalizeRecipeSourceKey(url) {
-      const raw = String(url || "").trim();
-      if (!raw) return "";
-      try {
-        const u = new URL(raw);
-        const cleanPath = u.pathname
-          .replace(/\/+$/, "")
-          .replace(/-[a-f0-9]{12,}$/i, "");
-        return `${u.hostname.replace(/^www\./i, "").toLowerCase()}${cleanPath.toLowerCase()}`;
-      } catch {
-        return raw.split("?")[0].replace(/\/+$/, "").toLowerCase();
-      }
-    }
-
-    function findExistingRecipeIndex(recipesList, candidateRecipe) {
-      if (!Array.isArray(recipesList) || !candidateRecipe) return -1;
-      const candTitleKey = normalizeRecipeTitleKey(candidateRecipe.title);
-      const candUrlKey = normalizeRecipeSourceKey(candidateRecipe.sourceUrl);
-
-      return recipesList.findIndex((existing) => {
-        if (!existing) return false;
-        if (candidateRecipe.id && existing.id === candidateRecipe.id) return true;
-        const exUrlKey = normalizeRecipeSourceKey(existing.sourceUrl);
-        if (candUrlKey && exUrlKey && candUrlKey === exUrlKey) return true;
-        const exTitleKey = normalizeRecipeTitleKey(existing.title);
-        if (candTitleKey && exTitleKey && candTitleKey === exTitleKey) return true;
-        return false;
-      });
-    }
-
-    function upsertRecipeWithoutDuplicate(recipesList, incomingRecipe) {
-      const list = Array.isArray(recipesList) ? [...recipesList] : [];
-      const existingIdx = findExistingRecipeIndex(list, incomingRecipe);
-      if (existingIdx !== -1) {
-        const previous = list[existingIdx];
-        const merged = {
-          ...previous,
-          ...incomingRecipe,
-          id: previous.id,
-          image:
-            incomingRecipe.image && !incomingRecipe.image.includes("unsplash.com")
-              ? incomingRecipe.image
-              : previous.image || incomingRecipe.image
-        };
-        list.splice(existingIdx, 1);
-        return { recipes: [merged, ...list], isUpdate: true, recipe: merged };
-      }
-      return { recipes: [incomingRecipe, ...list], isUpdate: false, recipe: incomingRecipe };
-    }
-
-    function findExistingDuplicateRecipe(recipesList, incomingRecipe) {
-      const idx = findExistingRecipeIndex(recipesList, incomingRecipe);
-      return idx !== -1 ? recipesList[idx] : null;
-    }
-
-    async function finalizeRecipeImport(recipe, extractionEngineLabel = "") {
-      const recipeForFour = normalizeRecipeForFourServings(recipe);
-      const upsertResult = upsertRecipeWithoutDuplicate(state.recipes, recipeForFour);
-      state.recipes = upsertResult.recipes;
-      const savedRecipe = upsertResult.recipe;
-      state.pendingDuplicateImport = null;
-      await persistState(true);
-      state.modal = { type: "detail", recipeId: savedRecipe.id, editing: false };
-      showToast(
-        upsertResult.isUpdate
-          ? `🔄 « ${savedRecipe.title} » mise à jour (4 pers.) !`
-          : extractionEngineLabel.startsWith("✨")
-          ? `« ${savedRecipe.title} » ajoutée via Gemini (4 pers.) !`
-          : "Recette ajoutée pour 4 personnes (extraction de repli).",
-        upsertResult.isUpdate || extractionEngineLabel.startsWith("⚠️") ? "amber" : "indigo"
-      );
-      render();
-    }
-
-    async function handleImportCandidate(rawUrl, candidateTitle = "") {
-      const domUrlInput = document.getElementById("import-public-url");
-      const sourceInput = domUrlInput ? domUrlInput.value : rawUrl;
-      const sharedTitle = candidateTitle || extractSharedRecipeTitle(sourceInput);
-      const cleanUrl = extractPublicRecipeUrl(sourceInput);
-      if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) {
-        if (state.modal?.type === "import") {
-          state.modal.error = "Veuillez saisir une URL de recette valide commençant par http:// ou https://.";
-          render();
-        }
-        return;
-      }
-      if (state.modal?.type === "import") {
-        state.modal.publicUrl = cleanUrl;
-        state.modal.error = "";
-        state.modal.isImporting = true;
-        render();
-      }
-
-      // Construire l'URL avec ?yields=4 pour les fiches HelloFresh afin d'obtenir les vraies doses 4 personnes
-      let fetchUrlWithFourYields = cleanUrl;
-      try {
-        const uObj = new URL(cleanUrl);
-        if (/hellofresh\./i.test(uObj.hostname) && !uObj.searchParams.has("yields")) {
-          uObj.searchParams.set("yields", "4");
-          fetchUrlWithFourYields = uObj.toString();
-        }
-      } catch {}
-
-      try {
-        const cleanGeminiKey = cleanGeminiApiKeyValue(state.geminiApiKey);
-        const hasGeminiKey = !!cleanGeminiKey;
-        const fastModels = Array.from(
-          new Set([
-            ...((state.geminiModelOverride || "").trim().replace(/^models\//i, "") ? [(state.geminiModelOverride || "").trim().replace(/^models\//i, "")] : []),
-            "gemini-2.5-flash",
-            "gemini-2.0-flash",
-            "gemini-1.5-flash"
-          ])
-        );
-        const [html, readableMd, geminiModels] = await Promise.all([
-          fetchHtmlViaCorsProxies(fetchUrlWithFourYields),
-          fetchReadableViaJina(fetchUrlWithFourYields),
-          hasGeminiKey
-            ? Promise.race([
-                discoverAvailableGeminiModels(cleanGeminiKey),
-                new Promise((resolve) => setTimeout(() => resolve(fastModels), 1200))
-              ])
-            : Promise.resolve([])
-        ]);
-        const bestPhoto = html ? extractBestImageFromHtml(html) : "";
-
-        // Priorité absolue : récupérer l'objet officiel HelloFresh (palier exact "4") via flux Next.js ou API fiche recette
-        const officialFourRecipe = /hellofresh\./i.test(cleanUrl)
-          ? await fetchHelloFreshOfficialFourYieldRecipe(cleanUrl, html, sharedTitle)
-          : null;
-        const nextDataRecipe = officialFourRecipe || (html ? parseNextDataRecipeFromHtml(html, cleanUrl, sharedTitle) : null);
-        const schemaOrgRecipe = html ? parseSchemaOrgRecipeFromHtml(html, cleanUrl, sharedTitle) : null;
-        const structuredRecipe = nextDataRecipe || schemaOrgRecipe;
-        const domExtractedIngredients = html ? extractIngredientsFromHtmlDom(html) : [];
-        const domExtractedSteps = html ? extractStepsFromHtmlDom(html) : [];
-
-        if (structuredRecipe) {
-          if ((!structuredRecipe.ingredients || structuredRecipe.ingredients.length === 0) && domExtractedIngredients.length > 0) {
-            structuredRecipe.ingredients = domExtractedIngredients;
-          }
-          if (domExtractedSteps.length > 0) {
-            structuredRecipe.steps = domExtractedSteps;
-          }
-        }
-
-        if (structuredRecipe && bestPhoto && (!structuredRecipe.image || structuredRecipe.image.includes("unsplash.com"))) {
-          structuredRecipe.image = bestPhoto;
-        }
-
-        let recipe = null;
-        let extractionEngineLabel = "";
-        let geminiDiagnostic = "";
-
-        const rawSource = readableMd
-          ? readableMd
-          : html
-          ? html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")
-          : "";
-        const focusedStart = rawSource.search(/4\s*(?:pers\.?|personnes?|portions?)|ingr[ée]dients/i);
-        const startOffset = focusedStart > 800 ? Math.max(0, focusedStart - 800) : 0;
-        const aiSourceText = rawSource.slice(startOffset, startOffset + 18000);
-        const isHelloFreshUrl = /hellofresh\./i.test(cleanUrl);
-        // Sur HelloFresh, si le bloc officiel yields:4 n'a pas été trouvé, le HTML/JSON-LD statique est TOUJOURS sur le palier 2 personnes
-        const detectedSourceYield = isHelloFreshUrl ? 2 : (schemaOrgRecipe?.servings || 4);
-        if (isHelloFreshUrl && schemaOrgRecipe && !nextDataRecipe) {
-          schemaOrgRecipe.servings = 2;
-        }
-        // Si __NEXT_DATA__ ou l'API officielle a déjà extrait les vraies doses du palier 4 personnes, on les utilise directement
-        if (nextDataRecipe && nextDataRecipe.ingredients?.length > 1) {
-          recipe = nextDataRecipe;
-          extractionEngineLabel = nextDataRecipe.extractionSource;
-        } else if (hasGeminiKey && (aiSourceText || structuredRecipe)) {
-          const structuredHint = structuredRecipe
-            ? `\nDonnées structurées extraites (attention : sur HelloFresh le rendu initial affiche le palier ${detectedSourceYield} personnes, il faut donc convertir vers le palier 4 personnes !) : ${JSON.stringify({
-                title: structuredRecipe.title,
-                prepTime: structuredRecipe.prepTime,
-                sourceServings: detectedSourceYield,
-                ingredients: structuredRecipe.ingredients || [],
-                stepTitles: (structuredRecipe.steps || []).map((s) => s.text.match(/^\*\*(.+?)\*\*/)?.[1] || "")
-              })}`
-            : "";
-
-          const promptText = `Tu es un chef et extracteur de recettes. Extrais les DOSES POUR 4 PERSONNES ("servings": 4) de cette recette.
-RÈGLES IMPÉRATIVES :
-1. Cherche d'abord dans la page les quantités officielles affichées pour **4 personnes** (le palier 4 personnes de la fiche recette).
-2. ATTENTION : sur HelloFresh, la page web statique affiche par défaut les quantités du palier **2 personnes** (ex: 200 g de nouilles pour 2 personnes = 400 g pour 4 personnes). Si les quantités présentes dans le texte correspondent au palier 2 personnes (${detectedSourceYield === 2 ? "OUI, ce lien est une fiche HelloFresh dont le texte brut est en 2 personnes" : "vérifie le palier actif"}), convertis impérativement chaque ingrédient vers 4 personnes (ex: 200 g -> 400 g).
-3. Ignore totalement le tableau "Valeurs nutritionnelles / Par portion pour XXX g" : ne confonds jamais les grammes nutritionnels (ex: 50 g) avec un ingrédient.
-4. Retourne toujours "servings": 4.
-Règles strictes pour les étapes ("steps") :
-- Extrais UNIQUEMENT les étapes réelles de la recette (de la 1ère à la dernière), SANS ajouter d'étape d'introduction ou de titre "Préparation" fictif qui n'existe pas sur la fiche.
-- Chaque étape doit être une chaîne formatée ainsi :
-"**Titre réel de l'étape**
-• Première action concrète.
-• Deuxième action concrète."
-- Ne mets aucun astérisque ** ou puce • dans "title" ou "subtitle".
-- Pour "categories", choisis uniquement parmi : ["Asiatique", "Italien", "Mexicain", "Méditerranéen", "Français", "Indien", "Volaille", "Bœuf", "Porc", "Canard", "Poisson", "Végétarien", "Rapide", "Familial", "Printemps", "Été", "Automne", "Hiver"].
-
-Renvoie UNIQUEMENT un JSON valide (sans markdown) avec cette structure exacte :
-{
-  "title": "Titre de la recette",
-  "subtitle": "Sous-titre court (4 personnes)",
-  "prepTime": 30,
-  "servings": 4,
-  "categories": ["Rapide", "Familial"],
-  "imageUrl": "https://...",
-  "ingredients": [
-    { "name": "Nom ingrédient", "quantity": 400, "unit": "g" }
-  ],
-  "steps": [
-    { "text": "**Préparation des légumes**\\n• Émincez l'oignon.\\n• Coupez le poivron en dés.", "timerMinutes": 5 }
-  ]
-}${structuredHint}
-
-Contenu de la page :
-${aiSourceText || JSON.stringify(structuredRecipe)}`;
-
-          const modelsToTry = Array.from(
-            new Set([
-              ...(geminiModels || []),
-              ...fastModels,
-              "gemini-2.5-flash",
-              "gemini-2.0-flash",
-              "gemini-2.0-flash-lite",
-              "gemini-1.5-flash"
-            ])
-          ).slice(0, 6);
-
-          for (let mIdx = 0; mIdx < modelsToTry.length; mIdx++) {
-            const modelName = modelsToTry[mIdx];
-            let modelSucceeded = false;
-            const maxAttempts = 3;
-
-            for (let attempt = 0; attempt < maxAttempts; attempt++) {
-              try {
-                if (attempt > 0) {
-                  const backoffMs = Math.min(2600, 650 * Math.pow(2, attempt - 1)) + Math.floor(Math.random() * 250);
-                  await new Promise((r) => setTimeout(r, backoffMs));
-                }
-                const gemCtrl = new AbortController();
-                const gemTimer = setTimeout(() => gemCtrl.abort(new Error("Délai dépassé côté Gemini")), 25000);
-                const gemRes = await fetch(
-                  buildGeminiGenerateUrl(modelName, cleanGeminiKey),
-                  {
-                    method: "POST",
-                    headers: {
-                      "Content-Type": "application/json"
-                    },
-                    signal: gemCtrl.signal,
-                    cache: "no-store",
-                    body: JSON.stringify({
-                      contents: [{ parts: [{ text: promptText }] }],
-                      generationConfig: { responseMimeType: "application/json", temperature: 0.2 }
-                    })
-                  }
-                );
-                clearTimeout(gemTimer);
-
-                if (!gemRes.ok) {
-                  const errBody = await gemRes.text();
-                  let cleanErr = "";
-                  try {
-                    const parsedErr = JSON.parse(errBody);
-                    if (parsedErr?.error?.message) cleanErr = sanitizeErrorMessage(parsedErr.error.message, "");
-                  } catch {
-                    cleanErr = "";
-                  }
-                  if (!cleanErr) {
-                    cleanErr = gemRes.status === 401
-                      ? "clé API Gemini rejetée (401) — vérifiez que la clé vient bien de Google AI Studio (aistudio.google.com) et que l'API Generative Language est active sur le projet"
-                      : gemRes.status === 503
-                      ? "modèle temporairement surchargé"
-                      : gemRes.status === 429
-                      ? "quota momentanément atteint"
-                      : `réponse HTTP ${gemRes.status}`;
-                  }
-                  geminiDiagnostic = `Gemini (${gemRes.status} · ${modelName}) : ${cleanErr}`;
-                  if (gemRes.status === 401 || gemRes.status === 403) {
-                    attempt = maxAttempts;
-                    break;
-                  }
-                  if (gemRes.status === 503 || gemRes.status === 429 || gemRes.status >= 500) {
-                    if (attempt + 1 < maxAttempts) {
-                      continue;
-                    }
-                    break;
-                  }
-                  break;
-                }
-
-                const gemData = await gemRes.json();
-                const rawText = gemData.candidates?.[0]?.content?.parts?.[0]?.text || "";
-                const cleanedJson = rawText.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
-                const parsed = JSON.parse(cleanedJson);
-
-                if (parsed.title && Array.isArray(parsed.ingredients) && parsed.ingredients.length) {
-                  geminiModelCache.set(`${cleanGeminiKey}::${(state.geminiModelOverride || "").trim().replace(/^models\//i, "")}`, [
-                    modelName,
-                    ...modelsToTry.filter((x) => x !== modelName)
-                  ]);
-                  const mdFallback = readableMd ? parseReadableMarkdownRecipe(readableMd, cleanUrl, candidateTitle) : null;
-                  const resolvedImg =
-                    (typeof parsed.imageUrl === "string" && /^https?:\/\//i.test(parsed.imageUrl.trim()) && !/icon|logo|avatar|1x1/i.test(parsed.imageUrl)
-                      ? parsed.imageUrl.trim()
-                      : "") ||
-                    bestPhoto ||
-                    (structuredRecipe?.image && !structuredRecipe.image.includes("unsplash.com") ? structuredRecipe.image : "") ||
-                    (mdFallback?.image && !mdFallback.image.includes("unsplash.com") ? mdFallback.image : "") ||
-                    "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80";
-
-                  const finalPrepTime = Number(parsed.prepTime) || structuredRecipe?.prepTime || 30;
-                  const finalTags = inferRecipeTags(parsed.title, parsed.subtitle || "", parsed.ingredients, finalPrepTime, parsed.categories);
-
-                  extractionEngineLabel = `✨ Extrait par Gemini (${modelName} · 4 pers.)`;
-                  recipe = normalizeRecipeForFourServings({
-                    id: `hf-gem-${Date.now()}`,
-                    title: parsed.title,
-                    subtitle: parsed.subtitle || "Recette extraite par Gemini (4 personnes)",
-                    prepTime: finalPrepTime,
-                    servings: Number(parsed.servings) || 4,
-                    categories: finalTags,
-                    image: resolvedImg,
-                    sourceUrl: cleanUrl,
-                    extractionSource: extractionEngineLabel,
-                    ingredients: parsed.ingredients.map((i) => ({
-                      name: i.name,
-                      quantity: Number(i.quantity) || 1,
-                      unit: i.unit || "pièce(s)",
-                      aisle: guessAisle(i.name)
-                    })),
-                    steps: (parsed.steps || []).map((s, idx) => {
-                      const rawStep = typeof s === "string" ? s : s?.text || "";
-                      if (isBogusStepLine(rawStep)) return null;
-                      const fallbackStepTitle = structuredRecipe?.steps?.[idx]?.text?.match(/^\*\*(.+?)\*\*/)?.[1] || "";
-                      const formatted = formatStepWithTitleAndBullets(rawStep, fallbackStepTitle);
-                      if (!formatted || isBogusStepLine(formatted)) return null;
-                      return {
-                        text: formatted,
-                        timerMinutes: Number(s?.timerMinutes) || 0
-                      };
-                    }).filter(Boolean)
-                  });
-                  modelSucceeded = true;
-                  break;
-                } else {
-                  geminiDiagnostic = "Gemini a répondu mais n'a pas trouvé les ingrédients dans le contenu récupéré.";
-                  if (attempt === 0) continue;
-                  break;
-                }
-              } catch (e) {
-                const reason = e?.name === "AbortError" ? "délai d'attente dépassé (> 25s)" : (e?.message || "erreur réseau");
-                geminiDiagnostic = `Échec lecture Gemini (${modelName}) : ${reason}`;
-                if (attempt === 0) continue;
-              }
-            }
-            if (modelSucceeded) break;
-            if (/401|403/.test(geminiDiagnostic)) break;
-          }
-        }
-
-        if (!recipe && structuredRecipe) {
-          if (isHelloFreshUrl) structuredRecipe.servings = 2;
-          recipe = normalizeRecipeForFourServings(structuredRecipe);
-          extractionEngineLabel = cleanGeminiKey
-            ? `⚠️ Repli local · 4 pers. (${geminiDiagnostic || "Gemini indisponible"})`
-            : "Extraction locale structurée (4 pers.)";
-          recipe.extractionSource = extractionEngineLabel;
-        }
-        if (!recipe && readableMd) {
-          recipe = parseReadableMarkdownRecipe(readableMd, cleanUrl, sharedTitle);
-          if (recipe) {
-            if (domExtractedIngredients.length > 0 && (!recipe.ingredients || recipe.ingredients.length <= 1)) {
-              recipe.ingredients = domExtractedIngredients;
-            }
-            if (domExtractedSteps.length > 0) {
-              recipe.steps = domExtractedSteps;
-            }
-            if (bestPhoto && recipe.image.includes("unsplash.com")) {
-              recipe.image = bestPhoto;
-            }
-            if (isHelloFreshUrl) recipe.servings = 2;
-            recipe = normalizeRecipeForFourServings(recipe);
-            extractionEngineLabel = cleanGeminiKey
-              ? `⚠️ Repli texte · 4 pers. (${geminiDiagnostic || "Gemini indisponible"})`
-              : "Extraction texte locale (4 pers.)";
-            recipe.extractionSource = extractionEngineLabel;
-          }
-        }
-
-        if (!recipe && (sharedTitle || cleanUrl.includes("/recipes/"))) {
-          const slugTitle = (cleanUrl.split("/recipes/")[1] || "")
-            .replace(/-[a-f0-9]{16,}$/i, "")
-            .replace(/-/g, " ")
-            .trim();
-          const fallbackTitle =
-            sharedTitle ||
-            (slugTitle ? slugTitle.charAt(0).toUpperCase() + slugTitle.slice(1) : "Recette importée");
-          const bestFallbackIngredients =
-            domExtractedIngredients.length > 0
-              ? domExtractedIngredients
-              : [{ name: "À compléter depuis la fiche recette", quantity: 1, unit: "lot", aisle: "Épicerie & Pâtes" }];
-          const bestFallbackSteps =
-            domExtractedSteps.length > 0
-              ? domExtractedSteps
-              : [
-                  {
-                    text: formatStepWithTitleAndBullets(
-                      `Ouvrez le lien d'origine (${cleanUrl}) puis utilisez « ✏️ Modifier » ou l'onglet « Coller texte » pour renseigner les ingrédients et les étapes.`,
-                      "Préparation"
-                    ),
-                    timerMinutes: 0
-                  }
-                ];
-
-          recipe = normalizeRecipeForFourServings({
-            id: `hf-fallback-${Date.now()}`,
-            title: fallbackTitle,
-            subtitle: "Fiche créée en repli — vérifiez ou complétez les ingrédients/étapes",
-            prepTime: 30,
-            servings: 4,
-            categories: inferRecipeTags(fallbackTitle, "", bestFallbackIngredients, 30, []),
-            image: bestPhoto || "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=900&q=80",
-            sourceUrl: cleanUrl,
-            extractionSource: geminiDiagnostic
-              ? `⚠️ Repli partiel (${geminiDiagnostic})`
-              : "⚠️ Repli partiel (page protégée)",
-            ingredients: bestFallbackIngredients,
-            steps: bestFallbackSteps
-          });
-        }
-
-        if (!recipe) {
-          throw new Error(
-            geminiDiagnostic
-              ? `${sanitizeErrorMessage(geminiDiagnostic, "Gemini indisponible")} — utilisez l'onglet « Coller texte ».`
-              : "Impossible de lire ce lien automatiquement — utilisez l'onglet « Coller texte »."
-          );
-        }
-
-        const existingMatch = findExistingDuplicateRecipe(state.recipes, recipe);
-        if (existingMatch) {
-          state.pendingDuplicateImport = {
-            recipe,
-            existingRecipe: existingMatch,
-            extractionEngineLabel
-          };
-          if (state.modal?.type === "import") {
-            state.modal.isImporting = false;
-            state.modal.error = "";
-          }
-          render();
-          return;
-        }
-
-        await finalizeRecipeImport(recipe, extractionEngineLabel);
-      } catch (err) {
-        if (state.modal?.type === "import") {
-          const slugTitle = (cleanUrl.split("/recipes/")[1] || "")
-            .replace(/-[a-f0-9]{16,}$/i, "")
-            .replace(/-/g, " ")
-            .trim();
-          if (!state.modal.pasteTitle && (sharedTitle || slugTitle)) {
-            state.modal.pasteTitle =
-              sharedTitle || (slugTitle.charAt(0).toUpperCase() + slugTitle.slice(1));
-          }
-          state.modal.isImporting = false;
-          state.modal.error = sanitizeErrorMessage(
-            err?.message,
-            "Échec de l'importation. Essayez l'onglet « Coller texte »."
-          );
-          render();
-        }
-      }
     }
 
     // =========================================================================
@@ -3140,17 +1589,9 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
       return `
         <section class="max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade space-y-5">
           <div class="glass-card rounded-2xl border border-indigo-100 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <h2 class="font-extrabold text-lg text-slate-900">Carnet de recettes</h2>
-                <p class="text-xs text-slate-500">${state.recipes.length} recette(s) calibrée(s) pour 4 personnes</p>
-              </div>
-              <button
-                data-action="open-import"
-                class="sm:hidden h-9 px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs font-bold shadow-sm flex items-center gap-1 shrink-0"
-              >
-                ✨ Importer
-              </button>
+            <div>
+              <h2 class="font-extrabold text-lg text-slate-900">Carnet de recettes</h2>
+              <p class="text-xs text-slate-500">${state.recipes.length} recette(s) calibrée(s) pour 4 personnes</p>
             </div>
             <div class="flex items-center gap-2 w-full sm:w-auto">
               <input
@@ -3158,14 +1599,8 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
                 type="text"
                 value="${escapeHtml(state.recipeSearchFilter)}"
                 placeholder="Rechercher un plat, un ingrédient..."
-                class="flex-1 sm:w-64 h-10 rounded-xl border border-slate-200 bg-white px-3.5 text-sm focus:outline-none focus:border-indigo-400"
+                class="flex-1 sm:w-72 h-10 rounded-xl border border-slate-200 bg-white px-3.5 text-sm focus:outline-none focus:border-indigo-400"
               />
-              <button
-                data-action="open-import"
-                class="hidden sm:flex h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm items-center gap-1.5 shrink-0"
-              >
-                ✨ Importer
-              </button>
             </div>
           </div>
 
@@ -3192,7 +1627,7 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
             <div class="rounded-2xl border border-dashed border-slate-300 bg-white/70 p-10 text-center space-y-2">
               <div class="text-2xl">🍽️</div>
               <div class="font-bold text-slate-700">Aucune recette trouvée</div>
-              <p class="text-xs text-slate-500">Modifiez votre recherche ou importez une nouvelle fiche recette.</p>
+              <p class="text-xs text-slate-500">Modifiez votre recherche ou choisissez une autre catégorie.</p>
             </div>
           ` : `
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
@@ -3657,99 +2092,6 @@ ${aiSourceText || JSON.stringify(structuredRecipe)}`;
         `;
       }
 
-      if (state.modal.type === "import") {
-        const m = state.modal;
-        const dup = state.pendingDuplicateImport;
-        return `
-          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-            <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-              <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <div>
-                  <h3 class="font-extrabold text-lg text-slate-900">✨ Importer une recette</h3>
-                  <p class="text-[11px] font-semibold text-indigo-600">Quantités automatiquement calibrées pour 4 personnes</p>
-                </div>
-                <button data-action="close-modal" class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 font-bold">✕</button>
-              </div>
-              <div class="p-5 overflow-y-auto space-y-4">
-                ${dup ? `
-                  <div class="p-4 rounded-2xl border-2 border-amber-300 bg-amber-50/90 space-y-3 animate-fade">
-                    <div class="flex items-start gap-2.5">
-                      <span class="text-xl leading-none">⚠️</span>
-                      <div>
-                        <div class="font-extrabold text-sm text-amber-950">Cette recette existe déjà dans votre carnet</div>
-                        <p class="text-xs text-amber-900 mt-0.5">
-                          « <strong>${escapeHtml(dup.existingRecipe.title)}</strong> » est déjà enregistrée. Voulez-vous mettre à jour la recette existante ou annuler l'import ?
-                        </p>
-                      </div>
-                    </div>
-                    <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
-                      <button data-action="cancel-duplicate-import" type="button" class="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold transition">
-                        Annuler l'import
-                      </button>
-                      <button data-action="confirm-update-duplicate-import" type="button" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition">
-                        🔄 Mettre à jour la recette
-                      </button>
-                    </div>
-                  </div>
-                ` : ""}
-
-                <div class="flex gap-1.5 p-1 rounded-xl bg-slate-100">
-                  <button data-action="import-tab" data-tab="url" class="flex-1 py-2 rounded-lg text-xs font-bold ${m.tab === "url" ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"}">🔗 Lien public</button>
-                  <button data-action="import-tab" data-tab="cascade" class="flex-1 py-2 rounded-lg text-xs font-bold ${m.tab === "cascade" ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"}">🔍 Recherche</button>
-                  <button data-action="import-tab" data-tab="paste" class="flex-1 py-2 rounded-lg text-xs font-bold ${m.tab === "paste" ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"}">📋 Coller texte</button>
-                </div>
-
-                ${m.error ? `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">${escapeHtml(m.error)}</div>` : ""}
-
-                ${m.tab === "cascade" ? `
-                  <div class="space-y-3">
-                    <div class="flex gap-2">
-                      <input id="import-cascade-query" type="text" value="${escapeHtml(m.searchQuery)}" placeholder="Ex. Pad thaï poulet..." class="flex-1 h-10 rounded-xl border border-slate-200 px-3 text-sm" />
-                      <button data-action="run-cascade-search" class="h-10 px-4 rounded-xl bg-indigo-600 text-white text-sm font-bold">${m.isSearching ? "..." : "Chercher"}</button>
-                    </div>
-                    ${m.searchNotice ? `<p class="text-xs text-slate-500">${escapeHtml(m.searchNotice)}</p>` : ""}
-                    ${m.webResults.map((w) => `
-                      <div class="p-3 rounded-xl border border-indigo-100 bg-indigo-50/40 flex items-center justify-between gap-2">
-                        <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(w.title)}</span>
-                        <button data-action="import-candidate" data-url="${escapeHtml(w.url)}" data-title="${escapeHtml(w.title)}" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold shrink-0">Importer</button>
-                      </div>
-                    `).join("")}
-                  </div>
-                ` : ""}
-
-                ${m.tab === "url" ? `
-                  <div class="space-y-3">
-                    <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${cleanGeminiApiKeyValue(state.geminiApiKey) ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-amber-50 border-amber-200 text-amber-800"} text-xs font-semibold">
-                      <span>${cleanGeminiApiKeyValue(state.geminiApiKey) ? "✨ Moteur actif : Gemini IA (4 pers.)" : "⚠️ Clé Gemini non configurée (extracteur local)"}</span>
-                      <button data-action="open-sync" class="underline font-bold shrink-0">${cleanGeminiApiKeyValue(state.geminiApiKey) ? "Configurer" : "Ajouter clé"}</button>
-                    </div>
-                    <label class="block text-xs font-semibold text-slate-600">Collez le lien ou le message de partage complet (HelloFresh, etc.)</label>
-                    <textarea id="import-public-url" rows="2" placeholder="https://www.hellofresh.fr/recipes/... ou le message de partage complet" class="w-full rounded-xl border border-slate-200 p-2.5 text-sm resize-none">${escapeHtml(m.publicUrl)}</textarea>
-                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-100">
-                      <span class="text-xs text-slate-600">Pas encore de lien ? Cherchez une fiche sur Google :</span>
-                      <a href="https://www.google.com/search?q=site%3Ahellofresh.fr%2Frecipes" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-white border border-indigo-200 hover:bg-indigo-100 text-indigo-700 text-xs font-bold shrink-0 transition">
-                        🔎 Ouvrir Google
-                      </a>
-                    </div>
-                    <button data-action="import-public-url-btn" class="w-full h-10 rounded-xl bg-indigo-600 text-white text-sm font-bold">
-                      ${m.isImporting ? (cleanGeminiApiKeyValue(state.geminiApiKey) ? "✨ Extraction via Gemini (4 pers.)..." : "Extraction en cours...") : "Importer pour 4 personnes"}
-                    </button>
-                  </div>
-                ` : ""}
-
-                ${m.tab === "paste" ? `
-                  <div class="space-y-3">
-                    <input id="import-paste-title" type="text" value="${escapeHtml(m.pasteTitle)}" placeholder="Titre de la recette" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm" />
-                    <textarea id="import-paste-text" rows="6" placeholder="Collez ici les ingrédients (pour 4 personnes) puis les étapes..." class="w-full rounded-xl border border-slate-200 p-3 text-sm">${escapeHtml(m.pasteText)}</textarea>
-                    <button data-action="import-paste-btn" class="w-full h-10 rounded-xl bg-indigo-600 text-white text-sm font-bold">Enregistrer la recette (4 pers.)</button>
-                  </div>
-                ` : ""}
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
       if (state.modal.type === "sync") {
         const shareUrl = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(state.householdCode)}`;
         const statusBadge =
@@ -3846,7 +2188,7 @@ service cloud.firestore {
 
       return `
         <div class="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col overflow-hidden">
-          <div class="px-4 sm:px-6 py-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3">
+          <div class="px-4 sm:px-6 py-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
             <div class="min-w-0">
               <div class="text-xs font-bold text-indigo-400 uppercase tracking-wider">Mode Cuisine</div>
               <h2 class="font-extrabold text-base sm:text-lg truncate">${escapeHtml(rec.title)}</h2>
@@ -3859,12 +2201,12 @@ service cloud.firestore {
             </div>
           </div>
 
-          <div class="flex-1 overflow-y-auto p-4 sm:p-6 max-w-5xl mx-auto w-full grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 h-fit">
+          <div id="cook-scroll-root" class="flex-1 min-h-0 overflow-y-auto md:overflow-hidden p-4 sm:p-6 max-w-6xl mx-auto w-full grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 h-fit md:max-h-full md:overflow-y-auto">
               <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">Ingrédients (${guests} pers.)</h3>
               <ul class="space-y-2 text-sm">
                 ${(rec.ingredients || []).map((ing) => `
-                  <li class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+                  <li class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80 last:border-b-0 last:pb-0">
                     <span class="text-slate-200">${escapeHtml(ing.name)}</span>
                     <span class="font-bold text-indigo-300 shrink-0">${formatQty((Number(ing.quantity) || 0) * ratio)} ${escapeHtml(ing.unit)}</span>
                   </li>
@@ -3872,10 +2214,11 @@ service cloud.firestore {
               </ul>
             </div>
 
-            <div class="lg:col-span-2 space-y-3">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400">Étapes (touchez pour cocher)</h3>
+            <div id="cook-steps-pane" class="md:col-span-2 md:h-full md:overflow-y-auto md:pr-2 space-y-3 pb-6">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400">Étapes (touchez pour cocher et réduire)</h3>
               ${(rec.steps || []).map((st, idx) => {
                 const done = !!state.cookOverlay.checkedSteps[idx];
+                const stepTitle = extractStepTitle(st.text, idx);
                 const formattedCookStep = formatStepBulletsHtml(st.text)
                   .replace(/text-slate-950/g, "text-white")
                   .replace(/text-indigo-500/g, "text-indigo-400");
@@ -3883,14 +2226,21 @@ service cloud.firestore {
                   <button
                     data-action="toggle-cook-step"
                     data-idx="${idx}"
-                    class="w-full p-4 rounded-2xl border text-left transition flex items-start gap-3.5 ${
-                      done ? "bg-emerald-950/40 border-emerald-700/60 opacity-60" : "bg-slate-900 border-slate-800 hover:border-indigo-500"
+                    class="w-full ${done ? "px-4 py-2.5" : "p-4"} rounded-2xl border text-left transition flex ${done ? "items-center" : "items-start"} gap-3.5 ${
+                      done ? "bg-emerald-950/40 border-emerald-700/60 opacity-70" : "bg-slate-900 border-slate-800 hover:border-indigo-500"
                     }"
                   >
-                    <span class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 mt-0.5 ${
+                    <span class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${done ? "" : "mt-0.5"} ${
                       done ? "bg-emerald-500 text-slate-950" : "bg-indigo-600 text-white"
                     }">${done ? "✓" : idx + 1}</span>
-                    <div class="flex-1 min-w-0 text-base leading-relaxed ${done ? "line-through text-slate-400" : "text-slate-100"}">${formattedCookStep}</div>
+                    ${done ? `
+                      <div class="flex-1 min-w-0 flex items-center justify-between gap-2">
+                        <span class="font-bold text-sm sm:text-base line-through text-slate-400 truncate">${escapeHtml(stepTitle)}</span>
+                        <span class="text-[11px] font-semibold text-emerald-400/80 shrink-0">Afficher</span>
+                      </div>
+                    ` : `
+                      <div class="flex-1 min-w-0 text-base leading-relaxed text-slate-100">${formattedCookStep}</div>
+                    `}
                   </button>
                 `;
               }).join("")}
@@ -3984,6 +2334,11 @@ service cloud.firestore {
       const root = document.getElementById("app");
       if (!root) return;
 
+      const prevStepsPane = document.getElementById("cook-steps-pane");
+      const prevCookRoot = document.getElementById("cook-scroll-root");
+      const savedStepsScroll = prevStepsPane ? prevStepsPane.scrollTop : null;
+      const savedRootScroll = prevCookRoot ? prevCookRoot.scrollTop : null;
+
       let mainHtml = "";
       if (state.activeTab === "planning") mainHtml = renderPlanningView();
       else if (state.activeTab === "recipes") mainHtml = renderRecipesView();
@@ -4005,6 +2360,15 @@ service cloud.firestore {
         ${renderStoreOverlay()}
         ${toastHtml}
       `;
+
+      if (savedStepsScroll !== null) {
+        const nextStepsPane = document.getElementById("cook-steps-pane");
+        if (nextStepsPane) nextStepsPane.scrollTop = savedStepsScroll;
+      }
+      if (savedRootScroll !== null) {
+        const nextCookRoot = document.getElementById("cook-scroll-root");
+        if (nextCookRoot) nextCookRoot.scrollTop = savedRootScroll;
+      }
 
       bindEvents();
     }
@@ -4216,76 +2580,6 @@ service cloud.firestore {
             render();
           } else if (action === "filter-cat") {
             state.recipeCategoryFilter = el.getAttribute("data-cat");
-            render();
-          } else if (action === "open-import") {
-            state.pendingDuplicateImport = null;
-            state.modal = {
-              type: "import",
-              tab: "url",
-              searchQuery: "",
-              isSearching: false,
-              searchNotice: "",
-              localMatches: [],
-              webResults: [],
-              publicUrl: "",
-              pasteTitle: "",
-              pasteText: "",
-              isImporting: false,
-              error: ""
-            };
-            render();
-          } else if (action === "import-tab" && state.modal?.type === "import") {
-            state.modal.tab = el.getAttribute("data-tab");
-            state.modal.error = "";
-            render();
-          } else if (action === "run-cascade-search") {
-            await triggerCascadeSearch();
-          } else if (action === "import-candidate") {
-            await handleImportCandidate(el.getAttribute("data-url"), el.getAttribute("data-title"));
-          } else if (action === "import-public-url-btn" && state.modal?.type === "import") {
-            const inputEl = document.getElementById("import-public-url");
-            const rawVal = inputEl ? inputEl.value : state.modal.publicUrl;
-            const sharedTitle = extractSharedRecipeTitle(rawVal);
-            const extractedUrl = extractPublicRecipeUrl(rawVal);
-            const finalUrl = extractedUrl || String(rawVal || "").trim();
-            state.modal.publicUrl = finalUrl;
-            if (inputEl && extractedUrl) inputEl.value = extractedUrl;
-            await handleImportCandidate(finalUrl, sharedTitle);
-          } else if (action === "import-paste-btn" && state.modal?.type === "import") {
-            const titleEl = document.getElementById("import-paste-title");
-            const textEl = document.getElementById("import-paste-text");
-            const pasteTitleVal = titleEl ? titleEl.value : state.modal.pasteTitle;
-            const pasteTextVal = textEl ? textEl.value : state.modal.pasteText;
-            state.modal.pasteTitle = pasteTitleVal;
-            state.modal.pasteText = pasteTextVal;
-            if (!String(pasteTextVal || "").trim()) {
-              state.modal.error = "Collez le texte de la recette avant d'enregistrer.";
-              render();
-              return;
-            }
-            const rec = parsePastedRecipeText(pasteTextVal, pasteTitleVal);
-            const existingMatch = findExistingDuplicateRecipe(state.recipes, rec);
-            if (existingMatch) {
-              state.pendingDuplicateImport = {
-                recipe: rec,
-                existingRecipe: existingMatch,
-                extractionEngineLabel: ""
-              };
-              render();
-              return;
-            }
-            await finalizeRecipeImport(rec, "");
-          } else if (action === "confirm-update-duplicate-import") {
-            const dup = state.pendingDuplicateImport;
-            if (dup?.recipe) {
-              await finalizeRecipeImport(dup.recipe, dup.extractionEngineLabel || "");
-            }
-          } else if (action === "cancel-duplicate-import") {
-            state.pendingDuplicateImport = null;
-            if (state.modal?.type === "import") {
-              state.modal.isImporting = false;
-            }
-            showToast("Import annulé, la recette existante est conservée.");
             render();
           } else if (action === "open-detail") {
             state.modal = { type: "detail", recipeId: el.getAttribute("data-id"), editing: false };
@@ -4755,54 +3049,6 @@ service cloud.firestore {
             el.setSelectionRange(pos, pos);
           }
         };
-      }
-
-      const cascadeInp = document.getElementById("import-cascade-query");
-      if (cascadeInp && state.modal?.type === "import") {
-        cascadeInp.oninput = (e) => { state.modal.searchQuery = e.target.value; };
-        cascadeInp.onkeydown = (e) => { if (e.key === "Enter") triggerCascadeSearch(); };
-      }
-
-      const pubUrlInp = document.getElementById("import-public-url");
-      if (pubUrlInp && state.modal?.type === "import") {
-        const syncCleanUrlField = (rawVal, notify = false) => {
-          const detectedTitle = extractSharedRecipeTitle(rawVal);
-          const cleanedUrl = extractPublicRecipeUrl(rawVal);
-          if (detectedTitle && !state.modal.pasteTitle) {
-            state.modal.pasteTitle = detectedTitle;
-          }
-          if (cleanedUrl && /^https?:\/\//i.test(cleanedUrl) && cleanedUrl !== rawVal.trim()) {
-            state.modal.publicUrl = cleanedUrl;
-            pubUrlInp.value = cleanedUrl;
-            if (notify) {
-              showToast("🔗 Lien public de la recette extrait automatiquement !");
-            }
-          } else {
-            state.modal.publicUrl = rawVal;
-          }
-        };
-
-        pubUrlInp.oninput = (e) => {
-          syncCleanUrlField(e.target.value, false);
-        };
-
-        pubUrlInp.onpaste = (e) => {
-          const pasted = (e.clipboardData || window.clipboardData)?.getData("text");
-          if (pasted) {
-            e.preventDefault();
-            syncCleanUrlField(pasted, true);
-          }
-        };
-      }
-
-      const pasteTitleInp = document.getElementById("import-paste-title");
-      if (pasteTitleInp && state.modal?.type === "import") {
-        pasteTitleInp.oninput = (e) => { state.modal.pasteTitle = e.target.value; };
-      }
-
-      const pasteTextInp = document.getElementById("import-paste-text");
-      if (pasteTextInp && state.modal?.type === "import") {
-        pasteTextInp.oninput = (e) => { state.modal.pasteText = e.target.value; };
       }
 
       const cookGuestsSel = document.getElementById("cook-guests-select");
