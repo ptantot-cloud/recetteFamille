@@ -58,7 +58,7 @@
         }
       }
       .landscape-meal-card {
-        height: 132px !important;
+        height: 124px !important;
       }
       .landscape-meal-card-img {
         height: 3.1rem !important;
@@ -1486,11 +1486,23 @@
               const dateLabel = dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 
               return `
-                <div class="rounded-2xl border transition-all border-indigo-400 ring-2 ring-indigo-200 bg-indigo-50/40 shadow-md p-2.5 sm:p-3 flex flex-col gap-2">
-                  <div class="flex items-center justify-between pb-1 border-b border-indigo-200">
-                    <span class="font-extrabold text-xs sm:text-sm text-indigo-800">${dayName}</span>
-                    <span class="text-[11px] sm:text-xs font-semibold ${isToday ? "bg-indigo-600 text-white px-2 py-0.5 rounded-full" : "text-indigo-600"}">
-                      ${isToday ? "Aujourd'hui" : dateLabel}
+                <div class="rounded-2xl border transition-all ${
+                  isToday
+                    ? "border-violet-300/90 bg-violet-100/65 shadow-sm"
+                    : "border-indigo-200/75 bg-indigo-50/20 shadow-2xs"
+                } p-2.5 sm:p-3 flex flex-col gap-2">
+                  <div class="h-6 flex items-center justify-between gap-1.5 pb-1 border-b ${
+                    isToday ? "border-violet-200/80" : "border-blue-100/80"
+                  }">
+                    <span class="font-extrabold text-xs sm:text-sm leading-none truncate ${
+                      isToday ? "text-violet-700" : "text-blue-700"
+                    }">${dayName}</span>
+                    <span title="${isToday ? `Aujourd'hui (${dateLabel})` : dateLabel}" class="shrink-0 whitespace-nowrap leading-none inline-flex items-center ${
+                      isToday
+                        ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full shadow-2xs"
+                        : "text-[11px] sm:text-xs font-semibold text-blue-500/85"
+                    }">
+                      ${isToday ? `Auj. ${dateLabel}` : dateLabel}
                     </span>
                   </div>
 
@@ -1504,7 +1516,7 @@
                           data-action="open-pick-meal"
                           data-day="${dIdx}"
                           data-slot="${slot.key}"
-                          class="landscape-meal-card group h-[188px] w-full rounded-xl border border-dashed border-slate-200 hover:border-indigo-400 bg-slate-50/60 hover:bg-indigo-50/50 p-2.5 text-left transition flex flex-col justify-between shrink-0"
+                          class="landscape-meal-card group h-[158px] sm:h-[188px] w-full rounded-xl border border-dashed border-slate-200 hover:border-indigo-400 bg-slate-50/60 hover:bg-indigo-50/50 p-2 sm:p-2.5 text-left transition flex flex-col justify-between shrink-0"
                         >
                           <div class="flex items-center justify-between text-xs font-semibold text-slate-400 group-hover:text-indigo-600">
                             <span>${slot.icon} ${slot.label}</span>
@@ -1516,7 +1528,7 @@
                     }
 
                     return `
-                      <div class="landscape-meal-card h-[188px] w-full rounded-xl border border-slate-200/80 bg-white shadow-xs overflow-hidden flex flex-col shrink-0">
+                      <div class="landscape-meal-card h-[158px] sm:h-[188px] w-full rounded-xl border border-slate-200/80 bg-white shadow-xs overflow-hidden flex flex-col shrink-0">
                         <div class="landscape-meal-card-img relative h-20 bg-slate-100 cursor-pointer shrink-0" data-action="open-detail" data-id="${rec.id}">
                           <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/400x240/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
                           <div class="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent"></div>
@@ -1548,9 +1560,9 @@
                             </div>
                           ` : ""}
                         </div>
-                        <div class="p-2 flex-1 min-h-0 flex flex-col justify-between gap-1">
+                        <div class="px-2 py-1.5 sm:p-2 flex-1 min-h-0 flex flex-col justify-between gap-0.5 sm:gap-1">
                           <div class="flex items-start justify-between gap-1.5 min-w-0">
-                            <div data-action="open-detail" data-id="${rec.id}" class="text-xs font-bold text-slate-800 hover:text-indigo-700 line-clamp-2 cursor-pointer leading-snug flex-1 min-w-0">
+                            <div data-action="open-detail" data-id="${rec.id}" class="text-xs font-bold text-slate-800 hover:text-indigo-700 line-clamp-1 sm:line-clamp-2 cursor-pointer leading-tight sm:leading-snug flex-1 min-w-0">
                               ${escapeHtml(rec.title)}
                             </div>
                             <span
@@ -1718,7 +1730,7 @@
               ${filtered.map((rec) => {
                 const timesCooked = cookCounts[rec.id] || 0;
                 return `
-                <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs hover:shadow-md hover:border-indigo-300 transition overflow-hidden flex flex-col">
+                <div class="rounded-2xl border-2 border-indigo-300/90 bg-indigo-50/25 shadow-xs hover:shadow-md hover:border-indigo-500 transition overflow-hidden flex flex-col">
                   <div data-action="open-detail" data-id="${rec.id}" class="landscape-recipe-img relative h-28 bg-slate-100 cursor-pointer">
                     <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/600x360/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
                     <span
