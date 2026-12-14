@@ -8,36 +8,39 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Popote" />
-  <link id="pwa-manifest-link" rel="manifest" href='data:application/manifest+json,{"name":"Popote — Cuisine & Planning Familial","short_name":"Popote","display":"standalone","orientation":"any","background_color":"#eef2ff","theme_color":"#4f46e5"}' />
+  <link id="pwa-manifest-link" rel="manifest" href="manifest.webmanifest" />
   <link id="pwa-apple-icon" rel="apple-touch-icon" href="" />
   <title>Popote — Cuisine & Planning Familial</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 45%, #f5f3ff 100%);
+      background: radial-gradient(circle at top left, #eef2ff 0%, #f8fafc 45%, #f3e8ff 100%);
       color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
     }
-    .glass-card {
-      background: rgba(255, 255, 255, 0.88);
-      backdrop-filter: blur(12px);
-    }
+
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
     @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(4px); }
+      from { opacity: 0; transform: translateY(6px); }
       to { opacity: 1; transform: translateY(0); }
     }
-    .animate-fade { animation: fadeIn 0.2s ease-out; }
+    .animate-fade { animation: fadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
 
-    /* Sur smartphone (même en paysage > 640px sur Xiaomi 15), masquer les libellés réservés au PC */
-    body.is-mobile-device .desktop-only-label {
-      display: none !important;
+    .glass-card {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
     }
 
-    /* Adaptation spécifique téléphone portable en mode paysage (inclut Xiaomi 15 / HyperOS) */
-    @media (orientation: landscape) and (max-height: 640px), (max-device-width: 960px) and (orientation: landscape) {
+    /* Adaptation spécifique téléphone portable en mode paysage */
+    @media (orientation: landscape) and (max-height: 540px) {
       .landscape-header-bar {
         padding-top: 0.3rem !important;
         padding-bottom: 0.3rem !important;
@@ -345,26 +348,12 @@
     ];
 
     // =========================================================================
-    // 2. DÉTECTION MOBILE / ORIENTATION (XIAOMI 15 / PWA), DATES & SAISONS
+    // 2. DÉTECTION ORIENTATION MOBILE, DATES, SAISONS & FORMATAGE
     // =========================================================================
-    function detectIsMobileDevice() {
-      const ua = navigator.userAgent || "";
-      const isMobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
-      const isCoarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-      const shortestSide = Math.min(window.screen?.width || 9999, window.screen?.height || 9999);
-      return isMobileUa || (isCoarsePointer && shortestSide <= 768);
-    }
-
     function detectMobileLandscape() {
-      const isMobile = detectIsMobileDevice();
-      const vv = window.visualViewport;
-      const w = vv ? vv.width : (window.innerWidth || document.documentElement.clientWidth || 0);
-      const h = vv ? vv.height : (window.innerHeight || document.documentElement.clientHeight || 0);
-      const mediaLandscape = window.matchMedia ? window.matchMedia("(orientation: landscape)").matches : false;
-      const screenOrientationType = window.screen?.orientation?.type || "";
-      const isScreenLandscape = screenOrientationType.startsWith("landscape");
-      const isLandscape = mediaLandscape || isScreenLandscape || w > h;
-      return isMobile && isLandscape;
+      const w = window.innerWidth || document.documentElement.clientWidth || 0;
+      const h = window.innerHeight || document.documentElement.clientHeight || 0;
+      return w > h && h <= 540;
     }
 
     function escapeHtml(str) {
@@ -562,7 +551,7 @@
 
     const IDF_SEASONAL_PRODUCE = {
       1: { veggies: ["poireau", "carotte", "chou", "endive", "courge", "potimarron", "butternut", "pomme de terre", "céleri", "panais", "navet", "mâche", "épinard", "champignon", "patate douce", "oignon", "échalote"], proteins: ["bœuf", "boeuf", "porc", "canard", "volaille", "poulet", "dinde", "cabillaud", "saumon", "lentille", "pois chiche"], mood: "Plats mijotés & réconfortants" },
-      2: { veggies: ["poireau", "carotte", "chou", "endive", "courge", "potimarron", "butternut", "pomme de terre", "céleri", "panais", "navet", "mâche", "épinard", "champignon", "patate douce", "oignon"], proteins: ["bœuf", "boeuf", "porc", "volaille", "poulet", "dinde", "cabillaud", "saumon", "œuf", "oeuf"], mood: "Cuisine d'hiver & gratins" },
+      2: { veggies: ["poireau", "carotte", "chou", "endive", "courge", "potimarron", "pomme de terre", "céleri", "panais", "navet", "mâche", "épinard", "champignon", "patate douce", "oignon"], proteins: ["bœuf", "boeuf", "porc", "volaille", "poulet", "dinde", "cabillaud", "saumon", "œuf", "oeuf"], mood: "Cuisine d'hiver & gratins" },
       3: { veggies: ["poireau", "carotte", "épinard", "radis", "chou", "navet", "pomme de terre", "champignon", "endive", "oignon", "asperge"], proteins: ["agneau", "volaille", "poulet", "œuf", "oeuf", "saumon", "cabillaud", "porc"], mood: "Transition fraîcheur & premières pousses" },
       4: { veggies: ["asperge", "radis", "épinard", "petit pois", "carotte", "poireau", "salade", "roquette", "champignon", "artichaut", "oignon nouveau"], proteins: ["agneau", "volaille", "poulet", "œuf", "oeuf", "saumon", "truite", "chèvre"], mood: "Printanier & légumes verts" },
       5: { veggies: ["asperge", "petit pois", "fève", "radis", "épinard", "salade", "roquette", "courgette", "artichaut", "carotte", "fraise", "rhubarbe", "oignon nouveau"], proteins: ["volaille", "poulet", "agneau", "œuf", "oeuf", "saumon", "truite", "chèvre", "burrata"], mood: "Assiettes printanières & herbes fraîches" },
@@ -626,18 +615,8 @@
       let score = 10 + Math.random() * 14;
       const reasons = [];
 
-      // Saisonnalité : évite les salades/plats froids en hiver et les plats lourds (couscous, raclette, etc.) en été
-      const isColdSummerDish = /salade|gaspacho|taboulé|taboule|burrata|tartare|ceviche|poke/i.test(fullText) || cats.includes("été");
-      const isHeavyWinterDish = /couscous|raclette|tartiflette|fondue|pot-au-feu|pot au feu|cassoulet|blanquette|bourguignon|gratin/i.test(fullText) || cats.includes("hiver");
-
-      if (season === "Hiver" && isColdSummerDish && !cats.includes("hiver")) {
-        score -= 65;
-      } else if (season === "Été" && isHeavyWinterDish && !cats.includes("été")) {
-        score -= 65;
-      }
-
       if (cats.includes(season.toLowerCase())) {
-        score += 24;
+        score += 22;
         reasons.push(`Saison (${season})`);
       }
 
@@ -659,14 +638,10 @@
 
       const isWeekend = dayIndex >= 5;
       const prep = Number(recipe.prepTime) || 30;
-      if (!isWeekend) {
-        if (prep <= 35) {
-          score += prep <= 30 ? 28 : 20;
-          reasons.push(`Rapide (${prep} min)`);
-        } else {
-          score -= 35;
-        }
-      } else if (cats.includes("familial") || prep >= 30) {
+      if (slotKey === "lunch" && !isWeekend && prep <= 25) {
+        score += 18;
+        reasons.push(`Express (${prep} min)`);
+      } else if (isWeekend && (cats.includes("familial") || prep >= 30)) {
         score += 14;
         reasons.push("Convivial week-end");
       }
@@ -679,14 +654,14 @@
       }
 
       if (usedInWeekSet && usedInWeekSet.has(recipe.id)) {
-        score -= 60;
+        score -= 55;
       }
 
-      for (const delta of [-21, -14, -7, 7]) {
+      for (const delta of [-7, 7, 14]) {
         const neighborIso = toIsoDate(addDaysToIso(weekMondayIso, delta));
         const neighborPlan = state.weeklyPlans[neighborIso] || {};
         if (Object.values(neighborPlan).some((entry) => entry?.recipeId === recipe.id)) {
-          score -= delta < 0 ? 45 : 25;
+          score -= 22;
           break;
         }
       }
@@ -723,7 +698,7 @@
           return { recipe: r, score, reasons };
         })
         .sort((a, b) => b.score - a.score)
-        .slice(0, 7);
+        .slice(0, 4);
     }
 
     // =========================================================================
@@ -784,8 +759,7 @@
     }, null, 2);
 
     const state = {
-      isMobileDevice: detectIsMobileDevice(),
-      isMobileLandscape: false,
+      isMobileLandscape: detectMobileLandscape(),
       activeTab: "planning",
       selectedWeekMonday: CURRENT_MONDAY_ISO,
       shoppingWeek1Monday: CURRENT_MONDAY_ISO,
@@ -1289,13 +1263,41 @@
       showToast(`${state.shoppingList.length} article(s) préparés par rayon !`);
     }
 
+    function getTodayCookContext() {
+      const now = new Date();
+      const todayMonday = toIsoDate(getMondayOfDate(now));
+      const jsDay = now.getDay();
+      const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
+      const preferredSlot = now.getHours() < 15 ? "lunch" : "dinner";
+      const fallbackSlot = preferredSlot === "lunch" ? "dinner" : "lunch";
+      const plan = state.weeklyPlans[todayMonday] || {};
+
+      const prefEntry = plan[`${dayIndex}-${preferredSlot}`];
+      if (prefEntry?.recipeId) {
+        const rec = state.recipes.find((r) => r.id === prefEntry.recipeId);
+        if (rec) return { recipe: rec, guests: prefEntry.guests || 4, dayIndex, slotKey: preferredSlot };
+      }
+
+      const fbEntry = plan[`${dayIndex}-${fallbackSlot}`];
+      if (fbEntry?.recipeId) {
+        const rec = state.recipes.find((r) => r.id === fbEntry.recipeId);
+        if (rec) return { recipe: rec, guests: fbEntry.guests || 4, dayIndex, slotKey: fallbackSlot };
+      }
+
+      return { recipe: null, guests: 4, dayIndex, slotKey: preferredSlot };
+    }
+
     // =========================================================================
     // 6. RENDU DES VUES (EN-TÊTE, PLANNING, RECETTES, COURSES, MODALES)
     // =========================================================================
     function renderHeader() {
       const uncheckedCount = state.shoppingList.filter((i) => !i.checked).length;
+      const todayCook = getTodayCookContext();
+      const slotText = todayCook.slotKey === "lunch" ? "Midi" : "Soir";
+      const cookTooltip = todayCook.recipe
+        ? `Cuisiner (${slotText}) : ${todayCook.recipe.title}`
+        : `Choisir la recette de ce ${slotText.toLowerCase()}`;
       const isLandscape = state.isMobileLandscape;
-      const isMobile = state.isMobileDevice;
 
       const tabs = [
         { id: "planning", label: "Planning", icon: "📅" },
@@ -1327,17 +1329,23 @@
                     <button
                       role="tab"
                       aria-selected="${active}"
+                      aria-label="${t.label}"
+                      title="${t.label}"
                       data-action="nav-tab"
                       data-tab="${t.id}"
-                      class="px-2.5 sm:px-3.5 py-1.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition ${
+                      class="h-8 sm:h-9 px-2.5 sm:px-4 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all shrink-0 ${
                         active
-                          ? "bg-white text-indigo-700 shadow-xs"
-                          : "text-slate-600 hover:text-slate-900"
+                          ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-200 ring-2 ring-indigo-300/60"
+                          : "text-slate-600 hover:text-indigo-700 hover:bg-white/70"
                       }"
                     >
-                      <span>${t.icon}</span>
-                      <span>${t.label}</span>
-                      ${t.badge ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${active ? "bg-indigo-100 text-indigo-700" : "bg-slate-200 text-slate-700"}">${t.badge}</span>` : ""}
+                      <span class="text-base sm:text-sm">${t.icon}</span>
+                      <span class="${isLandscape ? "inline" : "hidden sm:inline"}">${t.label}</span>
+                      ${t.badge !== null && t.badge !== undefined ? `
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] sm:text-[11px] font-bold ${
+                          active ? "bg-white text-indigo-700" : "bg-indigo-100 text-indigo-700"
+                        }">${t.badge}</span>
+                      ` : ""}
                     </button>
                   `;
                 }).join("")}
@@ -1346,18 +1354,28 @@
 
             <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
+                data-action="${todayCook.recipe ? "start-cook" : "open-today-cook-picker"}"
+                ${todayCook.recipe ? `data-id="${todayCook.recipe.id}" data-guests="${todayCook.guests}"` : `data-day="${todayCook.dayIndex}" data-slot="${todayCook.slotKey}"`}
+                title="${escapeHtml(cookTooltip)}"
+                aria-label="${escapeHtml(cookTooltip)}"
+                class="relative h-9 ${isLandscape ? "px-2.5 gap-1.5" : "w-9"} sm:h-10 sm:w-10 sm:px-0 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition"
+              >
+                <span>👨‍🍳</span>
+                ${isLandscape ? `<span class="text-xs font-bold sm:hidden">Cuisiner</span>` : ""}
+                ${todayCook.recipe ? `<span class="absolute -top-1 -right-1 w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-400 ring-2 ring-white"></span>` : ""}
+              </button>
+
+              <button
                 data-action="open-sync"
                 title="Synchronisation Foyer & Paramètres"
                 aria-label="Synchronisation Foyer & Paramètres"
-                class="h-9 w-9 ${isMobile ? "" : "sm:w-auto sm:h-10 sm:px-3"} rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                class="h-9 w-9 sm:w-auto sm:h-10 sm:px-3 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
               >
-                ${isMobile ? `<span class="text-base">⚙️</span>` : `
-                  <span class="hidden sm:inline-block w-2 h-2 rounded-full ${
-                    state.syncStatus === "connected" ? "bg-emerald-500" : state.syncStatus === "error" ? "bg-rose-500" : "bg-indigo-400"
-                  }"></span>
-                  <span class="hidden md:inline">${escapeHtml(state.householdCode)}</span>
-                  <span class="md:hidden text-base sm:text-xs">⚙️</span>
-                `}
+                <span class="hidden sm:inline-block w-2 h-2 rounded-full ${
+                  state.syncStatus === "connected" ? "bg-emerald-500" : state.syncStatus === "error" ? "bg-rose-500" : "bg-indigo-400"
+                }"></span>
+                <span class="hidden md:inline">${escapeHtml(state.householdCode)}</span>
+                <span class="md:hidden text-base sm:text-xs">⚙️</span>
               </button>
             </div>
           </div>
@@ -1375,12 +1393,11 @@
       const todayIso = toIsoDate(new Date());
       const weekTitleLabel = formatWeekLabel(state.selectedWeekMonday);
       const isLandscape = state.isMobileLandscape;
-      const isMobile = state.isMobileDevice;
 
       return `
         <section class="landscape-section-pad max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade">
           <div class="no-print glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2 mb-3 flex-nowrap" : "p-2.5 sm:p-4 mb-5 flex-wrap"} shadow-sm flex items-center justify-between gap-2">
-            <div class="flex items-center h-9 sm:h-10 rounded-xl border border-indigo-200 bg-white shadow-xs ${isLandscape ? "w-auto min-w-[230px] max-w-[290px]" : "w-full sm:w-auto sm:min-w-[330px] sm:max-w-[400px]"} overflow-hidden">
+            <div class="flex items-center h-9 sm:h-10 rounded-xl border border-indigo-200 bg-white shadow-xs ${isLandscape ? "w-auto min-w-[240px] max-w-[300px]" : "w-full sm:w-auto sm:min-w-[330px] sm:max-w-[400px]"} overflow-hidden">
               <button data-action="prev-week" title="Semaine précédente" class="h-full px-2 sm:px-3 text-indigo-700 hover:bg-indigo-50 font-bold text-xs sm:text-sm transition shrink-0">◀</button>
               <select id="week-selector" class="h-full flex-1 min-w-0 bg-transparent text-[11px] sm:text-sm font-semibold text-slate-800 px-1 focus:outline-none truncate">
                 ${weekOptions.map((w) => `<option value="${w}" ${w === state.selectedWeekMonday ? "selected" : ""}>${formatWeekLabel(w)}</option>`).join("")}
@@ -1415,9 +1432,9 @@
                 </span>
               `}
 
-              <button data-action="autofill-dinners" title="Compléter automatiquement les soirs (≤ 30 min)" aria-label="Compléter automatiquement les soirs" class="h-9 w-9 ${isMobile ? "" : "sm:w-auto sm:h-10 sm:px-3.5"} rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
+              <button data-action="autofill-dinners" title="Compléter automatiquement les soirs" aria-label="Compléter automatiquement les soirs" class="h-9 ${isLandscape ? "px-2.5" : "w-9"} sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
                 <span>✨</span>
-                ${isMobile ? "" : `<span class="hidden sm:inline">Soirs auto</span>`}
+                <span class="${isLandscape ? "inline" : "hidden sm:inline"}">Soirs auto</span>
               </button>
             </div>
           </div>
@@ -1691,7 +1708,6 @@
       const checkedItems = state.shoppingList.filter((i) => i.checked).length;
       const remainingItems = totalItems - checkedItems;
       const isLandscape = state.isMobileLandscape;
-      const isMobile = state.isMobileDevice;
 
       const grouped = {};
       AISLE_ORDER.forEach((a) => { grouped[a] = []; });
@@ -1711,33 +1727,33 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               ${totalItems > 0 ? `
-                <button data-action="open-store-mode" title="Mode Magasin" aria-label="Mode Magasin" class="h-9 sm:h-10 w-10 ${isMobile ? "" : "sm:w-auto sm:px-4"} rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-200 flex items-center justify-center gap-2">
+                <button data-action="open-store-mode" title="Mode Magasin" aria-label="Mode Magasin" class="h-9 sm:h-10 ${isLandscape ? "px-3" : "w-10"} sm:w-auto sm:px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-200 flex items-center justify-center gap-2">
                   <span>🛍️</span>
-                  ${isMobile ? "" : `<span class="hidden sm:inline">Mode Magasin</span>`}
+                  <span class="${isLandscape ? "inline" : "hidden sm:inline"}">Mode Magasin</span>
                 </button>
-                <button data-action="save-shopping-for-store" title="Sauvegarder" aria-label="Sauvegarder" class="h-9 sm:h-10 w-10 ${isMobile ? "" : "sm:w-auto sm:px-3.5"} rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5">
+                <button data-action="save-shopping-for-store" title="Sauvegarder" aria-label="Sauvegarder" class="h-9 sm:h-10 ${isLandscape ? "px-3" : "w-10"} sm:w-auto sm:px-3.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5">
                   <span>💾</span>
-                  ${isMobile ? "" : `<span class="hidden sm:inline">Sauvegarder</span>`}
+                  <span class="${isLandscape ? "inline" : "hidden sm:inline"}">Sauvegarder</span>
                 </button>
                 ${state.confirmClearShopping ? `
                   <div class="flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2 py-1 rounded-xl">
                     <button data-action="confirm-clear-shopping" title="Confirmer le vidage" aria-label="Confirmer le vidage" class="h-8 px-2.5 rounded-lg bg-rose-600 text-white text-xs font-bold">
-                      ✓ ${isMobile ? "" : `<span class="hidden sm:inline">Vider</span>`}
+                      ✓ <span class="hidden sm:inline">Vider</span>
                     </button>
                     <button data-action="cancel-clear-shopping" title="Annuler" aria-label="Annuler" class="h-8 px-2 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">
                       ✕
                     </button>
                   </div>
                 ` : `
-                  <button data-action="ask-clear-shopping" title="Vider la liste" aria-label="Vider la liste" class="h-9 sm:h-10 w-9 ${isMobile ? "" : "sm:w-auto sm:px-3"} rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-sm font-semibold flex items-center justify-center gap-1.5 transition">
+                  <button data-action="ask-clear-shopping" title="Vider la liste" aria-label="Vider la liste" class="h-9 sm:h-10 w-9 sm:w-auto sm:px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-sm font-semibold flex items-center justify-center gap-1.5 transition">
                     <span>🗑️</span>
-                    ${isMobile ? "" : `<span class="hidden sm:inline">Vider</span>`}
+                    <span class="hidden sm:inline">Vider</span>
                   </button>
                 `}
               ` : ""}
-              <button data-action="toggle-shop-meal-panel" title="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" aria-label="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" class="h-9 sm:h-10 w-10 ${isMobile ? "" : "sm:w-auto sm:px-3.5"} rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5">
+              <button data-action="toggle-shop-meal-panel" title="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" aria-label="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" class="h-9 sm:h-10 ${isLandscape ? "px-3" : "w-10"} sm:w-auto sm:px-3.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5">
                 <span>${state.shoppingMealSelectorExpanded ? "📋" : "🍽️"}</span>
-                ${isMobile ? "" : `<span class="hidden sm:inline">${state.shoppingMealSelectorExpanded ? "Masquer repas" : "Choisir repas"}</span>`}
+                <span class="${isLandscape ? "inline" : "hidden sm:inline"}">${state.shoppingMealSelectorExpanded ? "Masquer repas" : "Choisir repas"}</span>
               </button>
             </div>
           </div>
@@ -1925,23 +1941,12 @@
       if (!state.modal) return "";
 
       if (state.modal.type === "pickMeal") {
-        const { dayIndex, slotKey, search, categoryFilter, guests, suggestions } = state.modal;
+        const { dayIndex, slotKey, search, guests, suggestions } = state.modal;
         const slotObj = MEAL_SLOTS.find((s) => s.key === slotKey) || MEAL_SLOTS[0];
-        const activeCat = categoryFilter || "Toutes";
-        const allCats = new Set(["Toutes"]);
-        state.recipes.forEach((r) => (r.categories || []).forEach((c) => allCats.add(c)));
-        const categories = Array.from(allCats);
-
         const q = (search || "").trim().toLowerCase();
-        const searchMatches = state.recipes.filter((r) => {
-          const matchCat = activeCat === "Toutes" || (r.categories || []).includes(activeCat);
-          const matchQuery =
-            !q ||
-            r.title.toLowerCase().includes(q) ||
-            (r.subtitle || "").toLowerCase().includes(q) ||
-            (r.ingredients || []).some((i) => i.name.toLowerCase().includes(q));
-          return matchCat && matchQuery;
-        });
+        const searchMatches = q
+          ? state.recipes.filter((r) => r.title.toLowerCase().includes(q) || (r.ingredients || []).some((i) => i.name.toLowerCase().includes(q)))
+          : state.recipes;
 
         return `
           <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
@@ -1949,14 +1954,14 @@
               <div class="px-4 py-3 sm:px-5 sm:py-4 border-b border-slate-100 flex items-center justify-between">
                 <div>
                   <h3 class="font-extrabold text-base sm:text-lg text-slate-900">${DAYS[dayIndex]} · ${slotObj.icon} ${slotObj.label}</h3>
-                  <p class="text-xs text-slate-500">${dayIndex < 5 ? "En semaine : priorité aux recettes ≤ 35 min de saison" : "Week-end : durée libre & plats de saison"}</p>
+                  <p class="text-xs text-slate-500">Suggestions adaptées aux produits de saison d'Île-de-France</p>
                 </div>
                 <button data-action="close-modal" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
               </div>
 
               <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
                 <div class="flex flex-wrap items-center gap-3">
-                  <input id="pick-meal-search" type="text" value="${escapeHtml(search || "")}" placeholder="Rechercher un plat, un ingrédient..." class="flex-1 min-w-[200px] h-10 rounded-xl border border-slate-200 px-3.5 text-sm" />
+                  <input id="pick-meal-search" type="text" value="${escapeHtml(search || "")}" placeholder="Filtrer les recettes..." class="flex-1 min-w-[200px] h-10 rounded-xl border border-slate-200 px-3.5 text-sm" />
                   <div class="flex items-center gap-2">
                     <label class="text-xs font-bold text-slate-500">Convives :</label>
                     <select id="pick-meal-guests" class="h-10 rounded-xl border border-slate-200 px-3 text-sm font-semibold">
@@ -1965,29 +1970,10 @@
                   </div>
                 </div>
 
-                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                  ${categories.map((cat) => {
-                    const isSelected = activeCat === cat;
-                    return `
-                      <button
-                        data-action="pick-meal-filter-cat"
-                        data-cat="${escapeHtml(cat)}"
-                        class="px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition ${
-                          isSelected
-                            ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs"
-                            : "bg-slate-100 border border-slate-200 text-slate-600 hover:border-indigo-300"
-                        }"
-                      >
-                        ${escapeHtml(cat)}
-                      </button>
-                    `;
-                  }).join("")}
-                </div>
-
-                ${!q && activeCat === "Toutes" && suggestions?.length ? `
+                ${!q && suggestions?.length ? `
                   <div>
                     <div class="flex items-center justify-between mb-2">
-                      <span class="text-xs font-bold uppercase tracking-wider text-indigo-700">✨ 7 Recommandations intelligentes</span>
+                      <span class="text-xs font-bold uppercase tracking-wider text-indigo-700">✨ Recommandations intelligentes</span>
                       <button data-action="reroll-suggestions" class="text-xs font-semibold text-indigo-600 hover:underline">🔄 Autres idées</button>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 ${state.isMobileLandscape ? "grid-cols-2" : ""} gap-2.5">
@@ -1996,8 +1982,7 @@
                           <img src="${escapeHtml(recipe.image)}" alt="" onerror="this.src='https://placehold.co/120x120/e0e7ff/4338ca?text=Plat'" class="w-12 h-12 rounded-xl object-cover shrink-0" />
                           <div class="min-w-0 flex-1">
                             <div class="text-xs font-bold text-slate-900 line-clamp-2">${escapeHtml(recipe.title)}</div>
-                            <div class="flex flex-wrap items-center gap-1 mt-1">
-                              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-white text-[10px] font-bold">⏱️ ${recipe.prepTime || 30}m</span>
+                            <div class="flex flex-wrap gap-1 mt-1">
                               ${reasons.map((rs) => `<span class="px-1.5 py-0.5 rounded bg-white text-indigo-700 text-[10px] font-semibold border border-indigo-100">${escapeHtml(rs)}</span>`).join("")}
                             </div>
                           </div>
@@ -2008,32 +1993,21 @@
                 ` : ""}
 
                 <div>
-                  <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                    ${activeCat !== "Toutes" ? `Catégorie « ${escapeHtml(activeCat)} »` : "Toutes les recettes"} (${searchMatches.length})
-                  </div>
-                  ${searchMatches.length === 0 ? `
-                    <div class="p-6 rounded-2xl border border-dashed border-slate-200 text-center text-xs text-slate-500">
-                      Aucune recette ne correspond à ce filtre.
-                    </div>
-                  ` : `
-                    <div class="space-y-2">
-                      ${searchMatches.map((r) => `
-                        <button data-action="assign-meal" data-recipe-id="${r.id}" class="w-full p-2.5 rounded-xl border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/30 flex items-center justify-between gap-3 text-left transition">
-                          <div class="flex items-center gap-3 min-w-0">
-                            <img src="${escapeHtml(r.image)}" alt="" onerror="this.src='https://placehold.co/100x100/e0e7ff/4338ca?text=Plat'" class="w-11 h-11 rounded-lg object-cover shrink-0" />
-                            <div class="min-w-0">
-                              <div class="text-sm font-bold text-slate-800 truncate">${escapeHtml(r.title)}</div>
-                              <div class="flex items-center gap-1.5 text-xs text-slate-400 mt-0.5">
-                                <span>⏱️ ${r.prepTime || 30} min</span>
-                                ${(r.categories || []).slice(0, 2).map((c) => `<span class="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${escapeHtml(c)}</span>`).join("")}
-                              </div>
-                            </div>
+                  <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Toutes les recettes (${searchMatches.length})</div>
+                  <div class="space-y-2">
+                    ${searchMatches.map((r) => `
+                      <button data-action="assign-meal" data-recipe-id="${r.id}" class="w-full p-2.5 rounded-xl border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/30 flex items-center justify-between gap-3 text-left transition">
+                        <div class="flex items-center gap-3 min-w-0">
+                          <img src="${escapeHtml(r.image)}" alt="" onerror="this.src='https://placehold.co/100x100/e0e7ff/4338ca?text=Plat'" class="w-11 h-11 rounded-lg object-cover shrink-0" />
+                          <div class="min-w-0">
+                            <div class="text-sm font-bold text-slate-800 truncate">${escapeHtml(r.title)}</div>
+                            <div class="text-xs text-slate-400">⏱️ ${r.prepTime || 30} min</div>
                           </div>
-                          <span class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold shrink-0">Choisir</span>
-                        </button>
-                      `).join("")}
-                    </div>
-                  `}
+                        </div>
+                        <span class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold shrink-0">Choisir</span>
+                      </button>
+                    `).join("")}
+                  </div>
                 </div>
               </div>
             </div>
@@ -2403,8 +2377,6 @@ service cloud.firestore {
       const root = document.getElementById("app");
       if (!root) return;
 
-      document.body.classList.toggle("is-mobile-device", !!state.isMobileDevice);
-
       const prevStepsPane = document.getElementById("cook-steps-pane");
       const prevCookRoot = document.getElementById("cook-scroll-root");
       const savedStepsScroll = prevStepsPane ? prevStepsPane.scrollTop : null;
@@ -2540,10 +2512,8 @@ service cloud.firestore {
 
               const pool = state.recipes.filter((r) => !usedRecipes.has(r.id));
               const candidatesSource = pool.length > 0 ? pool : state.recipes;
-              const fastEveningPool = candidatesSource.filter((r) => (Number(r.prepTime) || 30) <= 30);
-              const effectiveCandidates = fastEveningPool.length > 0 ? fastEveningPool : candidatesSource;
 
-              const ranked = effectiveCandidates
+              const ranked = candidatesSource
                 .map((r) => {
                   const base = scoreRecipeForContext(
                     r,
@@ -2555,11 +2525,7 @@ service cloud.firestore {
                   );
                   const prot = detectRecipePrimaryProtein(r);
                   const starch = detectRecipePrimaryStarch(r);
-                  const prep = Number(r.prepTime) || 30;
                   let diversityBonus = 0;
-
-                  if (prep <= 30) diversityBonus += 50;
-                  else diversityBonus -= 60;
 
                   const pCount = proteinCounts[prot] || 0;
                   if (pCount === 0) diversityBonus += 85;
@@ -2590,7 +2556,7 @@ service cloud.firestore {
             }
             state.weeklyPlans[state.selectedWeekMonday] = curPlan;
             await persistState(true);
-            showToast("Dîners rapides (≤ 30 min) complétés avec variété !");
+            showToast("Dîners complétés en variant viandes, poisson, végé et accompagnements !");
             render();
           } else if (action === "open-pick-meal") {
             const dayIndex = Number(el.getAttribute("data-day"));
@@ -2601,13 +2567,9 @@ service cloud.firestore {
               dayIndex,
               slotKey,
               search: "",
-              categoryFilter: "Toutes",
               guests: 4,
               suggestions: buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey)
             };
-            render();
-          } else if (action === "pick-meal-filter-cat" && state.modal?.type === "pickMeal") {
-            state.modal.categoryFilter = el.getAttribute("data-cat") || "Toutes";
             render();
           } else if (action === "reroll-suggestions" && state.modal?.type === "pickMeal") {
             state.modal.suggestions = buildSmartMealSuggestions(
@@ -2724,6 +2686,22 @@ service cloud.firestore {
               guests: customGuests,
               checkedSteps: {}
             };
+            render();
+          } else if (action === "open-today-cook-picker") {
+            const todayMondayIso = toIsoDate(getMondayOfDate(new Date()));
+            const dayIndex = Number(el.getAttribute("data-day"));
+            const slotKey = el.getAttribute("data-slot");
+            state.selectedWeekMonday = todayMondayIso;
+            state.modal = {
+              type: "pickMeal",
+              weekMonday: todayMondayIso,
+              dayIndex,
+              slotKey,
+              search: "",
+              guests: 4,
+              suggestions: buildSmartMealSuggestions(todayMondayIso, dayIndex, slotKey)
+            };
+            showToast(`Choisissez la recette à préparer pour ce ${slotKey === "lunch" ? "midi" : "soir"} !`);
             render();
           } else if (action === "close-cook") {
             state.cookOverlay = null;
@@ -2912,23 +2890,26 @@ service cloud.firestore {
             state.savedShoppingLists = [snapshot, ...(state.savedShoppingLists || [])];
             await persistState(true);
             showToast("Liste sauvegardée et synchronisée pour le magasin !");
+            render();
           } else if (action === "load-saved-shopping") {
             const id = el.getAttribute("data-id");
-            const saved = (state.savedShoppingLists || []).find((s) => s.id === id);
-            if (saved) {
-              state.shoppingList = JSON.parse(JSON.stringify(saved.items || []));
+            const found = (state.savedShoppingLists || []).find((s) => s.id === id);
+            if (found) {
+              state.shoppingList = JSON.parse(JSON.stringify(found.items || []));
               state.storeOverlay = {
                 hideChecked: false,
-                activeSavedId: saved.id,
-                listTitle: saved.name
+                activeSavedId: found.id,
+                listTitle: found.name
               };
               requestStoreWakeLock();
+              await persistState(true);
               render();
             }
           } else if (action === "delete-saved-shopping") {
             const id = el.getAttribute("data-id");
             state.savedShoppingLists = (state.savedShoppingLists || []).filter((s) => s.id !== id);
             await persistState(true);
+            showToast("Liste sauvegardée supprimée.");
             render();
           } else if (action === "open-sync") {
             state.modal = { type: "sync", notice: "", syncDiagnostic: "", geminiTestResult: "", geminiTestOk: false, testingGemini: false };
@@ -3156,22 +3137,14 @@ service cloud.firestore {
     // 8. CONFIGURATION PWA, ORIENTATION & INITIALISATION
     // =========================================================================
     function handleOrientationResize() {
-      const nextMobile = detectIsMobileDevice();
       const nextLandscape = detectMobileLandscape();
-      if (nextMobile !== state.isMobileDevice || nextLandscape !== state.isMobileLandscape) {
-        state.isMobileDevice = nextMobile;
+      if (nextLandscape !== state.isMobileLandscape) {
         state.isMobileLandscape = nextLandscape;
         render();
       }
     }
 
     function setupPwaSupport() {
-      try {
-        if (screen.orientation && typeof screen.orientation.unlock === "function") {
-          screen.orientation.unlock();
-        }
-      } catch {}
-
       try {
         const iconCanvas = document.createElement("canvas");
         iconCanvas.width = 512;
@@ -3206,37 +3179,17 @@ service cloud.firestore {
               { src: iconPng, sizes: "512x512", type: "image/png", purpose: "any maskable" }
             ]
           };
+          const blob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
           const manifestLink = document.getElementById("pwa-manifest-link");
-          if (manifestLink) {
-            manifestLink.href = `data:application/manifest+json,${encodeURIComponent(JSON.stringify(manifestObj))}`;
-          }
+          if (manifestLink) manifestLink.href = URL.createObjectURL(blob);
         }
       } catch {}
     }
 
     window.addEventListener("resize", handleOrientationResize);
-    window.addEventListener("orientationchange", () => {
-      handleOrientationResize();
-      setTimeout(handleOrientationResize, 120);
-      setTimeout(handleOrientationResize, 350);
-    });
-    if (window.matchMedia) {
-      const landscapeMq = window.matchMedia("(orientation: landscape)");
-      if (landscapeMq.addEventListener) {
-        landscapeMq.addEventListener("change", handleOrientationResize);
-      } else if (landscapeMq.addListener) {
-        landscapeMq.addListener(handleOrientationResize);
-      }
-    }
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener("resize", handleOrientationResize);
-    }
-    if (window.screen?.orientation?.addEventListener) {
-      window.screen.orientation.addEventListener("change", handleOrientationResize);
-    }
+    window.addEventListener("orientationchange", handleOrientationResize);
 
     window.addEventListener("load", async () => {
-      state.isMobileDevice = detectIsMobileDevice();
       state.isMobileLandscape = detectMobileLandscape();
       setupPwaSupport();
       render();
