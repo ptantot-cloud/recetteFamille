@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Popote" />
-  <link id="pwa-manifest-link" rel="manifest" href="manifest.webmanifest" />
+  <link id="pwa-manifest-link" rel="manifest" href='data:application/manifest+json,{"name":"Popote — Cuisine & Planning Familial","short_name":"Popote","display":"standalone","orientation":"any","background_color":"#eef2ff","theme_color":"#4f46e5"}' />
   <link id="pwa-apple-icon" rel="apple-touch-icon" href="" />
   <title>Popote — Cuisine & Planning Familial</title>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -30,6 +30,11 @@
       to { opacity: 1; transform: translateY(0); }
     }
     .animate-fade { animation: fadeIn 0.2s ease-out; }
+
+    /* Sur smartphone (même en paysage > 640px sur Xiaomi 15), masquer les libellés réservés au PC */
+    body.is-mobile-device .desktop-only-label {
+      display: none !important;
+    }
 
     /* Adaptation spécifique téléphone portable en mode paysage (inclut Xiaomi 15 / HyperOS) */
     @media (orientation: landscape) and (max-height: 640px), (max-device-width: 960px) and (orientation: landscape) {
@@ -104,35 +109,6 @@
       .landscape-detail-hero {
         height: 7.5rem !important;
       }
-    }
-
-    /* Classes de secours lorsque la rotation est forcée manuellement */
-    body.force-landscape-view .landscape-header-bar {
-      padding-top: 0.3rem !important;
-      padding-bottom: 0.3rem !important;
-    }
-    body.force-landscape-view .landscape-planning-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-      gap: 0.65rem !important;
-    }
-    body.force-landscape-view .landscape-meal-card {
-      height: 132px !important;
-    }
-    body.force-landscape-view .landscape-meal-card-img {
-      height: 3.1rem !important;
-    }
-    body.force-landscape-view .landscape-recipes-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-      gap: 0.65rem !important;
-    }
-    body.force-landscape-view .landscape-recipe-img {
-      height: 5.25rem !important;
-    }
-    body.force-landscape-view .landscape-store-grid {
-      display: grid !important;
-      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-      gap: 0.75rem !important;
-      align-items: start !important;
     }
 
     @media print {
@@ -369,19 +345,26 @@
     ];
 
     // =========================================================================
-    // 2. DÉTECTION ORIENTATION MOBILE, DATES, SAISONS & FORMATAGE
+    // 2. DÉTECTION MOBILE / ORIENTATION (XIAOMI 15 / PWA), DATES & SAISONS
     // =========================================================================
+    function detectIsMobileDevice() {
+      const ua = navigator.userAgent || "";
+      const isMobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
+      const isCoarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+      const shortestSide = Math.min(window.screen?.width || 9999, window.screen?.height || 9999);
+      return isMobileUa || (isCoarsePointer && shortestSide <= 768);
+    }
+
     function detectMobileLandscape() {
-      if (state && state.forceLandscapeMode) return true;
+      const isMobile = detectIsMobileDevice();
       const vv = window.visualViewport;
       const w = vv ? vv.width : (window.innerWidth || document.documentElement.clientWidth || 0);
       const h = vv ? vv.height : (window.innerHeight || document.documentElement.clientHeight || 0);
-      const isLandscapeRatio = w > h;
+      const mediaLandscape = window.matchMedia ? window.matchMedia("(orientation: landscape)").matches : false;
       const screenOrientationType = window.screen?.orientation?.type || "";
       const isScreenLandscape = screenOrientationType.startsWith("landscape");
-      const isTouchOrCompact = navigator.maxTouchPoints > 0 || Math.max(w, h) <= 1024;
-      // Xiaomi 15 (HyperOS) affiche souvent ~560px-600px de hauteur CSS en mode paysage
-      return isTouchOrCompact && (isLandscapeRatio || isScreenLandscape) && h <= 640;
+      const isLandscape = mediaLandscape || isScreenLandscape || w > h;
+      return isMobile && isLandscape;
     }
 
     function escapeHtml(str) {
@@ -579,7 +562,7 @@
 
     const IDF_SEASONAL_PRODUCE = {
       1: { veggies: ["poireau", "carotte", "chou", "endive", "courge", "potimarron", "butternut", "pomme de terre", "céleri", "panais", "navet", "mâche", "épinard", "champignon", "patate douce", "oignon", "échalote"], proteins: ["bœuf", "boeuf", "porc", "canard", "volaille", "poulet", "dinde", "cabillaud", "saumon", "lentille", "pois chiche"], mood: "Plats mijotés & réconfortants" },
-      2: { veggies: ["poireau", "carotte", "chou", "endive", "courge", "potimarron", "pomme de terre", "céleri", "panais", "navet", "mâche", "épinard", "champignon", "patate douce", "oignon"], proteins: ["bœuf", "boeuf", "porc", "volaille", "poulet", "dinde", "cabillaud", "saumon", "œuf", "oeuf"], mood: "Cuisine d'hiver & gratins" },
+      2: { veggies: ["poireau", "carotte", "chou", "endive", "courge", "potimarron", "butternut", "pomme de terre", "céleri", "panais", "navet", "mâche", "épinard", "champignon", "patate douce", "oignon"], proteins: ["bœuf", "boeuf", "porc", "volaille", "poulet", "dinde", "cabillaud", "saumon", "œuf", "oeuf"], mood: "Cuisine d'hiver & gratins" },
       3: { veggies: ["poireau", "carotte", "épinard", "radis", "chou", "navet", "pomme de terre", "champignon", "endive", "oignon", "asperge"], proteins: ["agneau", "volaille", "poulet", "œuf", "oeuf", "saumon", "cabillaud", "porc"], mood: "Transition fraîcheur & premières pousses" },
       4: { veggies: ["asperge", "radis", "épinard", "petit pois", "carotte", "poireau", "salade", "roquette", "champignon", "artichaut", "oignon nouveau"], proteins: ["agneau", "volaille", "poulet", "œuf", "oeuf", "saumon", "truite", "chèvre"], mood: "Printanier & légumes verts" },
       5: { veggies: ["asperge", "petit pois", "fève", "radis", "épinard", "salade", "roquette", "courgette", "artichaut", "carotte", "fraise", "rhubarbe", "oignon nouveau"], proteins: ["volaille", "poulet", "agneau", "œuf", "oeuf", "saumon", "truite", "chèvre", "burrata"], mood: "Assiettes printanières & herbes fraîches" },
@@ -643,7 +626,7 @@
       let score = 10 + Math.random() * 14;
       const reasons = [];
 
-      // Gestion fine de la saisonnalité (évite les salades/plats froids en hiver et plats lourds/mijotés comme le couscous en été)
+      // Saisonnalité : évite les salades/plats froids en hiver et les plats lourds (couscous, raclette, etc.) en été
       const isColdSummerDish = /salade|gaspacho|taboulé|taboule|burrata|tartare|ceviche|poke/i.test(fullText) || cats.includes("été");
       const isHeavyWinterDish = /couscous|raclette|tartiflette|fondue|pot-au-feu|pot au feu|cassoulet|blanquette|bourguignon|gratin/i.test(fullText) || cats.includes("hiver");
 
@@ -699,7 +682,6 @@
         score -= 60;
       }
 
-      // Évite les recettes cuisinées récemment (jusqu'à 3 semaines précédentes et la semaine suivante)
       for (const delta of [-21, -14, -7, 7]) {
         const neighborIso = toIsoDate(addDaysToIso(weekMondayIso, delta));
         const neighborPlan = state.weeklyPlans[neighborIso] || {};
@@ -802,8 +784,8 @@
     }, null, 2);
 
     const state = {
+      isMobileDevice: detectIsMobileDevice(),
       isMobileLandscape: false,
-      forceLandscapeMode: false,
       activeTab: "planning",
       selectedWeekMonday: CURRENT_MONDAY_ISO,
       shoppingWeek1Monday: CURRENT_MONDAY_ISO,
@@ -1307,36 +1289,13 @@
       showToast(`${state.shoppingList.length} article(s) préparés par rayon !`);
     }
 
-    function getTodayCookContext() {
-      const now = new Date();
-      const todayMonday = toIsoDate(getMondayOfDate(now));
-      const jsDay = now.getDay();
-      const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
-      const preferredSlot = now.getHours() < 15 ? "lunch" : "dinner";
-      const fallbackSlot = preferredSlot === "lunch" ? "dinner" : "lunch";
-      const plan = state.weeklyPlans[todayMonday] || {};
-
-      const prefEntry = plan[`${dayIndex}-${preferredSlot}`];
-      if (prefEntry?.recipeId) {
-        const rec = state.recipes.find((r) => r.id === prefEntry.recipeId);
-        if (rec) return { recipe: rec, guests: prefEntry.guests || 4, dayIndex, slotKey: preferredSlot };
-      }
-
-      const fbEntry = plan[`${dayIndex}-${fallbackSlot}`];
-      if (fbEntry?.recipeId) {
-        const rec = state.recipes.find((r) => r.id === fbEntry.recipeId);
-        if (rec) return { recipe: rec, guests: fbEntry.guests || 4, dayIndex, slotKey: fallbackSlot };
-      }
-
-      return { recipe: null, guests: 4, dayIndex, slotKey: preferredSlot };
-    }
-
     // =========================================================================
     // 6. RENDU DES VUES (EN-TÊTE, PLANNING, RECETTES, COURSES, MODALES)
     // =========================================================================
     function renderHeader() {
       const uncheckedCount = state.shoppingList.filter((i) => !i.checked).length;
       const isLandscape = state.isMobileLandscape;
+      const isMobile = state.isMobileDevice;
 
       const tabs = [
         { id: "planning", label: "Planning", icon: "📅" },
@@ -1390,13 +1349,15 @@
                 data-action="open-sync"
                 title="Synchronisation Foyer & Paramètres"
                 aria-label="Synchronisation Foyer & Paramètres"
-                class="h-9 w-9 sm:w-auto sm:h-10 sm:px-3 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                class="h-9 w-9 ${isMobile ? "" : "sm:w-auto sm:h-10 sm:px-3"} rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition"
               >
-                <span class="hidden sm:inline-block w-2 h-2 rounded-full ${
-                  state.syncStatus === "connected" ? "bg-emerald-500" : state.syncStatus === "error" ? "bg-rose-500" : "bg-indigo-400"
-                }"></span>
-                <span class="hidden md:inline">${escapeHtml(state.householdCode)}</span>
-                <span class="md:hidden text-base sm:text-xs">⚙️</span>
+                ${isMobile ? `<span class="text-base">⚙️</span>` : `
+                  <span class="hidden sm:inline-block w-2 h-2 rounded-full ${
+                    state.syncStatus === "connected" ? "bg-emerald-500" : state.syncStatus === "error" ? "bg-rose-500" : "bg-indigo-400"
+                  }"></span>
+                  <span class="hidden md:inline">${escapeHtml(state.householdCode)}</span>
+                  <span class="md:hidden text-base sm:text-xs">⚙️</span>
+                `}
               </button>
             </div>
           </div>
@@ -1414,11 +1375,12 @@
       const todayIso = toIsoDate(new Date());
       const weekTitleLabel = formatWeekLabel(state.selectedWeekMonday);
       const isLandscape = state.isMobileLandscape;
+      const isMobile = state.isMobileDevice;
 
       return `
         <section class="landscape-section-pad max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade">
           <div class="no-print glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2 mb-3 flex-nowrap" : "p-2.5 sm:p-4 mb-5 flex-wrap"} shadow-sm flex items-center justify-between gap-2">
-            <div class="flex items-center h-9 sm:h-10 rounded-xl border border-indigo-200 bg-white shadow-xs ${isLandscape ? "w-auto min-w-[240px] max-w-[300px]" : "w-full sm:w-auto sm:min-w-[330px] sm:max-w-[400px]"} overflow-hidden">
+            <div class="flex items-center h-9 sm:h-10 rounded-xl border border-indigo-200 bg-white shadow-xs ${isLandscape ? "w-auto min-w-[230px] max-w-[290px]" : "w-full sm:w-auto sm:min-w-[330px] sm:max-w-[400px]"} overflow-hidden">
               <button data-action="prev-week" title="Semaine précédente" class="h-full px-2 sm:px-3 text-indigo-700 hover:bg-indigo-50 font-bold text-xs sm:text-sm transition shrink-0">◀</button>
               <select id="week-selector" class="h-full flex-1 min-w-0 bg-transparent text-[11px] sm:text-sm font-semibold text-slate-800 px-1 focus:outline-none truncate">
                 ${weekOptions.map((w) => `<option value="${w}" ${w === state.selectedWeekMonday ? "selected" : ""}>${formatWeekLabel(w)}</option>`).join("")}
@@ -1453,9 +1415,9 @@
                 </span>
               `}
 
-              <button data-action="autofill-dinners" title="Compléter automatiquement les soirs" aria-label="Compléter automatiquement les soirs" class="h-9 ${isLandscape ? "px-2.5" : "w-9"} sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
+              <button data-action="autofill-dinners" title="Compléter automatiquement les soirs (≤ 30 min)" aria-label="Compléter automatiquement les soirs" class="h-9 w-9 ${isMobile ? "" : "sm:w-auto sm:h-10 sm:px-3.5"} rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
                 <span>✨</span>
-                <span class="${isLandscape ? "inline" : "hidden sm:inline"}">Soirs auto</span>
+                ${isMobile ? "" : `<span class="hidden sm:inline">Soirs auto</span>`}
               </button>
             </div>
           </div>
@@ -1729,6 +1691,7 @@
       const checkedItems = state.shoppingList.filter((i) => i.checked).length;
       const remainingItems = totalItems - checkedItems;
       const isLandscape = state.isMobileLandscape;
+      const isMobile = state.isMobileDevice;
 
       const grouped = {};
       AISLE_ORDER.forEach((a) => { grouped[a] = []; });
@@ -1748,33 +1711,33 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               ${totalItems > 0 ? `
-                <button data-action="open-store-mode" title="Mode Magasin" aria-label="Mode Magasin" class="h-9 sm:h-10 ${isLandscape ? "px-3" : "w-10"} sm:w-auto sm:px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-200 flex items-center justify-center gap-2">
+                <button data-action="open-store-mode" title="Mode Magasin" aria-label="Mode Magasin" class="h-9 sm:h-10 w-10 ${isMobile ? "" : "sm:w-auto sm:px-4"} rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs sm:text-sm font-bold shadow-md shadow-indigo-200 flex items-center justify-center gap-2">
                   <span>🛍️</span>
-                  <span class="${isLandscape ? "inline" : "hidden sm:inline"}">Mode Magasin</span>
+                  ${isMobile ? "" : `<span class="hidden sm:inline">Mode Magasin</span>`}
                 </button>
-                <button data-action="save-shopping-for-store" title="Sauvegarder" aria-label="Sauvegarder" class="h-9 sm:h-10 ${isLandscape ? "px-3" : "w-10"} sm:w-auto sm:px-3.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5">
+                <button data-action="save-shopping-for-store" title="Sauvegarder" aria-label="Sauvegarder" class="h-9 sm:h-10 w-10 ${isMobile ? "" : "sm:w-auto sm:px-3.5"} rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5">
                   <span>💾</span>
-                  <span class="${isLandscape ? "inline" : "hidden sm:inline"}">Sauvegarder</span>
+                  ${isMobile ? "" : `<span class="hidden sm:inline">Sauvegarder</span>`}
                 </button>
                 ${state.confirmClearShopping ? `
                   <div class="flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2 py-1 rounded-xl">
                     <button data-action="confirm-clear-shopping" title="Confirmer le vidage" aria-label="Confirmer le vidage" class="h-8 px-2.5 rounded-lg bg-rose-600 text-white text-xs font-bold">
-                      ✓ <span class="hidden sm:inline">Vider</span>
+                      ✓ ${isMobile ? "" : `<span class="hidden sm:inline">Vider</span>`}
                     </button>
                     <button data-action="cancel-clear-shopping" title="Annuler" aria-label="Annuler" class="h-8 px-2 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">
                       ✕
                     </button>
                   </div>
                 ` : `
-                  <button data-action="ask-clear-shopping" title="Vider la liste" aria-label="Vider la liste" class="h-9 sm:h-10 w-9 sm:w-auto sm:px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-sm font-semibold flex items-center justify-center gap-1.5 transition">
+                  <button data-action="ask-clear-shopping" title="Vider la liste" aria-label="Vider la liste" class="h-9 sm:h-10 w-9 ${isMobile ? "" : "sm:w-auto sm:px-3"} rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 text-sm font-semibold flex items-center justify-center gap-1.5 transition">
                     <span>🗑️</span>
-                    <span class="hidden sm:inline">Vider</span>
+                    ${isMobile ? "" : `<span class="hidden sm:inline">Vider</span>`}
                   </button>
                 `}
               ` : ""}
-              <button data-action="toggle-shop-meal-panel" title="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" aria-label="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" class="h-9 sm:h-10 ${isLandscape ? "px-3" : "w-10"} sm:w-auto sm:px-3.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5">
+              <button data-action="toggle-shop-meal-panel" title="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" aria-label="${state.shoppingMealSelectorExpanded ? "Masquer la sélection des menus" : "Afficher la sélection des menus"}" class="h-9 sm:h-10 w-10 ${isMobile ? "" : "sm:w-auto sm:px-3.5"} rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5">
                 <span>${state.shoppingMealSelectorExpanded ? "📋" : "🍽️"}</span>
-                <span class="${isLandscape ? "inline" : "hidden sm:inline"}">${state.shoppingMealSelectorExpanded ? "Masquer repas" : "Choisir repas"}</span>
+                ${isMobile ? "" : `<span class="hidden sm:inline">${state.shoppingMealSelectorExpanded ? "Masquer repas" : "Choisir repas"}</span>`}
               </button>
             </div>
           </div>
@@ -2440,6 +2403,8 @@ service cloud.firestore {
       const root = document.getElementById("app");
       if (!root) return;
 
+      document.body.classList.toggle("is-mobile-device", !!state.isMobileDevice);
+
       const prevStepsPane = document.getElementById("cook-steps-pane");
       const prevCookRoot = document.getElementById("cook-scroll-root");
       const savedStepsScroll = prevStepsPane ? prevStepsPane.scrollTop : null;
@@ -2575,7 +2540,6 @@ service cloud.firestore {
 
               const pool = state.recipes.filter((r) => !usedRecipes.has(r.id));
               const candidatesSource = pool.length > 0 ? pool : state.recipes;
-              // Critère soir auto : privilégier strictement les recettes rapides <= 30 min (avec repli si le catalogue en manque)
               const fastEveningPool = candidatesSource.filter((r) => (Number(r.prepTime) || 30) <= 30);
               const effectiveCandidates = fastEveningPool.length > 0 ? fastEveningPool : candidatesSource;
 
@@ -2760,23 +2724,6 @@ service cloud.firestore {
               guests: customGuests,
               checkedSteps: {}
             };
-            render();
-          } else if (action === "open-today-cook-picker") {
-            const todayMondayIso = toIsoDate(getMondayOfDate(new Date()));
-            const dayIndex = Number(el.getAttribute("data-day"));
-            const slotKey = el.getAttribute("data-slot");
-            state.selectedWeekMonday = todayMondayIso;
-            state.modal = {
-              type: "pickMeal",
-              weekMonday: todayMondayIso,
-              dayIndex,
-              slotKey,
-              search: "",
-              categoryFilter: "Toutes",
-              guests: 4,
-              suggestions: buildSmartMealSuggestions(todayMondayIso, dayIndex, slotKey)
-            };
-            showToast(`Choisissez la recette à préparer pour ce ${slotKey === "lunch" ? "midi" : "soir"} !`);
             render();
           } else if (action === "close-cook") {
             state.cookOverlay = null;
@@ -2965,26 +2912,23 @@ service cloud.firestore {
             state.savedShoppingLists = [snapshot, ...(state.savedShoppingLists || [])];
             await persistState(true);
             showToast("Liste sauvegardée et synchronisée pour le magasin !");
-          } else if (action === "toggle-rotation-mode") {
-            state.forceLandscapeMode = !state.forceLandscapeMode;
-            if (state.forceLandscapeMode) {
-              document.body.classList.add("force-landscape-view");
-              try {
-                if (screen.orientation && screen.orientation.lock) {
-                  await screen.orientation.lock("landscape").catch(() => {});
-                }
-              } catch {}
-              showToast("Affichage paysage activé");
-            } else {
-              document.body.classList.remove("force-landscape-view");
-              try {
-                if (screen.orientation && screen.orientation.unlock) {
-                  screen.orientation.unlock();
-                }
-              } catch {}
-              showToast("Affichage automatique rétabli");
+          } else if (action === "load-saved-shopping") {
+            const id = el.getAttribute("data-id");
+            const saved = (state.savedShoppingLists || []).find((s) => s.id === id);
+            if (saved) {
+              state.shoppingList = JSON.parse(JSON.stringify(saved.items || []));
+              state.storeOverlay = {
+                hideChecked: false,
+                activeSavedId: saved.id,
+                listTitle: saved.name
+              };
+              requestStoreWakeLock();
+              render();
             }
-            state.isMobileLandscape = detectMobileLandscape();
+          } else if (action === "delete-saved-shopping") {
+            const id = el.getAttribute("data-id");
+            state.savedShoppingLists = (state.savedShoppingLists || []).filter((s) => s.id !== id);
+            await persistState(true);
             render();
           } else if (action === "open-sync") {
             state.modal = { type: "sync", notice: "", syncDiagnostic: "", geminiTestResult: "", geminiTestOk: false, testingGemini: false };
@@ -3212,8 +3156,10 @@ service cloud.firestore {
     // 8. CONFIGURATION PWA, ORIENTATION & INITIALISATION
     // =========================================================================
     function handleOrientationResize() {
+      const nextMobile = detectIsMobileDevice();
       const nextLandscape = detectMobileLandscape();
-      if (nextLandscape !== state.isMobileLandscape) {
+      if (nextMobile !== state.isMobileDevice || nextLandscape !== state.isMobileLandscape) {
+        state.isMobileDevice = nextMobile;
         state.isMobileLandscape = nextLandscape;
         render();
       }
@@ -3260,9 +3206,10 @@ service cloud.firestore {
               { src: iconPng, sizes: "512x512", type: "image/png", purpose: "any maskable" }
             ]
           };
-          const blob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
           const manifestLink = document.getElementById("pwa-manifest-link");
-          if (manifestLink) manifestLink.href = URL.createObjectURL(blob);
+          if (manifestLink) {
+            manifestLink.href = `data:application/manifest+json,${encodeURIComponent(JSON.stringify(manifestObj))}`;
+          }
         }
       } catch {}
     }
@@ -3273,6 +3220,14 @@ service cloud.firestore {
       setTimeout(handleOrientationResize, 120);
       setTimeout(handleOrientationResize, 350);
     });
+    if (window.matchMedia) {
+      const landscapeMq = window.matchMedia("(orientation: landscape)");
+      if (landscapeMq.addEventListener) {
+        landscapeMq.addEventListener("change", handleOrientationResize);
+      } else if (landscapeMq.addListener) {
+        landscapeMq.addListener(handleOrientationResize);
+      }
+    }
     if (window.visualViewport) {
       window.visualViewport.addEventListener("resize", handleOrientationResize);
     }
@@ -3281,6 +3236,7 @@ service cloud.firestore {
     }
 
     window.addEventListener("load", async () => {
+      state.isMobileDevice = detectIsMobileDevice();
       state.isMobileLandscape = detectMobileLandscape();
       setupPwaSupport();
       render();
