@@ -601,6 +601,33 @@
       return "autre";
     }
 
+    function getRecipeCookWindowCounts() {
+      const counts = {};
+      const now = new Date();
+      now.setHours(12, 0, 0, 0);
+
+      const minDate = new Date(now);
+      minDate.setMonth(minDate.getMonth() - 1);
+
+      const maxDate = new Date(now);
+      maxDate.setDate(maxDate.getDate() + 28);
+
+      Object.entries(state.weeklyPlans || {}).forEach(([mondayIso, plan]) => {
+        if (!plan || typeof plan !== "object") return;
+        Object.entries(plan).forEach(([slotKey, entry]) => {
+          if (!entry?.recipeId) return;
+          const dayIdx = Number(slotKey.split("-")[0]);
+          if (Number.isNaN(dayIdx)) return;
+          const mealDate = addDaysToIso(mondayIso, dayIdx);
+          if (mealDate >= minDate && mealDate <= maxDate) {
+            counts[entry.recipeId] = (counts[entry.recipeId] || 0) + 1;
+          }
+        });
+      });
+
+      return counts;
+    }
+
     const CURRENT_MONDAY_ISO = toIsoDate(getMondayOfDate(new Date()));
 
     function buildWeekOptions(selectedMondayIso) {
@@ -1400,6 +1427,7 @@
       const seasonIcons = { Hiver: "❄️", Printemps: "🌸", Été: "☀️", Automne: "🍂" };
       const curPlan = state.weeklyPlans[state.selectedWeekMonday] || {};
       const plannedCount = Object.values(curPlan).filter((x) => x?.recipeId).length;
+      const cookCounts = getRecipeCookWindowCounts();
       const isCurrentWeek = state.selectedWeekMonday === CURRENT_MONDAY_ISO;
       const todayIso = toIsoDate(new Date());
       const weekTitleLabel = formatWeekLabel(state.selectedWeekMonday);
@@ -1521,8 +1549,20 @@
                           ` : ""}
                         </div>
                         <div class="p-2 flex-1 min-h-0 flex flex-col justify-between gap-1">
-                          <div data-action="open-detail" data-id="${rec.id}" class="text-xs font-bold text-slate-800 hover:text-indigo-700 line-clamp-2 cursor-pointer leading-snug">
-                            ${escapeHtml(rec.title)}
+                          <div class="flex items-start justify-between gap-1.5 min-w-0">
+                            <div data-action="open-detail" data-id="${rec.id}" class="text-xs font-bold text-slate-800 hover:text-indigo-700 line-clamp-2 cursor-pointer leading-snug flex-1 min-w-0">
+                              ${escapeHtml(rec.title)}
+                            </div>
+                            <span
+                              title="Cuisinée ${cookCounts[rec.id] || 0} fois"
+                              class="shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold leading-none ${
+                                (cookCounts[rec.id] || 0) > 0
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-slate-100 text-slate-500"
+                              }"
+                            >
+                              🍳 ${cookCounts[rec.id] || 0}
+                            </span>
                           </div>
                           <div class="flex items-center justify-between pt-1 border-t border-slate-100 shrink-0">
                             <button data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="text-[11px] font-semibold text-slate-400 hover:text-indigo-600">
@@ -1616,6 +1656,7 @@
       const allCats = new Set(["Toutes"]);
       state.recipes.forEach((r) => (r.categories || []).forEach((c) => allCats.add(c)));
       const categories = Array.from(allCats);
+      const cookCounts = getRecipeCookWindowCounts();
 
       const q = (state.recipeSearchFilter || "").trim().toLowerCase();
       const filtered = state.recipes.filter((r) => {
@@ -1674,10 +1715,22 @@
             </div>
           ` : `
             <div class="landscape-recipes-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-              ${filtered.map((rec) => `
+              ${filtered.map((rec) => {
+                const timesCooked = cookCounts[rec.id] || 0;
+                return `
                 <div class="rounded-2xl border border-slate-200/90 bg-white shadow-xs hover:shadow-md hover:border-indigo-300 transition overflow-hidden flex flex-col">
                   <div data-action="open-detail" data-id="${rec.id}" class="landscape-recipe-img relative h-28 bg-slate-100 cursor-pointer">
                     <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/600x360/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
+                    <span
+                      title="Cuisinée ou programmée ${timesCooked} fois sur 1 mois + 4 semaines"
+                      class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-extrabold shadow-xs backdrop-blur-xs ${
+                        timesCooked > 0
+                          ? "bg-amber-500/95 text-white"
+                          : "bg-white/90 text-slate-600"
+                      }"
+                    >
+                      🍳 ${timesCooked}×
+                    </span>
                     <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-slate-900/75 text-white text-[10px] font-bold">
                       ⏱️ ${rec.prepTime || 30}m · 4p
                     </span>
@@ -1702,7 +1755,8 @@
                     </div>
                   </div>
                 </div>
-              `).join("")}
+              `;
+              }).join("")}
             </div>
           `}
         </section>
@@ -1954,6 +2008,7 @@
       if (state.modal.type === "pickMeal") {
         const { dayIndex, slotKey, search, guests, suggestions } = state.modal;
         const slotObj = MEAL_SLOTS.find((s) => s.key === slotKey) || MEAL_SLOTS[0];
+        const cookCounts = getRecipeCookWindowCounts();
         const q = (search || "").trim().toLowerCase();
         const searchMatches = q
           ? state.recipes.filter((r) => r.title.toLowerCase().includes(q) || (r.ingredients || []).some((i) => i.name.toLowerCase().includes(q)))
@@ -1988,17 +2043,21 @@
                       <button data-action="reroll-suggestions" class="text-xs font-semibold text-indigo-600 hover:underline">🔄 Autres idées</button>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 ${state.isMobileLandscape ? "grid-cols-2" : ""} gap-2.5">
-                      ${suggestions.map(({ recipe, reasons }) => `
+                      ${suggestions.map(({ recipe, reasons }) => {
+                        const timesCooked = cookCounts[recipe.id] || 0;
+                        return `
                         <button data-action="assign-meal" data-recipe-id="${recipe.id}" class="p-2.5 rounded-2xl border border-indigo-100 bg-indigo-50/40 hover:bg-indigo-100/70 text-left transition flex items-center gap-3">
                           <img src="${escapeHtml(recipe.image)}" alt="" onerror="this.src='https://placehold.co/120x120/e0e7ff/4338ca?text=Plat'" class="w-12 h-12 rounded-xl object-cover shrink-0" />
                           <div class="min-w-0 flex-1">
                             <div class="text-xs font-bold text-slate-900 line-clamp-2">${escapeHtml(recipe.title)}</div>
                             <div class="flex flex-wrap gap-1 mt-1">
+                              <span class="px-1.5 py-0.5 rounded ${timesCooked > 0 ? "bg-amber-100 text-amber-800 border border-amber-200" : "bg-slate-100 text-slate-600"} text-[10px] font-bold">🍳 ${timesCooked}×</span>
                               ${reasons.map((rs) => `<span class="px-1.5 py-0.5 rounded bg-white text-indigo-700 text-[10px] font-semibold border border-indigo-100">${escapeHtml(rs)}</span>`).join("")}
                             </div>
                           </div>
                         </button>
-                      `).join("")}
+                      `;
+                      }).join("")}
                     </div>
                   </div>
                 ` : ""}
@@ -2006,18 +2065,24 @@
                 <div>
                   <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Toutes les recettes (${searchMatches.length})</div>
                   <div class="space-y-2">
-                    ${searchMatches.map((r) => `
+                    ${searchMatches.map((r) => {
+                      const timesCooked = cookCounts[r.id] || 0;
+                      return `
                       <button data-action="assign-meal" data-recipe-id="${r.id}" class="w-full p-2.5 rounded-xl border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/30 flex items-center justify-between gap-3 text-left transition">
                         <div class="flex items-center gap-3 min-w-0">
                           <img src="${escapeHtml(r.image)}" alt="" onerror="this.src='https://placehold.co/100x100/e0e7ff/4338ca?text=Plat'" class="w-11 h-11 rounded-lg object-cover shrink-0" />
                           <div class="min-w-0">
                             <div class="text-sm font-bold text-slate-800 truncate">${escapeHtml(r.title)}</div>
-                            <div class="text-xs text-slate-400">⏱️ ${r.prepTime || 30} min</div>
+                            <div class="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
+                              <span>⏱️ ${r.prepTime || 30} min</span>
+                              <span class="px-1.5 py-0.2 rounded ${timesCooked > 0 ? "bg-amber-50 text-amber-700 font-bold" : "bg-slate-100 text-slate-500 font-medium"}">🍳 ${timesCooked}×</span>
+                            </div>
                           </div>
                         </div>
                         <span class="px-3 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold shrink-0">Choisir</span>
                       </button>
-                    `).join("")}
+                    `;
+                    }).join("")}
                   </div>
                 </div>
               </div>
@@ -2030,15 +2095,15 @@
         const rec = state.recipes.find((r) => r.id === state.modal.recipeId);
         if (!rec) return "";
         const isEditing = !!state.modal.editing;
+        const timesCooked = getRecipeCookWindowCounts()[rec.id] || 0;
 
         if (isEditing) {
           const ingLines = (rec.ingredients || [])
-            .map((i) => `${formatQty(i.quantity)} ${i.unit} ${i.name}`.trim())
+            .map((i) => `${formatQty(i.quantity)} ${i.unit || ""} ${i.name}`.replace(/\s+/g, " ").trim())
             .join("\n");
           const stepLines = (rec.steps || [])
-            .map((s) => s.text.trim())
+            .map((s) => s.text)
             .join("\n\n");
-
           return `
             <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
               <div onclick="event.stopPropagation()" class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
@@ -2088,6 +2153,9 @@
               <div class="p-4 sm:p-5 overflow-y-auto space-y-4 sm:space-y-5">
                 <div>
                   <div class="flex flex-wrap items-center gap-1.5 mb-2">
+                    <span class="px-2.5 py-0.5 rounded-full ${timesCooked > 0 ? "bg-amber-100 text-amber-800 border border-amber-200" : "bg-slate-100 text-slate-600"} text-xs font-bold">
+                      🍳 Cuisinée ${timesCooked} fois
+                    </span>
                     ${(rec.categories || []).map((c) => `<span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold">${escapeHtml(c)}</span>`).join("")}
                     ${rec.extractionSource ? `<span class="px-2.5 py-0.5 rounded-full ${rec.extractionSource.startsWith("✨") ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"} text-xs font-bold">${escapeHtml(rec.extractionSource)}</span>` : ""}
                   </div>
