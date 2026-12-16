@@ -824,6 +824,7 @@
       geminiApiKey: cleanGeminiApiKeyValue(savedCfg.geminiApiKey || ""),
       geminiModelOverride: savedCfg.geminiModelOverride || "",
       syncStatus: "local",
+      wakeLockStatus: "inactive",
       modal: null,
       pendingDuplicateImport: null,
       cookOverlay: null,
@@ -870,24 +871,138 @@
     let fbUnsubscribe = null;
     let isApplyingRemoteSnapshot = false;
     let lastLocalMutationAt = 0;
-    let wakeLockSentinel = null;
 
-    async function requestStoreWakeLock() {
+    // =========================================================================
+    // GESTION DU VERROU D'ÉCRAN (SCREEN WAKE LOCK + FALLBACK VIDÉO SILENCIEUX)
+    // =========================================================================
+    let wakeLockSentinel = null;
+    let fallbackNoSleepVideo = null;
+
+    function isScreenKeepAwakeNeeded() {
+      return Boolean(
+        (state.cookOverlay && state.cookOverlay.keepScreenAwake !== false) ||
+        (state.storeOverlay && state.storeOverlay.keepScreenAwake !== false)
+      );
+    }
+
+    function startFallbackVideoKeepAwake() {
       try {
-        if ("wakeLock" in navigator && !wakeLockSentinel) {
-          wakeLockSentinel = await navigator.wakeLock.request("screen");
+        if (!fallbackNoSleepVideo) {
+          // Flux MP4 minimaliste 1x1 noir en boucle (empêche la mise en veille sur Android/Chrome si WakeLock est bloqué)
+          const canvas = document.createElement("canvas");
+          canvas.width = 2;
+          canvas.height = 2;
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.fillStyle = "#000000";
+            ctx.fillRect(0, 0, 2, 2);
+          }
+          const video = document.createElement("video");
+          video.setAttribute("playsinline", "");
+          video.setAttribute("muted", "");
+          video.muted = true;
+          video.loop = true;
+          video.style.position = "fixed";
+          video.style.width = "1px";
+          video.style.height = "1px";
+          video.style.opacity = "0.01";
+          video.style.pointerEvents = "none";
+          video.style.bottom = "0";
+          video.style.right = "0";
+          if (canvas.captureStream) {
+            video.srcObject = canvas.captureStream(1);
+          }
+          document.body.appendChild(video);
+          fallbackNoSleepVideo = video;
+        }
+        const playPromise = fallbackNoSleepVideo.play();
+        if (playPromise && typeof playPromise.then === "function") {
+          playPromise.then(() => {
+            if (isScreenKeepAwakeNeeded() && state.wakeLockStatus !== "active") {
+              state.wakeLockStatus = "fallback";
+              render();
+            }
+          }).catch(() => {});
         }
       } catch {}
     }
 
-    function releaseStoreWakeLock() {
+    function stopFallbackVideoKeepAwake() {
       try {
-        if (wakeLockSentinel) {
-          wakeLockSentinel.release();
+        if (fallbackNoSleepVideo) {
+          fallbackNoSleepVideo.pause();
+          if (fallbackNoSleepVideo.srcObject) {
+            fallbackNoSleepVideo.srcObject.getTracks().forEach((t) => t.stop());
+            fallbackNoSleepVideo.srcObject = null;
+          }
+          fallbackNoSleepVideo.remove();
+          fallbackNoSleepVideo = null;
+        }
+      } catch {}
+    }
+
+    async function acquireScreenWakeLock(notifyOnFail = false) {
+      if (!isScreenKeepAwakeNeeded()) {
+        state.wakeLockStatus = "inactive";
+        stopFallbackVideoKeepAwake();
+        return false;
+      }
+
+      // 1. Tentative via l'API officielle Screen Wake Lock
+      if ("wakeLock" in navigator && typeof navigator.wakeLock.request === "function") {
+        try {
+          if (wakeLockSentinel && !wakeLockSentinel.released) {
+            state.wakeLockStatus = "active";
+            return true;
+          }
+          wakeLockSentinel = await navigator.wakeLock.request("screen");
+          state.wakeLockStatus = "active";
+          render();
+          wakeLockSentinel.addEventListener("release", () => {
+            wakeLockSentinel = null;
+            if (isScreenKeepAwakeNeeded()) {
+              state.wakeLockStatus = "fallback";
+              startFallbackVideoKeepAwake();
+              render();
+            } else {
+              state.wakeLockStatus = "inactive";
+            }
+          });
+          return true;
+        } catch {
           wakeLockSentinel = null;
         }
-      } catch {}
+      }
+
+      // 2. Fallback universel (si WakeLock est refusé par une iframe, une WebView ou un réglage tablette)
+      state.wakeLockStatus = "fallback";
+      startFallbackVideoKeepAwake();
+      if (notifyOnFail) {
+        showToast("🔆 Maintien écran activé (mode compatibilité tablette).");
+      }
+      render();
+      return true;
     }
+
+    async function releaseScreenWakeLock() {
+      if (isScreenKeepAwakeNeeded()) {
+        return;
+      }
+      if (wakeLockSentinel) {
+        try {
+          await wakeLockSentinel.release();
+        } catch {}
+        wakeLockSentinel = null;
+      }
+      stopFallbackVideoKeepAwake();
+      state.wakeLockStatus = "inactive";
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && isScreenKeepAwakeNeeded()) {
+        acquireScreenWakeLock(false);
+      }
+    });
 
     function waitForFirebaseSdk(timeoutMs = 3500) {
       if (window.__FB_SDK__) return Promise.resolve(window.__FB_SDK__);
@@ -1054,22 +1169,18 @@
     function guessAisle(ingredientName) {
       const n = String(ingredientName || "").toLowerCase();
 
-      // 1. Conserves & Bocaux (toute conserve, en boîte, en bocal, maïs, préparations de tomates en boîte/tube, etc.)
       if (/\bconserver?\b|en\s+conserve|en\s+bo[îi]te|\bbo[îi]te\b\s+(?:de|d')|en\s+bocal|\bbocal\b\s+(?:de|d')|ma[ïi]s\s+(?:doux|en\s+conserve|en\s+bo[îi]te)|\bma[ïi]s\b|concentr[ée]\s+de\s+tomate|coulis\s+de\s+tomate|pur[ée]e\s+de\s+tomate|pulpe\s+de\s+tomate|chaire?\s+de\s+tomates?|tomates?\s+pel[ée]es?|tomates?\s+concass[ée]es?|conserve\s+de\s+tomates?|mac[ée]doine|ratatouille\s+en\s+(?:conserve|bocal)|olives?\s+en\s+(?:bocal|conserve)|cornichons?|c[âa]pres?/.test(n)) {
         return "Conserves & Bocaux";
       }
 
-      // 2. Sauces, condiments, épices & bouillons
       if (/sauce|soja|pesto|moutarde|vinaigre|huile|curry|épice|epice|paprika|cumin|curcuma|cannelle|sel|poivre|miel|teriyaki|bouillon|ketchup|mayonnaise|harissa|nuoc|tahini|tabasco/.test(n)) {
         return "Sauces & Condiments";
       }
 
-      // 3. Boucherie, volaille, charcuterie & poissonnerie
       if (/poulet|dinde|bœuf|boeuf|porc|lardon|jambon|saucisse|canard|agneau|veau|saumon|cabillaud|thon|crevette|lieu\s+(?:noir|jaune)|\blieu\b|colin|merlu|dorade|daurade|\bbar\b|maquereau|sardine|sole|limande|[ée]glefin|haddock|turbot|lotte|rouget|truite|moule|saint[- ]jacques|calamar|encornet|poisson|steak|hach[ée]|merguez|chorizo|bacon|filet\s+mignon|escalope/.test(n)) {
         return "Boucherie & Poissonnerie";
       }
 
-      // 4. Crèmerie & œufs (hors lait de coco)
       if (/lait\s+de\s+coco/.test(n)) {
         return "Épicerie & Pâtes";
       }
@@ -1077,17 +1188,14 @@
         return "Crèmerie & Œufs";
       }
 
-      // 5. Boulangerie & frais
       if (/pain|tortilla|brioche|gnocchi|pâte\s+feuilletée|pate\s+feuilletee|pâte\s+brisée|pate\s+brisee|pâte\s+sablée|galette|baguette|wrap/.test(n)) {
         return "Boulangerie & Frais";
       }
 
-      // 6. Épicerie, féculents & pâtisserie
       if (/riz|pâte|pate|nouille|spaghetti|penne|tagliatelle|rigatoni|fusilli|farfalle|macaroni|coquillette|linguine|lasagne|orzo|ravioli|tortellini|vermicelle|udon|farine|sucre|cassonade|vergeoise|levure|maïzena|maizena|lentille|pois\s+chiche|haricot\s+rouge|haricot\s+blanc|semoule|quinoa|boulgour|couscous|polenta|chapelure|amande|noisette|pignon|sésame|sesame|chocolat|cacao/.test(n)) {
         return "Épicerie & Pâtes";
       }
 
-      // 7. Boissons
       if (/\beau\b|jus\s+de|vin\s+blanc|vin\s+rouge|bière|biere|cidre|sirop|café|cafe|\bthé\b|\bthe\b|infusion/.test(n)) {
         return "Boissons";
       }
@@ -1152,7 +1260,6 @@
         normalizedUnit = "c. à café";
       }
 
-      // Regroupement tête d'ail = gousse d'ail (1 pour 1, sans calcul)
       if (/^(?:tetes?\s+d['’]ail|gousses?\s+d['’]ail|ail(?:\s+frais|\s+rose|\s+blanc)?)$/.test(norm)) {
         return {
           name: "Gousses d'ail",
@@ -1162,7 +1269,6 @@
         };
       }
 
-      // Regroupement salade en sachet / salade verte / laitue -> Salade
       if (/^(?:salade\s+en\s+sachet|sachet\s+de\s+salade|salade\s+verte|salade|melange\s+de\s+salade|laitue)$/.test(norm)) {
         return {
           name: "Salade",
@@ -2530,6 +2636,38 @@ service cloud.firestore {
       return "";
     }
 
+    function renderWakeLockPushButton(overlayObj) {
+      const desiredOn = overlayObj ? overlayObj.keepScreenAwake !== false : false;
+      const isFallback = desiredOn && state.wakeLockStatus === "fallback";
+
+      const btnBg = desiredOn
+        ? "bg-emerald-950/90 border-emerald-500/80 text-emerald-200 shadow-inner"
+        : "bg-slate-800/90 border-slate-600/80 text-slate-300";
+
+      const knobTranslate = desiredOn ? "translate-x-4 bg-emerald-400" : "translate-x-0 bg-slate-400";
+      const statusText = desiredOn
+        ? (isFallback ? "Écran actif (compat.)" : "Écran allumé")
+        : "Maintien écran";
+      const stateBadge = desiredOn ? "ON" : "OFF";
+
+      return `
+        <button
+          type="button"
+          role="switch"
+          aria-checked="${desiredOn}"
+          data-action="toggle-wake-lock-switch"
+          title="${desiredOn ? "Maintien activé — Appuyer pour revenir à la veille normale" : "Maintien désactivé — Appuyer pour garder l'écran allumé"}"
+          class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl border ${btnBg} text-[11px] sm:text-xs font-bold flex items-center gap-2 shrink-0 active:scale-95 transition select-none cursor-pointer"
+        >
+          <span class="relative inline-flex items-center w-8 h-4 rounded-full bg-slate-950/70 p-0.5 border border-white/15 shrink-0">
+            <span class="w-3 h-3 rounded-full transition-transform duration-200 ${knobTranslate}"></span>
+          </span>
+          <span class="hidden sm:inline whitespace-nowrap">${statusText}</span>
+          <span class="sm:hidden whitespace-nowrap">${desiredOn ? "🔆" : "💤"} ${stateBadge}</span>
+        </button>
+      `;
+    }
+
     function renderCookOverlay() {
       if (!state.cookOverlay) return "";
       const rec = state.recipes.find((r) => r.id === state.cookOverlay.recipeId);
@@ -2544,11 +2682,16 @@ service cloud.firestore {
             <div class="min-w-0 flex items-center gap-2.5">
               ${isLandscape ? `<span class="px-2 py-0.5 rounded-lg bg-indigo-600/30 border border-indigo-500/40 text-[10px] font-bold text-indigo-300 uppercase shrink-0">👨‍🍳 Cuisine</span>` : ""}
               <div class="min-w-0">
-                ${isLandscape ? "" : `<div class="text-xs font-bold text-indigo-400 uppercase tracking-wider">Mode Cuisine</div>`}
+                ${isLandscape ? "" : `
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-xs font-bold text-indigo-400 uppercase tracking-wider">Mode Cuisine</span>
+                  </div>
+                `}
                 <h2 class="font-extrabold text-sm sm:text-lg truncate">${escapeHtml(rec.title)}</h2>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
+              ${renderWakeLockPushButton(state.cookOverlay)}
               <select id="cook-guests-select" class="h-9 sm:h-10 rounded-xl bg-slate-800 border border-slate-700 px-2.5 sm:px-3 text-xs sm:text-sm font-bold text-white">
                 ${[1, 2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}" ${n === guests ? "selected" : ""}>${n} pers.</option>`).join("")}
               </select>
@@ -2632,11 +2775,18 @@ service cloud.firestore {
               <div class="flex items-center gap-2.5 min-w-0">
                 ${isLandscape ? `<span class="text-xs font-bold uppercase tracking-wider text-indigo-200 shrink-0">🛍️ Magasin ·</span>` : ""}
                 <div class="min-w-0">
-                  ${isLandscape ? "" : `<div class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">🛍️ Mode Magasin</div>`}
+                  ${isLandscape ? "" : `
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">🛍️ Mode Magasin</span>
+                    </div>
+                  `}
                   <h2 class="font-extrabold text-sm sm:text-lg truncate">${escapeHtml(listTitle || "Courses")} · ${remaining} restant(s)</h2>
                 </div>
               </div>
-              <button data-action="close-store-mode" class="h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold shrink-0">Fermer</button>
+              <div class="flex items-center gap-2 shrink-0">
+                ${renderWakeLockPushButton(state.storeOverlay)}
+                <button data-action="close-store-mode" class="h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold shrink-0">Fermer</button>
+              </div>
             </div>
             <div class="max-w-4xl mx-auto mt-2">
               <div class="h-1.5 sm:h-2 rounded-full bg-indigo-950/40 overflow-hidden">
@@ -2659,7 +2809,7 @@ service cloud.firestore {
             </div>
           </div>
 
-          <div class="flex-1 overflow-y-auto p-3 sm:p-4 max-w-4xl mx-auto w-full">
+          <div id="store-scroll-pane" class="flex-1 overflow-y-auto p-3 sm:p-4 max-w-4xl mx-auto w-full">
             <div class="landscape-store-grid space-y-4">
               ${AISLE_ORDER.filter((a) => grouped[a].length > 0).map((aisle) => `
                 <div class="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
@@ -2701,8 +2851,10 @@ service cloud.firestore {
 
       const prevStepsPane = document.getElementById("cook-steps-pane");
       const prevCookRoot = document.getElementById("cook-scroll-root");
+      const prevStorePane = document.getElementById("store-scroll-pane");
       const savedStepsScroll = prevStepsPane ? prevStepsPane.scrollTop : null;
       const savedRootScroll = prevCookRoot ? prevCookRoot.scrollTop : null;
+      const savedStoreScroll = prevStorePane ? prevStorePane.scrollTop : null;
 
       let mainHtml = "";
       if (state.activeTab === "planning") mainHtml = renderPlanningView();
@@ -2733,6 +2885,10 @@ service cloud.firestore {
       if (savedRootScroll !== null) {
         const nextCookRoot = document.getElementById("cook-scroll-root");
         if (nextCookRoot) nextCookRoot.scrollTop = savedRootScroll;
+      }
+      if (savedStoreScroll !== null) {
+        const nextStorePane = document.getElementById("store-scroll-pane");
+        if (nextStorePane) nextStorePane.scrollTop = savedStoreScroll;
       }
 
       bindEvents();
@@ -3006,8 +3162,26 @@ service cloud.firestore {
             state.cookOverlay = {
               recipeId: el.getAttribute("data-id"),
               guests: customGuests,
-              checkedSteps: {}
+              checkedSteps: {},
+              keepScreenAwake: true
             };
+            acquireScreenWakeLock(false);
+            render();
+          } else if (action === "toggle-wake-lock-switch") {
+            const targetOverlay = state.cookOverlay || state.storeOverlay;
+            if (!targetOverlay) {
+              return;
+            }
+            const nextState = !(targetOverlay.keepScreenAwake !== false);
+            targetOverlay.keepScreenAwake = nextState;
+
+            if (nextState) {
+              await acquireScreenWakeLock(false);
+              showToast("🔆 Maintien de l'écran allumé activé (ON).");
+            } else {
+              await releaseScreenWakeLock();
+              showToast("💤 Maintien de l'écran désactivé (OFF).");
+            }
             render();
           } else if (action === "open-today-cook-picker") {
             const todayMondayIso = toIsoDate(getMondayOfDate(new Date()));
@@ -3027,6 +3201,7 @@ service cloud.firestore {
             render();
           } else if (action === "close-cook") {
             state.cookOverlay = null;
+            releaseScreenWakeLock();
             render();
           } else if (action === "toggle-cook-step" && state.cookOverlay) {
             const idx = el.getAttribute("data-idx");
@@ -3086,13 +3261,14 @@ service cloud.firestore {
             state.storeOverlay = {
               hideChecked: false,
               activeSavedId: null,
-              listTitle: "Courses en cours"
+              listTitle: "Courses en cours",
+              keepScreenAwake: true
             };
-            requestStoreWakeLock();
+            acquireScreenWakeLock(false);
             render();
           } else if (action === "close-store-mode") {
             state.storeOverlay = null;
-            releaseStoreWakeLock();
+            releaseScreenWakeLock();
             render();
           } else if (action === "toggle-store-hide-checked" && state.storeOverlay) {
             state.storeOverlay.hideChecked = !state.storeOverlay.hideChecked;
@@ -3224,9 +3400,10 @@ service cloud.firestore {
               state.storeOverlay = {
                 hideChecked: false,
                 activeSavedId: found.id,
-                listTitle: found.name
+                listTitle: found.name,
+                keepScreenAwake: true
               };
-              requestStoreWakeLock();
+              acquireScreenWakeLock(false);
               await persistState(true);
               render();
             }
