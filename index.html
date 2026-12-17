@@ -15,6 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <style>
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -82,14 +83,6 @@
       .no-print { display: none !important; }
       .print-only { display: block !important; }
       #print-week-sheet { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
-      #print-recipe-sheet {
-        width: 100% !important;
-        max-width: none !important;
-        margin: 0 !important;
-        padding: 2mm !important;
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
-      }
     }
   </style>
 </head>
@@ -345,22 +338,21 @@
       return /!\[?image\s*\d*\]?\s*[:\-–]?\s*au\s+travail\s*,?\s*chef\s*!?/i.test(s) || /^au\s+travail\s*,?\s*chef\s*!?$/i.test(s) || /^!\[image\b/i.test(s);
     }
 
-    function extractStepTitle(stepText, fallbackIndex = 0) {
-      const raw = String(stepText || "").trim();
-      if (!raw) return `Étape ${fallbackIndex + 1}`;
-      const boldTitleMatch = raw.match(/^\*\*(.+?)\*\*\s*(?:\r?\n|$)/);
-      if (boldTitleMatch) return boldTitleMatch[1].trim();
-      const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      if (lines.length > 0) {
-        const firstClean = lines[0].replace(/^[•\-*\s]+/, "").replace(/\*+/g, "").trim();
-        return firstClean.length <= 70 ? firstClean : `${firstClean.slice(0, 67)}...`;
-      }
-      return `Étape ${fallbackIndex + 1}`;
+    function toPdfSafeText(str) {
+      return String(str || "")
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/[\u201C\u201D]/g, '"')
+        .replace(/\u2013|\u2014/g, "-")
+        .replace(/\u2026/g, "...")
+        .replace(/\u00A0/g, " ")
+        .trim();
     }
 
-    function formatStepBulletsHtml(stepText) {
+    function parseStepIntoBullets(stepText, fallbackIndex = 0) {
       const raw = String(stepText || "").trim();
-      if (!raw || isBogusStepLine(raw)) return "";
+      if (!raw || isBogusStepLine(raw)) {
+        return { title: "", bullets: [] };
+      }
       let title = "";
       let body = raw;
       const boldTitleMatch = raw.match(/^\*\*(.+?)\*\*\s*(?:\r?\n|$)([\s\S]*)$/);
@@ -391,13 +383,372 @@
           .forEach((b) => bullets.push(b));
       }
 
-      const titleHtml = title && !isBogusStepLine(title)
-        ? `<div class="font-extrabold text-slate-950 mb-1.5 leading-snug">${escapeHtml(title)}</div>`
-        : "";
-      if (!bullets.length) {
-        return titleHtml || `<div class="flex items-start gap-2 leading-relaxed"><span class="text-indigo-500 font-bold select-none shrink-0">•</span><span>${escapeHtml(raw.replace(/\*+/g, ""))}</span></div>`;
+      if (!bullets.length && !title) {
+        bullets.push(raw.replace(/\*+/g, "").trim());
       }
-      return `${titleHtml}<div class="space-y-1.5">${bullets.map((b) => `<div class="flex items-start gap-2 leading-relaxed"><span class="text-indigo-500 font-bold select-none shrink-0">•</span><span>${escapeHtml(b)}</span></div>`).join("")}</div>`;
+      return {
+        title: isBogusStepLine(title) ? "" : title,
+        bullets: bullets.length ? bullets : (title ? [title] : [`Étape ${fallbackIndex + 1}`])
+      };
+    }
+
+    async function loadImageDataUrlForPdf(imageUrl) {
+      if (!imageUrl || typeof imageUrl !== "string") return null;
+      return new Promise((resolve) => {
+        try {
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          const timer = setTimeout(() => resolve(null), 3500);
+          img.onload = () => {
+            clearTimeout(timer);
+            try {
+              const canvas = document.createElement("canvas");
+              const maxW = 900;
+              const maxH = 540;
+              let w = img.naturalWidth || img.width || 600;
+              let h = img.naturalHeight || img.height || 360;
+              const scale = Math.min(1, maxW / w, maxH / h);
+              w = Math.max(1, Math.round(w * scale));
+              h = Math.max(1, Math.round(h * scale));
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext("2d");
+              if (!ctx) return resolve(null);
+              ctx.fillStyle = "#eef2ff";
+              ctx.fillRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve({ dataUrl: canvas.toDataURL("image/jpeg", 0.85), format: "JPEG", width: w, height: h });
+            } catch {
+              resolve(null);
+            }
+          };
+          img.onerror = () => {
+            clearTimeout(timer);
+            resolve(null);
+          };
+          img.src = imageUrl;
+        } catch {
+          resolve(null);
+        }
+      });
+    }
+
+    async function generateRecipePdf(recipe) {
+      if (!recipe) return;
+      const jsPdfLib = window.jspdf && window.jspdf.jsPDF;
+      if (!jsPdfLib) {
+        showToast("Bibliothèque PDF indisponible pour le moment.", "amber");
+        return;
+      }
+
+      showToast("Génération du PDF HelloFresh...");
+      const imgAsset = await loadImageDataUrlForPdf(recipe.image);
+
+      const doc = new jsPdfLib({
+        orientation: "landscape",
+        unit: "mm",
+        format: "a4"
+      });
+
+      const pageW = doc.internal.pageSize.getWidth();
+      const pageH = doc.internal.pageSize.getHeight();
+      const margin = 8.5;
+      const usableW = pageW - margin * 2;
+
+      // Palette Popote : indigo (#4f46e5) & violet (#7c3aed), fond lavande clair
+      const brandIndigo = [79, 70, 229];
+      const brandViolet = [124, 58, 237];
+      const brandSoft = [238, 242, 255];
+      const brandBorder = [199, 210, 254];
+      const inkDark = [15, 23, 42];
+      const inkMuted = [71, 85, 105];
+      const cardBg = [255, 255, 255];
+      const cardBorder = [226, 232, 240];
+
+      // Fond général Popote
+      doc.setFillColor(245, 247, 255);
+      doc.rect(0, 0, pageW, pageH, "F");
+
+      // Bandeau supérieur Popote (couleur unie indigo)
+      const headerH = 22;
+      doc.setFillColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
+      doc.roundedRect(margin, margin, usableW, headerH, 3, 3, "F");
+
+      // Pastille marque à gauche
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(margin + 3.5, margin + 4.2, 22, 6.2, 1.5, 1.5, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.2);
+      doc.setTextColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
+      doc.text("POPOTE", margin + 14.5, margin + 8.3, { align: "center" });
+
+      // Titre & sous-titre de la recette
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(14.5);
+      doc.setTextColor(255, 255, 255);
+      const titleLines = doc.splitTextToSize(toPdfSafeText(recipe.title || "Recette"), usableW * 0.68);
+      doc.text(titleLines[0] || "", margin + 28.5, margin + 9.4);
+
+      if (recipe.subtitle) {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(224, 231, 255);
+        const subClipped = doc.splitTextToSize(toPdfSafeText(recipe.subtitle), usableW * 0.72)[0] || "";
+        doc.text(subClipped, margin + 4, margin + 16.5);
+      }
+
+      // Méta-badges à droite du bandeau (Temps & Portions)
+      const servingsCount = recipe.servings || TARGET_HOUSEHOLD_SERVINGS;
+      const prepMinutes = recipe.prepTime || 30;
+      const badgeW = 24;
+      const badgeH = 13;
+      const badgeY = margin + 4.5;
+      const badge2X = pageW - margin - 4 - badgeW;
+      const badge1X = badge2X - 3 - badgeW;
+
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(badge1X, badgeY, badgeW, badgeH, 2, 2, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(6.5);
+      doc.setTextColor(inkMuted[0], inkMuted[1], inkMuted[2]);
+      doc.text("TEMPS", badge1X + badgeW / 2, badgeY + 4.5, { align: "center" });
+      doc.setFontSize(9.5);
+      doc.setTextColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
+      doc.text(`${prepMinutes} min`, badge1X + badgeW / 2, badgeY + 10.3, { align: "center" });
+
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(badge2X, badgeY, badgeW, badgeH, 2, 2, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(6.5);
+      doc.setTextColor(inkMuted[0], inkMuted[1], inkMuted[2]);
+      doc.text("PORTIONS", badge2X + badgeW / 2, badgeY + 4.5, { align: "center" });
+      doc.setFontSize(9.5);
+      doc.setTextColor(inkDark[0], inkDark[1], inkDark[2]);
+      doc.text(`${servingsCount} pers.`, badge2X + badgeW / 2, badgeY + 10.3, { align: "center" });
+
+      // Zone principale 2 colonnes
+      const contentTopY = margin + headerH + 3.5;
+      const contentH = pageH - contentTopY - margin;
+      const colGap = 4.5;
+      const leftColW = (usableW - colGap) * 0.34;
+      const rightColX = margin + leftColW + colGap;
+      const rightColW = (usableW - colGap) * 0.66;
+
+      // Colonne gauche : Photo encadrée + tags catégories
+      const imgCardH = Math.min(48, contentH * 0.31);
+      doc.setFillColor(cardBg[0], cardBg[1], cardBg[2]);
+      doc.setDrawColor(cardBorder[0], cardBorder[1], cardBorder[2]);
+      doc.setLineWidth(0.35);
+      doc.roundedRect(margin, contentTopY, leftColW, imgCardH, 3, 3, "FD");
+
+      if (imgAsset && imgAsset.dataUrl) {
+        try {
+          const pad = 1.6;
+          const innerW = leftColW - pad * 2;
+          const innerH = imgCardH - pad * 2;
+          const ratio = Math.min(innerW / imgAsset.width, innerH / imgAsset.height);
+          const drawW = imgAsset.width * ratio;
+          const drawH = imgAsset.height * ratio;
+          const drawX = margin + pad + (innerW - drawW) / 2;
+          const drawY = contentTopY + pad + (innerH - drawH) / 2;
+          doc.addImage(imgAsset.dataUrl, imgAsset.format, drawX, drawY, drawW, drawH);
+        } catch {
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(8.5);
+          doc.setTextColor(inkMuted[0], inkMuted[1], inkMuted[2]);
+          doc.text("Photo indisponible", margin + leftColW / 2, contentTopY + imgCardH / 2 + 1, { align: "center" });
+        }
+      }
+
+      // Bandeau catégories sous la photo
+      const cats = (recipe.categories || []).slice(0, 3);
+      let ingTopY = contentTopY + imgCardH + 3;
+      if (cats.length) {
+        let chipX = margin;
+        const chipY = contentTopY + imgCardH + 2.2;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(6.8);
+        for (const c of cats) {
+          const label = toPdfSafeText(c);
+          const chipW = Math.min(leftColW - (chipX - margin), doc.getTextWidth(label) + 5.5);
+          if (chipW < 8) break;
+          doc.setFillColor(brandSoft[0], brandSoft[1], brandSoft[2]);
+          doc.setDrawColor(brandBorder[0], brandBorder[1], brandBorder[2]);
+          doc.roundedRect(chipX, chipY, chipW, 5.2, 1.5, 1.5, "FD");
+          doc.setTextColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
+          doc.text(label, chipX + chipW / 2, chipY + 3.6, { align: "center" });
+          chipX += chipW + 2;
+        }
+        ingTopY = chipY + 7.2;
+      }
+
+      // Colonne gauche : Ingrédients style fiche HelloFresh aux couleurs Popote
+      const ingBoxH = Math.max(24, contentTopY + contentH - ingTopY);
+      doc.setFillColor(cardBg[0], cardBg[1], cardBg[2]);
+      doc.setDrawColor(cardBorder[0], cardBorder[1], cardBorder[2]);
+      doc.roundedRect(margin, ingTopY, leftColW, ingBoxH, 3, 3, "FD");
+
+      doc.setFillColor(brandSoft[0], brandSoft[1], brandSoft[2]);
+      doc.roundedRect(margin + 2.5, ingTopY + 2.5, leftColW - 5, 6.2, 1.5, 1.5, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.2);
+      doc.setTextColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
+      doc.text(toPdfSafeText(`INGRÉDIENTS (${servingsCount} PERS.)`), margin + 5, ingTopY + 6.7);
+
+      const ingredients = recipe.ingredients || [];
+      let ingFontSize = 8.2;
+      let ingLineH = 4.6;
+      if (ingredients.length > 9) { ingFontSize = 7.6; ingLineH = 4.0; }
+      if (ingredients.length > 13) { ingFontSize = 7.1; ingLineH = 3.55; }
+
+      let curIngY = ingTopY + 12.2;
+      const maxIngY = ingTopY + ingBoxH - 2.5;
+      for (const ing of ingredients) {
+        if (curIngY + ingLineH > maxIngY) break;
+        const qtyStr = toPdfSafeText(`${formatQty(ing.quantity)} ${ing.unit || ""}`.trim());
+        const nameStr = toPdfSafeText(ing.name || "");
+
+        // Puces indigo façon Popote
+        doc.setFillColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
+        doc.circle(margin + 4.8, curIngY - 1.1, 0.95, "F");
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(ingFontSize);
+        doc.setTextColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
+        doc.text(qtyStr, margin + leftColW - 3.5, curIngY, { align: "right" });
+        const qtyW = doc.getTextWidth(qtyStr) + 2.2;
+
+        doc.setFont("helvetica", "normal");
+        doc.setTextColor(inkDark[0], inkDark[1], inkDark[2]);
+        const clippedName = doc.splitTextToSize(nameStr, Math.max(14, leftColW - 10.5 - qtyW))[0] || nameStr;
+        doc.text(clippedName, margin + 7.5, curIngY);
+
+        doc.setDrawColor(241, 245, 249);
+        doc.setLineWidth(0.2);
+        doc.line(margin + 3.5, curIngY + 1.25, margin + leftColW - 3.5, curIngY + 1.25);
+        curIngY += ingLineH;
+      }
+
+      // Colonne droite : Grille de cartes d'étapes numérotées HelloFresh aux couleurs Popote
+      const steps = recipe.steps || [];
+      const stepCount = Math.max(1, steps.length);
+      const stepCols = stepCount >= 4 ? 2 : 1;
+      const stepRows = Math.ceil(stepCount / stepCols);
+      const stepGapX = 3.5;
+      const stepGapY = 3.5;
+      const stepCardW = (rightColW - stepGapX * (stepCols - 1)) / stepCols;
+      const stepCardH = (contentH - stepGapY * (stepRows - 1)) / stepRows;
+
+      steps.forEach((st, idx) => {
+        const col = idx % stepCols;
+        const row = Math.floor(idx / stepCols);
+        const x = rightColX + col * (stepCardW + stepGapX);
+        const y = contentTopY + row * (stepCardH + stepGapY);
+
+        doc.setFillColor(cardBg[0], cardBg[1], cardBg[2]);
+        doc.setDrawColor(cardBorder[0], cardBorder[1], cardBorder[2]);
+        doc.setLineWidth(0.35);
+        doc.roundedRect(x, y, stepCardW, stepCardH, 3, 3, "FD");
+
+        // Badge numéro indigo/violet
+        doc.setFillColor(idx % 2 === 0 ? brandIndigo[0] : brandViolet[0], idx % 2 === 0 ? brandIndigo[1] : brandViolet[1], idx % 2 === 0 ? brandIndigo[2] : brandViolet[2]);
+        doc.roundedRect(x + 3, y + 3, 6.6, 6.6, 1.8, 1.8, "F");
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8.2);
+        doc.setTextColor(255, 255, 255);
+        doc.text(String(idx + 1), x + 6.3, y + 7.5, { align: "center" });
+
+        const parsed = parseStepIntoBullets(st.text, idx);
+        const headerTextX = x + 11.5;
+        const headerMaxW = stepCardW - 14.5;
+
+        let textY = y + 7.3;
+        if (parsed.title) {
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(stepRows > 2 ? 8.0 : 8.8);
+          doc.setTextColor(inkDark[0], inkDark[1], inkDark[2]);
+          const tLines = doc.splitTextToSize(toPdfSafeText(parsed.title), headerMaxW);
+          doc.text(tLines[0] || "", headerTextX, textY);
+        }
+
+        // Badge durée si présente
+        if (Number(st.timerMinutes) > 0) {
+          const tLabel = `${st.timerMinutes} min`;
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(6.6);
+          const tw = doc.getTextWidth(tLabel) + 3.5;
+          doc.setFillColor(brandSoft[0], brandSoft[1], brandSoft[2]);
+          doc.roundedRect(x + stepCardW - tw - 2.5, y + 3.4, tw, 4.6, 1.2, 1.2, "F");
+          doc.setTextColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
+          doc.text(tLabel, x + stepCardW - tw / 2 - 2.5, y + 6.6, { align: "center" });
+        }
+
+        textY = y + 13;
+        const bodyFontSize = stepRows > 2 ? 7.3 : 8.0;
+        const bodyLineH = stepRows > 2 ? 3.25 : 3.65;
+        const maxCardY = y + stepCardH - 2.5;
+
+        doc.setFontSize(bodyFontSize);
+        for (const b of parsed.bullets) {
+          if (textY + bodyLineH > maxCardY) break;
+          const wrapped = doc.splitTextToSize(toPdfSafeText(b), stepCardW - 10);
+          wrapped.forEach((wLine, wIdx) => {
+            if (textY + bodyLineH > maxCardY) return;
+            if (wIdx === 0) {
+              doc.setFont("helvetica", "bold");
+              doc.setTextColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
+              doc.text("•", x + 3.5, textY);
+            }
+            doc.setFont("helvetica", "normal");
+            doc.setTextColor(51, 65, 85);
+            doc.text(wLine, x + 6.8, textY);
+            textY += bodyLineH;
+          });
+        }
+      });
+
+      const safeSlug = String(recipe.title || "recette")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "recette";
+
+      doc.save(`popote-${safeSlug}.pdf`);
+      showToast("PDF Popote téléchargé !");
+    }
+
+    function extractStepTitle(stepText, fallbackIndex = 0) {
+      const raw = String(stepText || "").trim();
+      if (!raw) return `Étape ${fallbackIndex + 1}`;
+      const boldTitleMatch = raw.match(/^\*\*(.+?)\*\*\s*(?:\r?\n|$)/);
+      if (boldTitleMatch) return boldTitleMatch[1].trim();
+      const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length > 0) {
+        const firstClean = lines[0].replace(/^[•\-*\s]+/, "").replace(/\*+/g, "").trim();
+        return firstClean.length <= 70 ? firstClean : `${firstClean.slice(0, 67)}...`;
+      }
+      return `Étape ${fallbackIndex + 1}`;
+    }
+
+    function formatStepBulletsHtml(stepText) {
+      const raw = String(stepText || "").trim();
+      if (!raw || isBogusStepLine(raw)) return "";
+      let title = "";
+      let body = raw;
+      const boldTitleMatch = raw.match(/^\*\*(.+?)\*\*\s*(?:\r?\n|$)([\s\S]*)$/);
+      if (boldTitleMatch) {
+        title = boldTitleMatch[1].trim();
+        body = (boldTitleMatch[2] || "").trim();
+      }
+      const rawLines = body.split(/\r?\n/).map((l) => l.replace(/^[•\-*]\s*/, "").trim()).filter((l) => l && !isBogusStepLine(l));
+      const bullets = [];
+      for (const line of rawLines) {
+        line.split(/\s+•\s+/).map((p) => p.replace(/^[•\-*]\s*/, "").replace(/\*+/g, "").trim()).filter((p) => p && !isBogusStepLine(p)).forEach((b) => bullets.push(b));
+      }
+      const titleHtml = title && !isBogusStepLine(title) ? `<div class="font-extrabold text-slate-950 mb-1.5 leading-snug">${escapeHtml(title)}</div>` : "";
+      if (!bullets.length) return titleHtml || `<span class="whitespace-pre-line">${escapeHtml(raw.replace(/\*+/g, ""))}</span>`;
+      return `${titleHtml}<div class="space-y-1">${bullets.map((b) => `<div class="flex items-start gap-2 leading-relaxed"><span class="text-indigo-500 font-bold select-none shrink-0">•</span><span>${escapeHtml(b)}</span></div>`).join("")}</div>`;
     }
 
     function getMondayOfDate(dateInput) {
@@ -1231,7 +1582,6 @@
       const todayIso = toIsoDate(new Date());
       const weekTitleLabel = formatWeekLabel(state.selectedWeekMonday);
       const isLandscape = state.isMobileLandscape;
-      const isPrintingRecipe = state.printTarget === "recipe" && state.modal?.type === "detail";
 
       return `
         <section class="landscape-section-pad max-w-7xl xl:max-w-[1600px] mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade">
@@ -1320,7 +1670,7 @@
             }).join("")}
           </div>
 
-          <div id="print-week-sheet" class="${isPrintingRecipe ? "hidden" : "hidden print-only"}">
+          <div id="print-week-sheet" class="hidden print-only">
             <div style="display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid #4338ca; padding-bottom:6px; margin-bottom:10px;">
               <div>
                 <div style="font-size:18px; font-weight:800; color:#312e81;">🍲 Popote — Menu de la semaine</div>
@@ -1769,7 +2119,7 @@
                   <div class="flex items-start justify-between gap-2">
                     <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">${escapeHtml(rec.title)}</h2>
                     <div class="flex items-center gap-1.5 shrink-0">
-                      <button type="button" data-action="print-recipe-a4" data-id="${rec.id}" title="Imprimer la fiche recette en paysage" aria-label="Imprimer la fiche recette en paysage" class="w-9 h-9 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-sm font-bold flex items-center justify-center transition">🖨️</button>
+                      <button type="button" data-action="export-recipe-pdf" data-id="${rec.id}" title="Exporter en PDF" class="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-sm font-bold flex items-center justify-center transition">🖨️</button>
                       <button type="button" data-action="toggle-favorite" data-id="${rec.id}" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${isFav ? "bg-amber-400 border-amber-300 text-white" : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"}">${isFav ? "★ Favori" : "☆ Favori"}</button>
                     </div>
                   </div>
@@ -1806,7 +2156,6 @@
 
       if (state.modal.type === "sync") {
         const shareUrl = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(state.householdCode)}`;
-        const showFirebaseConfig = canManageRecipes();
         return `
           <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
             <div onclick="event.stopPropagation()" class="landscape-modal-box bg-white rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
@@ -1822,12 +2171,10 @@
                     <button data-action="copy-share-link" data-link="${escapeHtml(shareUrl)}" class="h-10 px-3 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold">Copier lien</button>
                   </div>
                 </div>
-                ${showFirebaseConfig ? `
-                  <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1">Configuration Firebase JSON</label>
-                    <textarea id="sync-firebase-json" rows="3" class="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-mono">${escapeHtml(state.firebaseConfigJson)}</textarea>
-                  </div>
-                ` : ""}
+                <div>
+                  <label class="block text-xs font-bold text-slate-600 mb-1">Configuration Firebase JSON</label>
+                  <textarea id="sync-firebase-json" rows="3" class="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-mono">${escapeHtml(state.firebaseConfigJson)}</textarea>
+                </div>
                 ${state.modal.syncDiagnostic ? `<div class="p-3 rounded-xl border text-xs font-semibold bg-emerald-50 border-emerald-200 text-emerald-800">${escapeHtml(state.modal.syncDiagnostic)}</div>` : ""}
                 <button data-action="save-sync-settings" type="button" class="w-full h-10 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">Enregistrer la configuration</button>
               </div>
@@ -1836,59 +2183,6 @@
         `;
       }
       return "";
-    }
-
-    function renderPrintRecipeSheet() {
-      if (state.printTarget !== "recipe" || state.modal?.type !== "detail") return "";
-      const rec = state.recipes.find((r) => r.id === state.modal.recipeId);
-      if (!rec) return "";
-
-      return `
-        <div id="print-recipe-sheet" class="hidden print-only">
-          <div style="display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid #4338ca; padding-bottom:5px; margin-bottom:8px; gap:10px;">
-            <div style="min-width:0;">
-              <div style="font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:#4f46e5;">🍲 Popote — Fiche recette</div>
-              <h1 style="font-size:16px; font-weight:800; color:#0f172a; margin:1px 0 2px; line-height:1.15;">${escapeHtml(rec.title)}</h1>
-              ${rec.subtitle ? `<p style="font-size:10.5px; color:#475569; margin:0; line-height:1.2;">${escapeHtml(rec.subtitle)}</p>` : ""}
-            </div>
-            <div style="text-align:right; font-size:10px; color:#334155; font-weight:600; flex-shrink:0;">
-              <div>⏱️ ${escapeHtml(String(rec.prepTime || 30))} min · 👥 ${escapeHtml(String(rec.servings || TARGET_HOUSEHOLD_SERVINGS))} pers.</div>
-              ${(rec.categories || []).length ? `<div style="color:#4f46e5; margin-top:1px;">${escapeHtml((rec.categories || []).join(" · "))}</div>` : ""}
-            </div>
-          </div>
-
-          <div style="display:grid; grid-template-columns:36% 64%; gap:12px; align-items:start; max-height:172mm; overflow:hidden;">
-            <div style="display:flex; flex-direction:column; gap:8px;">
-              <div style="border:1px solid #cbd5e1; border-radius:8px; overflow:hidden; height:42mm; background:#f1f5f9;">
-                <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/600x360/e0e7ff/4338ca?text=Popote'" style="width:100%; height:100%; object-fit:cover; display:block;" />
-              </div>
-              <div style="border:1px solid #cbd5e1; border-radius:8px; padding:7px 9px; background:#f8fafc;">
-                <div style="font-size:9.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:#312e81; margin-bottom:5px;">Ingrédients (${escapeHtml(String(rec.servings || TARGET_HOUSEHOLD_SERVINGS))} pers.)</div>
-                <ul style="list-style:none; padding:0; margin:0; font-size:10px; line-height:1.25;">
-                  ${(rec.ingredients || []).map((ing) => `
-                    <li style="display:flex; justify-content:space-between; gap:6px; padding:2.5px 0; border-bottom:1px solid #e2e8f0; color:#0f172a;">
-                      <span>${escapeHtml(ing.name)}</span>
-                      <strong style="color:#4338ca; white-space:nowrap;">${formatQty(ing.quantity)} ${escapeHtml(ing.unit)}</strong>
-                    </li>
-                  `).join("")}
-                </ul>
-              </div>
-            </div>
-
-            <div style="border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; background:#ffffff;">
-              <div style="font-size:9.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:#312e81; margin-bottom:6px;">Étapes de préparation</div>
-              <ol style="list-style:none; padding:0; margin:0; font-size:10px; line-height:1.3;">
-                ${(rec.steps || []).map((st, idx) => `
-                  <li style="display:flex; align-items:flex-start; gap:6px; margin-bottom:5px; padding-bottom:5px; border-bottom:1px dashed #e2e8f0; color:#0f172a;">
-                    <span style="display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; border-radius:999px; background:#4f46e5; color:#ffffff; font-size:9px; font-weight:800; flex-shrink:0; margin-top:1px;">${idx + 1}</span>
-                    <div style="flex:1; min-width:0;">${formatStepBulletsHtml(st.text)}</div>
-                  </li>
-                `).join("")}
-              </ol>
-            </div>
-          </div>
-        </div>
-      `;
     }
 
     function renderWakeLockPushButton(overlayObj) {
@@ -1900,6 +2194,33 @@
       `;
     }
 
+    function getIngredientsForStep(recipe, stepText, ratio) {
+      const ingredients = recipe?.ingredients || [];
+      if (!ingredients.length) return [];
+      const hay = String(stepText || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const matched = ingredients.filter((ing) => {
+        const words = String(ing.name || "")
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length >= 4 && !["poudre", "sauce", "huile", "bouillon", "feuilles", "frais", "fraiche"].includes(w));
+        return words.some((w) => hay.includes(w));
+      });
+      const list = matched.length ? matched : ingredients.slice(0, 4);
+      return list.map((ing) => ({
+        name: ing.name,
+        qtyLabel: `${formatQty((Number(ing.quantity) || 0) * ratio)} ${ing.unit || ""}`.trim()
+      }));
+    }
+
+    function formatTimerSeconds(sec) {
+      const s = Math.max(0, Number(sec) || 0);
+      const mins = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+    }
+
     function renderCookOverlay() {
       if (!state.cookOverlay) return "";
       const rec = state.recipes.find((r) => r.id === state.cookOverlay.recipeId);
@@ -1907,31 +2228,118 @@
       const guests = state.cookOverlay.guests || 4;
       const ratio = guests / (rec.servings || 4);
       const isLandscape = state.isMobileLandscape;
+      const steps = rec.steps || [];
+      const viewMode = state.cookOverlay.viewMode === "list" ? "list" : "card";
+      const totalSteps = steps.length;
+      const currentIdx = Math.min(Math.max(0, Number(state.cookOverlay.currentStepIndex) || 0), Math.max(0, totalSteps - 1));
+      const currentStep = steps[currentIdx] || { text: "", timerMinutes: 0 };
+      const currentDone = !!state.cookOverlay.checkedSteps[currentIdx];
+      const completedCount = steps.filter((_, i) => !!state.cookOverlay.checkedSteps[i]).length;
+      const parsedCurrent = parseStepIntoBullets(currentStep.text, currentIdx);
+      const stepIngredients = getIngredientsForStep(rec, currentStep.text, ratio);
+
       return `
         <div class="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col overflow-hidden">
-          <div class="landscape-cook-header px-4 sm:px-6 py-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
-            <h2 class="font-extrabold text-sm sm:text-lg truncate">${escapeHtml(rec.title)}</h2>
+          <div class="landscape-cook-header px-4 sm:px-6 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+            <div class="min-w-0">
+              <h2 class="font-extrabold text-sm sm:text-lg truncate">${escapeHtml(rec.title)}</h2>
+              <div class="text-[11px] text-slate-400 font-semibold">${completedCount}/${totalSteps} étape(s) terminée(s)</div>
+            </div>
             <div class="flex items-center gap-2 shrink-0">
+              <div class="flex items-center rounded-xl bg-slate-800 border border-slate-700 p-0.5 text-xs font-bold">
+                <button type="button" data-action="set-cook-view" data-mode="list" class="px-2.5 py-1.5 rounded-lg transition ${viewMode === "list" ? "bg-indigo-600 text-white" : "text-slate-300 hover:text-white"}">Liste</button>
+                <button type="button" data-action="set-cook-view" data-mode="card" class="px-2.5 py-1.5 rounded-lg transition ${viewMode === "card" ? "bg-indigo-600 text-white" : "text-slate-300 hover:text-white"}">Fiche</button>
+              </div>
               ${renderWakeLockPushButton(state.cookOverlay)}
               <select id="cook-guests-select" class="h-9 sm:h-10 rounded-xl bg-slate-800 border border-slate-700 px-2.5 text-xs sm:text-sm font-bold text-white">${[1, 2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}" ${n === guests ? "selected" : ""}>${n} pers.</option>`).join("")}</select>
               <button data-action="close-cook" class="h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs sm:text-sm font-bold">Quitter</button>
             </div>
           </div>
-          <div id="cook-scroll-root" class="landscape-cook-grid flex-1 min-h-0 overflow-y-auto md:overflow-hidden p-4 sm:p-6 max-w-6xl mx-auto w-full grid ${isLandscape ? "grid-cols-[44%_1fr] gap-3 p-3" : "grid-cols-1 md:grid-cols-3 gap-6"}">
-            <div class="landscape-cook-ingredients rounded-2xl bg-slate-900 border border-slate-800 p-4 h-fit md:max-h-full md:overflow-y-auto">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-2.5">Ingrédients (${guests} pers.)</h3>
-              <ul class="space-y-1.5 text-xs sm:text-sm">${(rec.ingredients || []).map((ing) => `<li class="flex items-baseline justify-between gap-1.5 pb-1.5 border-b border-slate-800/80"><span>${escapeHtml(ing.name)}</span><span class="font-bold text-indigo-300 shrink-0">${formatQty((Number(ing.quantity) || 0) * ratio)} ${escapeHtml(ing.unit)}</span></li>`).join("")}</ul>
+
+          ${viewMode === "card" ? `
+            <div class="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6 max-w-4xl mx-auto w-full flex flex-col gap-4">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 shrink-0">
+                ${steps.map((st, idx) => {
+                  const done = !!state.cookOverlay.checkedSteps[idx];
+                  const active = idx === currentIdx;
+                  return `
+                    <button type="button" data-action="select-cook-step" data-idx="${idx}" class="h-8 px-3 rounded-xl text-xs font-extrabold shrink-0 border transition flex items-center gap-1.5 ${
+                      active
+                        ? "bg-indigo-600 border-indigo-400 text-white shadow-sm"
+                        : done
+                          ? "bg-emerald-950/60 border-emerald-700/70 text-emerald-300"
+                          : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white"
+                    }">
+                      <span>${done ? "✓ " : ""}Étape ${idx + 1}</span>
+                    </button>
+                  `;
+                }).join("")}
+              </div>
+
+              <div class="rounded-3xl bg-slate-900 border ${currentDone ? "border-emerald-700/70" : "border-slate-800"} p-5 sm:p-7 shadow-xl flex-1 flex flex-col justify-between gap-5">
+                <div class="space-y-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                      <span class="w-9 h-9 rounded-2xl ${currentDone ? "bg-emerald-500 text-slate-950" : "bg-indigo-600 text-white"} font-extrabold text-sm flex items-center justify-center">${currentDone ? "✓" : currentIdx + 1}</span>
+                      <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-400">Étape ${currentIdx + 1} sur ${totalSteps}</div>
+                        ${(() => {
+                          const rawTitle = parsedCurrent.title || extractStepTitle(currentStep.text, currentIdx);
+                          const cleanTitle = rawTitle.replace(/^(?:[ÉE]tape\s*\d+\s*[:\-–.]?\s*)/i, "").trim();
+                          return `<h3 class="text-base sm:text-xl font-extrabold text-white">${escapeHtml(cleanTitle || `Étape ${currentIdx + 1}`)}</h3>`;
+                        })()}
+                      </div>
+                    </div>
+                    <button type="button" data-action="toggle-cook-step" data-idx="${currentIdx}" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition ${currentDone ? "bg-emerald-500/20 border-emerald-500 text-emerald-300" : "bg-slate-800 border-slate-700 text-slate-200 hover:border-indigo-400"}">
+                      ${currentDone ? "✓ Terminée" : "Marquer terminée"}
+                    </button>
+                  </div>
+
+                  ${stepIngredients.length ? `
+                    <div class="flex flex-wrap gap-1.5">
+                      ${stepIngredients.map((ing) => `
+                        <span class="px-2.5 py-1 rounded-full bg-indigo-950/80 border border-indigo-700/60 text-indigo-200 text-xs font-semibold">
+                          ${escapeHtml(ing.name)} <strong class="text-white">${escapeHtml(ing.qtyLabel)}</strong>
+                        </span>
+                      `).join("")}
+                    </div>
+                  ` : ""}
+
+                  <div class="space-y-2.5 pt-1 text-sm sm:text-lg text-slate-100">
+                    ${parsedCurrent.bullets.map((b) => `
+                      <div class="flex items-start gap-3 leading-relaxed">
+                        <span class="text-indigo-400 font-extrabold select-none shrink-0 mt-0.5">•</span>
+                        <span>${escapeHtml(b)}</span>
+                      </div>
+                    `).join("")}
+                  </div>
+                </div>
+
+                <div class="pt-4 border-t border-slate-800 flex items-center justify-between gap-3">
+                  ${currentIdx > 0 ? `<button type="button" data-action="prev-cook-step" class="h-11 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-bold transition">← Précédente</button>` : `<div></div>`}
+                  <button type="button" data-action="next-cook-step" class="h-11 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-sm font-bold shadow-md transition">
+                    ${currentIdx < totalSteps - 1 ? "Étape suivante →" : "Terminer la recette ✓"}
+                  </button>
+                </div>
+              </div>
             </div>
-            <div id="cook-steps-pane" class="landscape-cook-steps md:col-span-2 md:h-full md:overflow-y-auto md:pr-2 space-y-2.5 pb-6">
-              ${(rec.steps || []).map((st, idx) => {
-                const done = !!state.cookOverlay.checkedSteps[idx];
-                return `<button data-action="toggle-cook-step" data-idx="${idx}" class="w-full ${done ? "px-3.5 py-2" : "p-3.5 sm:p-4"} rounded-2xl border text-left transition flex ${done ? "items-center" : "items-start"} gap-3 ${done ? "bg-emerald-950/40 border-emerald-700/60 opacity-70" : "bg-slate-900 border-slate-800"}">
-                  <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${done ? "bg-emerald-500 text-slate-950" : "bg-indigo-600 text-white"}">${done ? "✓" : idx + 1}</span>
-                  ${done ? `<span class="font-bold text-xs sm:text-base line-through text-slate-400 truncate">${escapeHtml(extractStepTitle(st.text, idx))}</span>` : `<div class="flex-1 text-sm sm:text-base text-slate-100">${formatStepBulletsHtml(st.text).replace(/text-slate-950/g, "text-white").replace(/text-indigo-500/g, "text-indigo-400")}</div>`}
-                </button>`;
-              }).join("")}
+          ` : `
+            <div id="cook-scroll-root" class="landscape-cook-grid flex-1 min-h-0 overflow-y-auto md:overflow-hidden p-4 sm:p-6 max-w-6xl mx-auto w-full grid ${isLandscape ? "grid-cols-[44%_1fr] gap-3 p-3" : "grid-cols-1 md:grid-cols-3 gap-6"}">
+              <div class="landscape-cook-ingredients rounded-2xl bg-slate-900 border border-slate-800 p-4 h-fit md:max-h-full md:overflow-y-auto">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-2.5">Ingrédients (${guests} pers.)</h3>
+                <ul class="space-y-1.5 text-xs sm:text-sm">${(rec.ingredients || []).map((ing) => `<li class="flex items-baseline justify-between gap-1.5 pb-1.5 border-b border-slate-800/80"><span>${escapeHtml(ing.name)}</span><span class="font-bold text-indigo-300 shrink-0">${formatQty((Number(ing.quantity) || 0) * ratio)} ${escapeHtml(ing.unit)}</span></li>`).join("")}</ul>
+              </div>
+              <div id="cook-steps-pane" class="landscape-cook-steps md:col-span-2 md:h-full md:overflow-y-auto md:pr-2 space-y-2.5 pb-6">
+                ${steps.map((st, idx) => {
+                  const done = !!state.cookOverlay.checkedSteps[idx];
+                  return `<button data-action="toggle-cook-step" data-idx="${idx}" class="w-full ${done ? "px-3.5 py-2" : "p-3.5 sm:p-4"} rounded-2xl border text-left transition flex ${done ? "items-center" : "items-start"} gap-3 ${done ? "bg-emerald-950/40 border-emerald-700/60 opacity-70" : "bg-slate-900 border-slate-800"}">
+                    <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${done ? "bg-emerald-500 text-slate-950" : "bg-indigo-600 text-white"}">${done ? "✓" : idx + 1}</span>
+                    ${done ? `<span class="font-bold text-xs sm:text-base line-through text-slate-400 truncate">${escapeHtml(extractStepTitle(st.text, idx))}</span>` : `<div class="flex-1 text-sm sm:text-base text-slate-100">${formatStepBulletsHtml(st.text).replace(/text-slate-950/g, "text-white").replace(/text-indigo-500/g, "text-indigo-400")}</div>`}
+                  </button>`;
+                }).join("")}
+              </div>
             </div>
-          </div>
+          `}
         </div>
       `;
     }
@@ -1984,7 +2392,7 @@
       if (!root) return;
       let mainHtml = state.activeTab === "planning" ? renderPlanningView() : state.activeTab === "recipes" ? renderRecipesView() : renderShoppingView();
       const toastHtml = state.toast ? `<div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl shadow-xl text-xs sm:text-sm font-bold text-white ${state.toast.tone === "amber" ? "bg-amber-600" : "bg-indigo-700"} animate-fade">${escapeHtml(state.toast.message)}</div>` : "";
-      root.innerHTML = `${renderHeader()}<main class="flex-1">${mainHtml}</main>${renderPrintRecipeSheet()}${renderModal()}${renderCookOverlay()}${renderStoreOverlay()}${toastHtml}`;
+      root.innerHTML = `${renderHeader()}<main class="flex-1">${mainHtml}</main>${renderModal()}${renderCookOverlay()}${renderStoreOverlay()}${toastHtml}`;
       bindEvents();
     }
 
@@ -2002,8 +2410,7 @@
           else if (action === "prev-week") { state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, -7)); render(); }
           else if (action === "next-week") { state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, 7)); render(); }
           else if (action === "today-week") { state.selectedWeekMonday = CURRENT_MONDAY_ISO; render(); }
-          else if (action === "print-week-menu") { state.printTarget = "week"; render(); window.print(); }
-          else if (action === "print-recipe-a4") { state.printTarget = "recipe"; render(); window.print(); }
+          else if (action === "print-week-menu") { window.print(); }
           else if (action === "autofill-dinners") {
             const curPlan = { ...(state.weeklyPlans[state.selectedWeekMonday] || {}) };
             const usedRecipes = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
@@ -2139,10 +2546,12 @@
             state.favoriteRecipeIds = current;
             await persistState(true); render();
           } else if (action === "open-detail") {
-            state.modal = { type: "detail", recipeId: el.getAttribute("data-id"), editing: false }; render();
+            state.modal = { type: "detail", recipeId: el.getAttribute("data-id"), editing: false };
+            render();
           } else if (action === "toggle-edit-recipe" && state.modal?.type === "detail") {
             if (!canManageRecipes()) { showToast(`Modification réservée à ${ADMIN_HOUSEHOLD_CODE}.`, "amber"); return; }
-            state.modal.editing = !state.modal.editing; render();
+            state.modal.editing = !state.modal.editing;
+            render();
           } else if (action === "save-full-recipe-edit") {
             if (!canManageRecipes()) { showToast(`Modification réservée à ${ADMIN_HOUSEHOLD_CODE}.`, "amber"); return; }
             const rec = state.recipes.find((r) => r.id === el.getAttribute("data-id"));
@@ -2163,16 +2572,53 @@
               rec.servings = TARGET_HOUSEHOLD_SERVINGS;
               state.modal.editing = false;
               await persistRecipesCatalog();
-              showToast("Recette partagée mise à jour !"); render();
+              showToast("Recette partagée mise à jour !");
+              render();
             }
           } else if (action === "delete-recipe") {
             if (!canManageRecipes()) { showToast(`Suppression réservée à ${ADMIN_HOUSEHOLD_CODE}.`, "amber"); return; }
             state.recipes = state.recipes.filter((r) => r.id !== el.getAttribute("data-id"));
-            state.modal = null; await persistRecipesCatalog(); showToast("Recette supprimée."); render();
+            state.modal = null;
+            await persistRecipesCatalog();
+            showToast("Recette supprimée.");
+            render();
+          } else if (action === "export-recipe-pdf") {
+            const rec = state.recipes.find((r) => r.id === el.getAttribute("data-id"));
+            if (rec) await generateRecipePdf(rec);
           } else if (action === "start-cook") {
             state.modal = null;
-            state.cookOverlay = { recipeId: el.getAttribute("data-id"), guests: Number(el.getAttribute("data-guests")) || 4, checkedSteps: {}, keepScreenAwake: true };
+            state.cookOverlay = {
+              recipeId: el.getAttribute("data-id"),
+              guests: Number(el.getAttribute("data-guests")) || 4,
+              checkedSteps: {},
+              keepScreenAwake: true,
+              viewMode: "list",
+              currentStepIndex: 0
+            };
             acquireScreenWakeLock(false); render();
+          } else if (action === "set-cook-view" && state.cookOverlay) {
+            state.cookOverlay.viewMode = el.getAttribute("data-mode") === "list" ? "list" : "card";
+            render();
+          } else if (action === "select-cook-step" && state.cookOverlay) {
+            state.cookOverlay.currentStepIndex = Math.max(0, Number(el.getAttribute("data-idx")) || 0);
+            render();
+          } else if (action === "prev-cook-step" && state.cookOverlay) {
+            state.cookOverlay.currentStepIndex = Math.max(0, (Number(state.cookOverlay.currentStepIndex) || 0) - 1);
+            render();
+          } else if (action === "next-cook-step" && state.cookOverlay) {
+            const rec = state.recipes.find((r) => r.id === state.cookOverlay.recipeId);
+            const totalSteps = (rec?.steps || []).length;
+            const cur = Number(state.cookOverlay.currentStepIndex) || 0;
+            state.cookOverlay.checkedSteps[cur] = true;
+            if (cur < totalSteps - 1) {
+              state.cookOverlay.currentStepIndex = cur + 1;
+              render();
+            } else {
+              state.cookOverlay = null;
+              releaseScreenWakeLock();
+              showToast("Recette terminée, bon appétit !");
+              render();
+            }
           } else if (action === "toggle-wake-lock-switch") {
             const target = state.cookOverlay || state.storeOverlay;
             if (!target) return;
@@ -2196,7 +2642,11 @@
               shownSuggestionIds: suggestions.map((s) => s.recipe.id)
             };
             render();
-          } else if (action === "close-cook") { state.cookOverlay = null; releaseScreenWakeLock(); render(); }
+          } else if (action === "close-cook") {
+            state.cookOverlay = null;
+            releaseScreenWakeLock();
+            render();
+          }
           else if (action === "toggle-cook-step" && state.cookOverlay) { const idx = el.getAttribute("data-idx"); state.cookOverlay.checkedSteps[idx] = !state.cookOverlay.checkedSteps[idx]; render(); }
           else if (action === "toggle-shop-meal") { const k = el.getAttribute("data-key"); if (state.selectedShoppingMealKeys.has(k)) state.selectedShoppingMealKeys.delete(k); else state.selectedShoppingMealKeys.add(k); render(); }
           else if (action === "shop-preset-wed") { state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().filter((m) => m.isWedToWedDefault).map((m) => m.key)); render(); }
@@ -2274,10 +2724,6 @@
     window.addEventListener("resize", () => {
       const next = detectMobileLandscape();
       if (next !== state.isMobileLandscape) { state.isMobileLandscape = next; render(); }
-    });
-
-    window.addEventListener("afterprint", () => {
-      if (state.printTarget) { state.printTarget = null; render(); }
     });
 
     window.addEventListener("load", async () => {
