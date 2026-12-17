@@ -1109,7 +1109,9 @@
 
     async function connectCloudSync(overrideConfigJson = null, overrideHousehold = null) {
       const cfgJson = overrideConfigJson !== null ? overrideConfigJson : state.firebaseConfigJson;
+      const previousHousehold = state.householdCode;
       const hCode = normalizeHouseholdCode(overrideHousehold !== null ? overrideHousehold : state.householdCode);
+      const isSwitchingHousehold = Boolean(previousHousehold && previousHousehold !== hCode);
       state.householdCode = hCode;
 
       if (!cfgJson || !cfgJson.trim()) {
@@ -1205,15 +1207,23 @@
         isApplyingRemoteSnapshot = true;
         state.recipes = activeRecipes;
         if (householdSnap.exists()) {
-          if (householdData.weeklyPlans && typeof householdData.weeklyPlans === "object") {
-            state.weeklyPlans = householdData.weeklyPlans;
-          }
-          if (Array.isArray(householdData.shoppingList)) {
-            state.shoppingList = householdData.shoppingList;
-          }
-          if (Array.isArray(householdData.savedShoppingLists)) {
-            state.savedShoppingLists = householdData.savedShoppingLists;
-          }
+          state.weeklyPlans = (householdData.weeklyPlans && typeof householdData.weeklyPlans === "object")
+            ? householdData.weeklyPlans
+            : {};
+          state.shoppingList = Array.isArray(householdData.shoppingList)
+            ? householdData.shoppingList
+            : [];
+          state.savedShoppingLists = Array.isArray(householdData.savedShoppingLists)
+            ? householdData.savedShoppingLists
+            : [];
+        } else if (isSwitchingHousehold) {
+          // Nouveau foyer : on part sur un planning et des courses vierges au lieu de copier l'ancien foyer
+          state.weeklyPlans = {};
+          state.shoppingList = [];
+          state.savedShoppingLists = [];
+        }
+        if (isSwitchingHousehold) {
+          state.selectedShoppingMealKeys = null;
         }
         isApplyingRemoteSnapshot = false;
 
@@ -3547,12 +3557,15 @@ service cloud.firestore {
           } else if (action === "force-sync-now") {
             const codeEl = document.getElementById("sync-household-code");
             const fbEl = document.getElementById("sync-firebase-json");
+            const prevCode = state.householdCode;
             if (codeEl && codeEl.value.trim()) state.householdCode = normalizeHouseholdCode(codeEl.value);
             if (fbEl) state.firebaseConfigJson = fbEl.value.trim();
             persistConfig();
             const ok = await connectCloudSync(state.firebaseConfigJson, state.householdCode);
-            if (ok) {
+            if (ok && prevCode === state.householdCode) {
               await persistState(true);
+            }
+            if (ok) {
               showToast(`Foyer « ${state.householdCode} » synchronisé !`);
             }
             render();
@@ -3571,6 +3584,7 @@ service cloud.firestore {
             const tavEl = document.getElementById("sync-tavily-key");
             const gemEl = document.getElementById("sync-gemini-key");
             const gemModelEl = document.getElementById("sync-gemini-model");
+            const prevCode = state.householdCode;
             if (codeEl && codeEl.value.trim()) state.householdCode = normalizeHouseholdCode(codeEl.value);
             if (fbEl) state.firebaseConfigJson = fbEl.value.trim();
             if (tavEl) state.tavilyApiKey = tavEl.value.trim();
@@ -3578,7 +3592,7 @@ service cloud.firestore {
             if (gemModelEl) state.geminiModelOverride = gemModelEl.value.trim();
             persistConfig();
             const ok = await connectCloudSync(state.firebaseConfigJson, state.householdCode);
-            if (ok) {
+            if (ok && prevCode === state.householdCode) {
               await persistState(true);
             }
             showToast(ok ? `Paramètres enregistrés & foyer « ${state.householdCode} » connecté !` : "Paramètres enregistrés.");
