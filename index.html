@@ -176,6 +176,7 @@
     // 1. CONSTANTES & CATALOGUE INITIAL (CALIBRÉ POUR 4 PERSONNES)
     // =========================================================================
     const TARGET_HOUSEHOLD_SERVINGS = 4;
+    const ADMIN_HOUSEHOLD_CODE = "FAMILLE-TANTOT";
     const DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
     const MEAL_SLOTS = [
       { key: "lunch", label: "Midi", icon: "☀️" },
@@ -649,6 +650,14 @@
       return Array.from(set).sort();
     }
 
+    function canManageRecipes() {
+      return normalizeHouseholdCode(state.householdCode) === ADMIN_HOUSEHOLD_CODE;
+    }
+
+    function isFavoriteRecipe(recipeId) {
+      return Array.isArray(state.favoriteRecipeIds) && state.favoriteRecipeIds.includes(recipeId);
+    }
+
     function scoreRecipeForContext(recipe, weekMondayIso, dayIndex, slotKey, usedInWeekSet, adjacentProteinsSet = new Set()) {
       const season = getSeasonForWeek(weekMondayIso);
       const idf = getIdfSeasonalContext(weekMondayIso);
@@ -659,6 +668,11 @@
 
       let score = 10 + Math.random() * 14;
       const reasons = [];
+
+      if (isFavoriteRecipe(recipe.id)) {
+        score += 42;
+        reasons.push("⭐ Favori");
+      }
 
       if (cats.includes(season.toLowerCase())) {
         score += 22;
@@ -816,6 +830,7 @@
       weeklyPlans: savedData?.weeklyPlans || {},
       shoppingList: Array.isArray(savedData?.shoppingList) ? savedData.shoppingList : [],
       savedShoppingLists: Array.isArray(savedData?.savedShoppingLists) ? savedData.savedShoppingLists : [],
+      favoriteRecipeIds: Array.isArray(savedData?.favoriteRecipeIds) ? savedData.favoriteRecipeIds : [],
       recipeCategoryFilter: "Toutes",
       recipeSearchFilter: "",
       householdCode: normalizeHouseholdCode(urlParams.get("foyer") || savedCfg.householdCode || "FAMILLE-TANTOT"),
@@ -1042,7 +1057,8 @@
           recipes: state.recipes,
           weeklyPlans: state.weeklyPlans,
           shoppingList: state.shoppingList,
-          savedShoppingLists: state.savedShoppingLists || []
+          savedShoppingLists: state.savedShoppingLists || [],
+          favoriteRecipeIds: state.favoriteRecipeIds || []
         }));
       } catch (err) {
         console.warn("Sauvegarde locale catalogue impossible :", err);
@@ -1072,7 +1088,8 @@
           recipes: state.recipes,
           weeklyPlans: state.weeklyPlans,
           shoppingList: state.shoppingList,
-          savedShoppingLists: state.savedShoppingLists || []
+          savedShoppingLists: state.savedShoppingLists || [],
+          favoriteRecipeIds: state.favoriteRecipeIds || []
         }));
       } catch (err) {
         console.warn("Sauvegarde locale impossible :", err);
@@ -1088,6 +1105,7 @@
             weeklyPlans: JSON.parse(JSON.stringify(state.weeklyPlans || {})),
             shoppingList: state.shoppingList,
             savedShoppingLists: state.savedShoppingLists || [],
+            favoriteRecipeIds: state.favoriteRecipeIds || [],
             updatedAt: new Date().toISOString()
           });
 
@@ -1191,8 +1209,6 @@
         const catalogData = catalogSnap.exists() ? (catalogSnap.data() || {}) : {};
         const globalRecipes = Array.isArray(catalogData.recipes) ? catalogData.recipes : [];
 
-        // Migration douce & automatique : si le catalogue global n'existe pas encore ou est vide,
-        // on déplace les recettes actuelles du foyer vers popote_global/catalog en conservant leurs IDs
         let activeRecipes = globalRecipes;
         let shouldWriteCatalog = false;
 
@@ -1205,7 +1221,6 @@
             shouldWriteCatalog = true;
           }
         } else if (legacyHouseholdRecipes.length > 0) {
-          // Si ce foyer avait d'anciennes recettes pas encore présentes dans le catalogue global, on les fusionne
           const merged = mergeUniqueRecipes(globalRecipes, legacyHouseholdRecipes);
           if (merged.length > globalRecipes.length) {
             activeRecipes = merged;
@@ -1225,11 +1240,14 @@
           state.savedShoppingLists = Array.isArray(householdData.savedShoppingLists)
             ? JSON.parse(JSON.stringify(householdData.savedShoppingLists))
             : [];
+          state.favoriteRecipeIds = Array.isArray(householdData.favoriteRecipeIds)
+            ? JSON.parse(JSON.stringify(householdData.favoriteRecipeIds))
+            : [];
         } else {
-          // Nouveau foyer : toujours démarrer vierge (sans recopier le localStorage ni l'ancien foyer)
           state.weeklyPlans = {};
           state.shoppingList = [];
           state.savedShoppingLists = [];
+          state.favoriteRecipeIds = [];
         }
         if (isSwitchingHousehold || !householdSnap.exists()) {
           state.selectedShoppingMealKeys = null;
@@ -1251,7 +1269,6 @@
           await persistState(false);
         }
 
-        // Écoute temps réel du catalogue global de recettes
         fbUnsubscribeCatalog = sdk.onSnapshot(
           catalogRef,
           (docSnap) => {
@@ -1272,7 +1289,6 @@
           }
         );
 
-        // Écoute temps réel des données propres au foyer (planning, courses)
         fbUnsubscribeHousehold = sdk.onSnapshot(
           householdRef,
           (docSnap) => {
@@ -1283,6 +1299,7 @@
             if (remote.weeklyPlans && typeof remote.weeklyPlans === "object") state.weeklyPlans = JSON.parse(JSON.stringify(remote.weeklyPlans));
             if (Array.isArray(remote.shoppingList)) state.shoppingList = JSON.parse(JSON.stringify(remote.shoppingList));
             if (Array.isArray(remote.savedShoppingLists)) state.savedShoppingLists = JSON.parse(JSON.stringify(remote.savedShoppingLists));
+            if (Array.isArray(remote.favoriteRecipeIds)) state.favoriteRecipeIds = JSON.parse(JSON.stringify(remote.favoriteRecipeIds));
             isApplyingRemoteSnapshot = false;
             persistState(false);
             render();
@@ -2108,14 +2125,20 @@
     }
 
     function renderRecipesView() {
-      const allCats = new Set(["Toutes"]);
+      const favCount = (state.favoriteRecipeIds || []).filter((id) => state.recipes.some((r) => r.id === id)).length;
+      const allCats = new Set(["Toutes", "⭐ Favoris"]);
       state.recipes.forEach((r) => (r.categories || []).forEach((c) => allCats.add(c)));
       const categories = Array.from(allCats);
       const cookCounts = getRecipeCookWindowCounts();
 
       const q = (state.recipeSearchFilter || "").trim().toLowerCase();
       const filtered = state.recipes.filter((r) => {
-        const matchCat = state.recipeCategoryFilter === "Toutes" || (r.categories || []).includes(state.recipeCategoryFilter);
+        const matchCat =
+          state.recipeCategoryFilter === "Toutes"
+            ? true
+            : state.recipeCategoryFilter === "⭐ Favoris"
+            ? isFavoriteRecipe(r.id)
+            : (r.categories || []).includes(state.recipeCategoryFilter);
         const matchSearch =
           !q ||
           r.title.toLowerCase().includes(q) ||
@@ -2130,7 +2153,7 @@
           <div class="glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2.5 flex-row" : "p-4 flex-col sm:flex-row"} shadow-sm flex sm:items-center justify-between gap-3">
             <div>
               <h2 class="font-extrabold text-base sm:text-lg text-slate-900">Carnet de recettes partagé</h2>
-              <p class="text-xs text-slate-500">${state.recipes.length} recette(s) commune(s) à tous les foyers · calibrées pour 4 personnes</p>
+              <p class="text-xs text-slate-500">${state.recipes.length} recette(s) commune(s) · ${favCount} favori(s) pour ${escapeHtml(state.householdCode)} · calibrées pour 4 personnes</p>
             </div>
             <div class="flex items-center gap-2 ${isLandscape ? "w-64" : "w-full sm:w-auto"}">
               <input
@@ -2146,6 +2169,7 @@
           <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
             ${categories.map((cat) => {
               const active = state.recipeCategoryFilter === cat;
+              const label = cat === "⭐ Favoris" && favCount > 0 ? `${cat} (${favCount})` : cat;
               return `
                 <button
                   data-action="filter-cat"
@@ -2156,7 +2180,7 @@
                       : "bg-white border border-slate-200 text-slate-600 hover:border-indigo-300"
                   }"
                 >
-                  ${escapeHtml(cat)}
+                  ${escapeHtml(label)}
                 </button>
               `;
             }).join("")}
@@ -2172,13 +2196,25 @@
             <div class="landscape-recipes-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
               ${filtered.map((rec) => {
                 const timesCooked = cookCounts[rec.id] || 0;
+                const isFav = isFavoriteRecipe(rec.id);
                 return `
                 <div class="rounded-2xl border-2 border-indigo-300/90 bg-indigo-50/25 shadow-xs hover:shadow-md hover:border-indigo-500 transition overflow-hidden flex flex-col">
                   <div data-action="open-detail" data-id="${rec.id}" class="landscape-recipe-img relative h-28 bg-slate-100 cursor-pointer">
                     <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/600x360/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
+                    <button
+                      data-action="toggle-favorite"
+                      data-id="${rec.id}"
+                      title="${isFav ? "Retirer des favoris du foyer" : "Ajouter aux favoris du foyer"}"
+                      aria-label="${isFav ? "Retirer des favoris du foyer" : "Ajouter aux favoris du foyer"}"
+                      class="absolute top-2 left-2 h-5 w-5 rounded-full backdrop-blur-xs border flex items-center justify-center text-[11px] leading-none shadow-xs transition active:scale-90 ${
+                        isFav
+                          ? "bg-amber-400/95 border-amber-200 text-white"
+                          : "bg-slate-900/50 border-white/30 text-white/85 hover:bg-amber-400/80"
+                      }"
+                    >${isFav ? "★" : "☆"}</button>
                     <span
                       title="Cuisinée ou programmée ${timesCooked} fois sur 1 mois + 4 semaines"
-                      class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-extrabold backdrop-blur-xs border inline-flex items-center gap-1 ${
+                      class="absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-extrabold backdrop-blur-xs border inline-flex items-center gap-1 ${
                         timesCooked > 0
                           ? "bg-indigo-950/55 text-white border-indigo-200/45"
                           : "bg-slate-900/45 text-white/90 border-white/25"
@@ -2193,7 +2229,7 @@
                       </svg>
                       <span>${timesCooked}×</span>
                     </span>
-                    <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-slate-900/75 text-white text-[10px] font-bold">
+                    <span class="absolute top-2 right-2 h-5 px-2 rounded-full bg-slate-900/75 text-white text-[10px] font-bold inline-flex items-center leading-none">
                       ⏱️ ${rec.prepTime || 30}m · 4p
                     </span>
                   </div>
@@ -2547,7 +2583,7 @@
                         <div class="flex items-center gap-3 min-w-0">
                           <img src="${escapeHtml(r.image)}" alt="" onerror="this.src='https://placehold.co/100x100/e0e7ff/4338ca?text=Plat'" class="w-11 h-11 rounded-lg object-cover shrink-0" />
                           <div class="min-w-0">
-                            <div class="text-sm font-bold text-slate-800 truncate">${escapeHtml(r.title)}</div>
+                            <div class="text-sm font-bold text-slate-800 truncate">${isFavoriteRecipe(r.id) ? "⭐ " : ""}${escapeHtml(r.title)}</div>
                             <div class="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
                               <span>⏱️ ${r.prepTime || 30} min</span>
                               <span class="px-1.5 py-0.2 rounded ${timesCooked > 0 ? "bg-indigo-50 text-indigo-700 font-bold" : "bg-slate-100 text-slate-500 font-medium"} inline-flex items-center gap-1">
@@ -2578,7 +2614,9 @@
       if (state.modal.type === "detail") {
         const rec = state.recipes.find((r) => r.id === state.modal.recipeId);
         if (!rec) return "";
-        const isEditing = !!state.modal.editing;
+        const isAdmin = canManageRecipes();
+        const isEditing = isAdmin && !!state.modal.editing;
+        const isFav = isFavoriteRecipe(rec.id);
         const timesCooked = getRecipeCookWindowCounts()[rec.id] || 0;
 
         if (isEditing) {
@@ -2632,6 +2670,16 @@
             <div onclick="event.stopPropagation()" class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
               <div class="landscape-detail-hero relative h-52 bg-slate-100 shrink-0">
                 <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/800x400/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
+                <button
+                  data-action="toggle-favorite"
+                  data-id="${rec.id}"
+                  title="${isFav ? "Retirer des favoris du foyer" : "Ajouter aux favoris du foyer"}"
+                  class="absolute top-3 left-3 h-9 px-3 rounded-full backdrop-blur-xs border text-xs font-bold flex items-center gap-1.5 shadow-sm transition ${
+                    isFav
+                      ? "bg-amber-400 border-amber-200 text-slate-950"
+                      : "bg-slate-900/70 border-white/30 text-white hover:bg-amber-400 hover:text-slate-950"
+                  }"
+                >${isFav ? "★ Favori" : "☆ Ajouter aux favoris"}</button>
                 <button data-action="close-modal" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-slate-900/70 text-white font-bold">✕</button>
               </div>
               <div class="p-4 sm:p-5 overflow-y-auto space-y-4 sm:space-y-5">
@@ -2681,10 +2729,14 @@
                 </div>
 
                 <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                  <div class="flex items-center gap-2">
-                    <button data-action="delete-recipe" data-id="${rec.id}" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50">Supprimer</button>
-                    <button data-action="toggle-edit-recipe" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">✏️ Modifier</button>
-                  </div>
+                  ${isAdmin ? `
+                    <div class="flex items-center gap-2">
+                      <button data-action="delete-recipe" data-id="${rec.id}" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50">Supprimer</button>
+                      <button data-action="toggle-edit-recipe" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">✏️ Modifier</button>
+                    </div>
+                  ` : `
+                    <span class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-semibold">🔒 Modification réservée à ${ADMIN_HOUSEHOLD_CODE}</span>
+                  `}
                   <button data-action="start-cook" data-id="${rec.id}" data-guests="4" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm">
                     👨‍🍳 Lancer le Mode Cuisine
                   </button>
@@ -3251,13 +3303,35 @@ service cloud.firestore {
           } else if (action === "filter-cat") {
             state.recipeCategoryFilter = el.getAttribute("data-cat");
             render();
+          } else if (action === "toggle-favorite") {
+            const id = el.getAttribute("data-id");
+            if (!id) return;
+            const current = new Set(state.favoriteRecipeIds || []);
+            if (current.has(id)) {
+              current.delete(id);
+              showToast("Recette retirée des favoris du foyer.");
+            } else {
+              current.add(id);
+              showToast("⭐ Recette ajoutée aux favoris du foyer !");
+            }
+            state.favoriteRecipeIds = Array.from(current);
+            await persistState(true);
+            render();
           } else if (action === "open-detail") {
             state.modal = { type: "detail", recipeId: el.getAttribute("data-id"), editing: false };
             render();
           } else if (action === "toggle-edit-recipe" && state.modal?.type === "detail") {
+            if (!canManageRecipes()) {
+              showToast(`Modification réservée au foyer ${ADMIN_HOUSEHOLD_CODE}.`, "amber");
+              return;
+            }
             state.modal.editing = !state.modal.editing;
             render();
           } else if (action === "save-full-recipe-edit") {
+            if (!canManageRecipes()) {
+              showToast(`Modification réservée au foyer ${ADMIN_HOUSEHOLD_CODE}.`, "amber");
+              return;
+            }
             const id = el.getAttribute("data-id");
             const rec = state.recipes.find((r) => r.id === id);
             if (rec) {
@@ -3299,6 +3373,10 @@ service cloud.firestore {
               render();
             }
           } else if (action === "delete-recipe") {
+            if (!canManageRecipes()) {
+              showToast(`Suppression réservée au foyer ${ADMIN_HOUSEHOLD_CODE}.`, "amber");
+              return;
+            }
             const id = el.getAttribute("data-id");
             state.recipes = state.recipes.filter((r) => r.id !== id);
             state.modal = null;
