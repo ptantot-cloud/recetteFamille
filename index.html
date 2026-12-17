@@ -747,7 +747,7 @@
     }
 
     // =========================================================================
-    // 3. ÉTAT GLOBAL, STOCKAGE LOCAL & SYNCHRONISATION FOYER
+    // 3. ÉTAT GLOBAL, STOCKAGE LOCAL & SYNCHRONISATION (CATALOGUE + FOYER)
     // =========================================================================
     const STORAGE_KEY = "popote_family_state_v1";
     const CONFIG_KEY = "popote_family_config_v1";
@@ -868,9 +868,11 @@
     }
 
     let fbDb = null;
-    let fbUnsubscribe = null;
+    let fbUnsubscribeHousehold = null;
+    let fbUnsubscribeCatalog = null;
     let isApplyingRemoteSnapshot = false;
     let lastLocalMutationAt = 0;
+    let lastLocalCatalogMutationAt = 0;
 
     // =========================================================================
     // GESTION DU VERROU D'ÉCRAN (SCREEN WAKE LOCK + FALLBACK VIDÉO SILENCIEUX)
@@ -888,7 +890,6 @@
     function startFallbackVideoKeepAwake() {
       try {
         if (!fallbackNoSleepVideo) {
-          // Flux MP4 minimaliste 1x1 noir en boucle (empêche la mise en veille sur Android/Chrome si WakeLock est bloqué)
           const canvas = document.createElement("canvas");
           canvas.width = 2;
           canvas.height = 2;
@@ -948,7 +949,6 @@
         return false;
       }
 
-      // 1. Tentative via l'API officielle Screen Wake Lock
       if ("wakeLock" in navigator && typeof navigator.wakeLock.request === "function") {
         try {
           if (wakeLockSentinel && !wakeLockSentinel.released) {
@@ -974,7 +974,6 @@
         }
       }
 
-      // 2. Fallback universel (si WakeLock est refusé par une iframe, une WebView ou un réglage tablette)
       state.wakeLockStatus = "fallback";
       startFallbackVideoKeepAwake();
       if (notifyOnFail) {
@@ -1015,7 +1014,58 @@
       });
     }
 
-    async function persistState(pushRemote = true) {
+    function mergeUniqueRecipes(baseList, incomingList) {
+      const merged = Array.isArray(baseList) ? [...baseList] : [];
+      const seenIds = new Set(merged.map((r) => r?.id).filter(Boolean));
+      const seenTitles = new Set(
+        merged
+          .map((r) => String(r?.title || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""))
+          .filter(Boolean)
+      );
+
+      (Array.isArray(incomingList) ? incomingList : []).forEach((rec) => {
+        if (!rec || !rec.id) return;
+        const normTitle = String(rec.title || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        if (!seenIds.has(rec.id) && (!normTitle || !seenTitles.has(normTitle))) {
+          merged.push(rec);
+          seenIds.add(rec.id);
+          if (normTitle) seenTitles.add(normTitle);
+        }
+      });
+      return merged;
+    }
+
+    async function persistRecipesCatalog() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          recipes: state.recipes,
+          weeklyPlans: state.weeklyPlans,
+          shoppingList: state.shoppingList,
+          savedShoppingLists: state.savedShoppingLists || []
+        }));
+      } catch (err) {
+        console.warn("Sauvegarde locale catalogue impossible :", err);
+      }
+
+      if (fbDb && !isApplyingRemoteSnapshot && window.__FB_SDK__) {
+        try {
+          const { doc, setDoc } = window.__FB_SDK__;
+          const catalogRef = doc(fbDb, "popote_global", "catalog");
+          lastLocalCatalogMutationAt = Date.now();
+          await setDoc(catalogRef, {
+            recipes: state.recipes,
+            updatedAt: new Date().toISOString()
+          });
+          state.syncStatus = "connected";
+        } catch (err) {
+          console.warn("Erreur écriture catalogue Firestore :", err);
+          state.syncStatus = "error";
+        }
+      }
+    }
+
+    async function persistState(pushRemote = true, options = {}) {
+      const saveRecipesToo = options.saveRecipes === true;
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           recipes: state.recipes,
@@ -1034,12 +1084,21 @@
           lastLocalMutationAt = Date.now();
           await setDoc(ref, {
             householdCode: state.householdCode,
-            recipes: state.recipes,
             weeklyPlans: JSON.parse(JSON.stringify(state.weeklyPlans || {})),
             shoppingList: state.shoppingList,
             savedShoppingLists: state.savedShoppingLists || [],
             updatedAt: new Date().toISOString()
-          });
+          }, { merge: true });
+
+          if (saveRecipesToo) {
+            const catalogRef = doc(fbDb, "popote_global", "catalog");
+            lastLocalCatalogMutationAt = Date.now();
+            await setDoc(catalogRef, {
+              recipes: state.recipes,
+              updatedAt: new Date().toISOString()
+            });
+          }
+
           state.syncStatus = "connected";
         } catch (err) {
           console.warn("Erreur écriture Firestore :", err);
@@ -1054,10 +1113,8 @@
       state.householdCode = hCode;
 
       if (!cfgJson || !cfgJson.trim()) {
-        if (fbUnsubscribe) {
-          fbUnsubscribe();
-          fbUnsubscribe = null;
-        }
+        if (fbUnsubscribeHousehold) { fbUnsubscribeHousehold(); fbUnsubscribeHousehold = null; }
+        if (fbUnsubscribeCatalog) { fbUnsubscribeCatalog(); fbUnsubscribeCatalog = null; }
         fbDb = null;
         state.syncStatus = "local";
         return false;
@@ -1107,34 +1164,102 @@
 
         fbDb = sdk.getFirestore(app);
 
-        if (fbUnsubscribe) {
-          fbUnsubscribe();
-          fbUnsubscribe = null;
+        if (fbUnsubscribeHousehold) { fbUnsubscribeHousehold(); fbUnsubscribeHousehold = null; }
+        if (fbUnsubscribeCatalog) { fbUnsubscribeCatalog(); fbUnsubscribeCatalog = null; }
+
+        const householdRef = sdk.doc(fbDb, "popote_households", hCode);
+        const catalogRef = sdk.doc(fbDb, "popote_global", "catalog");
+
+        const [householdSnap, catalogSnap] = await Promise.all([
+          sdk.getDoc(householdRef),
+          sdk.getDoc(catalogRef)
+        ]);
+
+        const householdData = householdSnap.exists() ? (householdSnap.data() || {}) : {};
+        const legacyHouseholdRecipes = Array.isArray(householdData.recipes) ? householdData.recipes : [];
+        const catalogData = catalogSnap.exists() ? (catalogSnap.data() || {}) : {};
+        const globalRecipes = Array.isArray(catalogData.recipes) ? catalogData.recipes : [];
+
+        // Migration douce & automatique : si le catalogue global n'existe pas encore ou est vide,
+        // on déplace les recettes actuelles du foyer vers popote_global/catalog en conservant leurs IDs
+        let activeRecipes = globalRecipes;
+        let shouldWriteCatalog = false;
+
+        if (!catalogSnap.exists() || globalRecipes.length === 0) {
+          if (legacyHouseholdRecipes.length > 0) {
+            activeRecipes = legacyHouseholdRecipes;
+            shouldWriteCatalog = true;
+          } else {
+            activeRecipes = state.recipes.length > 0 ? state.recipes : DEFAULT_RECIPES;
+            shouldWriteCatalog = true;
+          }
+        } else if (legacyHouseholdRecipes.length > 0) {
+          // Si ce foyer avait d'anciennes recettes pas encore présentes dans le catalogue global, on les fusionne
+          const merged = mergeUniqueRecipes(globalRecipes, legacyHouseholdRecipes);
+          if (merged.length > globalRecipes.length) {
+            activeRecipes = merged;
+            shouldWriteCatalog = true;
+          }
         }
 
-        const ref = sdk.doc(fbDb, "popote_households", hCode);
-        const snap = await sdk.getDoc(ref);
-        if (snap.exists()) {
-          const remote = snap.data() || {};
-          isApplyingRemoteSnapshot = true;
-          if (Array.isArray(remote.recipes) && remote.recipes.length) state.recipes = remote.recipes;
-          if (remote.weeklyPlans && typeof remote.weeklyPlans === "object") state.weeklyPlans = remote.weeklyPlans;
-          if (Array.isArray(remote.shoppingList)) state.shoppingList = remote.shoppingList;
-          if (Array.isArray(remote.savedShoppingLists)) state.savedShoppingLists = remote.savedShoppingLists;
-          isApplyingRemoteSnapshot = false;
-          await persistState(false);
+        isApplyingRemoteSnapshot = true;
+        state.recipes = activeRecipes;
+        if (householdSnap.exists()) {
+          if (householdData.weeklyPlans && typeof householdData.weeklyPlans === "object") {
+            state.weeklyPlans = householdData.weeklyPlans;
+          }
+          if (Array.isArray(householdData.shoppingList)) {
+            state.shoppingList = householdData.shoppingList;
+          }
+          if (Array.isArray(householdData.savedShoppingLists)) {
+            state.savedShoppingLists = householdData.savedShoppingLists;
+          }
+        }
+        isApplyingRemoteSnapshot = false;
+
+        if (shouldWriteCatalog) {
+          lastLocalCatalogMutationAt = Date.now();
+          await sdk.setDoc(catalogRef, {
+            recipes: activeRecipes,
+            updatedAt: new Date().toISOString()
+          });
+        }
+
+        if (!householdSnap.exists()) {
+          await persistState(true, { saveRecipes: false });
         } else {
-          await persistState(true);
+          await persistState(false);
         }
 
-        fbUnsubscribe = sdk.onSnapshot(
-          ref,
+        // Écoute temps réel du catalogue global de recettes
+        fbUnsubscribeCatalog = sdk.onSnapshot(
+          catalogRef,
+          (docSnap) => {
+            if (!docSnap.exists() || docSnap.metadata.hasPendingWrites) return;
+            if (Date.now() - lastLocalCatalogMutationAt < 1500) return;
+            const remote = docSnap.data() || {};
+            if (Array.isArray(remote.recipes) && remote.recipes.length) {
+              isApplyingRemoteSnapshot = true;
+              state.recipes = remote.recipes;
+              isApplyingRemoteSnapshot = false;
+              persistState(false);
+              render();
+            }
+          },
+          (err) => {
+            console.warn("Erreur écoute catalogue Firestore :", err);
+            state.syncStatus = "error";
+          }
+        );
+
+        // Écoute temps réel des données propres au foyer (planning, courses)
+        fbUnsubscribeHousehold = sdk.onSnapshot(
+          householdRef,
           (docSnap) => {
             if (!docSnap.exists() || docSnap.metadata.hasPendingWrites) return;
             if (Date.now() - lastLocalMutationAt < 1500) return;
             const remote = docSnap.data() || {};
             isApplyingRemoteSnapshot = true;
-            if (Array.isArray(remote.recipes) && remote.recipes.length) state.recipes = remote.recipes;
             if (remote.weeklyPlans && typeof remote.weeklyPlans === "object") state.weeklyPlans = remote.weeklyPlans;
             if (Array.isArray(remote.shoppingList)) state.shoppingList = remote.shoppingList;
             if (Array.isArray(remote.savedShoppingLists)) state.savedShoppingLists = remote.savedShoppingLists;
@@ -1143,14 +1268,14 @@
             render();
           },
           (err) => {
-            console.warn("Erreur écoute Firestore :", err);
+            console.warn("Erreur écoute foyer Firestore :", err);
             state.syncStatus = "error";
           }
         );
 
         state.syncStatus = "connected";
         if (state.modal?.type === "sync") {
-          state.modal.syncDiagnostic = `✅ Connecté au foyer « ${hCode} ».`;
+          state.modal.syncDiagnostic = `✅ Connecté au foyer « ${hCode} » (recettes partagées actives).`;
         }
         return true;
       } catch (err) {
@@ -1983,8 +2108,8 @@
         <section class="landscape-section-pad max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade space-y-3 sm:space-y-5">
           <div class="glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2.5 flex-row" : "p-4 flex-col sm:flex-row"} shadow-sm flex sm:items-center justify-between gap-3">
             <div>
-              <h2 class="font-extrabold text-base sm:text-lg text-slate-900">Carnet de recettes</h2>
-              <p class="text-xs text-slate-500">${state.recipes.length} recette(s) calibrée(s) pour 4 personnes</p>
+              <h2 class="font-extrabold text-base sm:text-lg text-slate-900">Carnet de recettes partagé</h2>
+              <p class="text-xs text-slate-500">${state.recipes.length} recette(s) commune(s) à tous les foyers · calibrées pour 4 personnes</p>
             </div>
             <div class="flex items-center gap-2 ${isLandscape ? "w-64" : "w-full sm:w-auto"}">
               <input
@@ -2570,7 +2695,7 @@
                   <button data-action="force-sync-now" type="button" class="underline font-extrabold">Synchroniser</button>
                 </div>
                 <div>
-                  <label class="block text-xs font-bold text-slate-600 mb-1">Code du foyer (identique sur tous vos appareils)</label>
+                  <label class="block text-xs font-bold text-slate-600 mb-1">Code du foyer (planning & courses propres à ce foyer)</label>
                   <div class="flex gap-2">
                     <input id="sync-household-code" type="text" value="${escapeHtml(state.householdCode)}" class="flex-1 h-10 rounded-xl border border-slate-200 px-3 font-bold uppercase" />
                     <button data-action="copy-share-link" data-link="${escapeHtml(shareUrl)}" class="h-10 px-3 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold">Copier lien</button>
@@ -2581,10 +2706,13 @@
                   <textarea id="sync-firebase-json" rows="3" placeholder='{"apiKey":"...","authDomain":"...","projectId":"..."}' class="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-mono">${escapeHtml(state.firebaseConfigJson)}</textarea>
                 </div>
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
-                  <div class="font-bold text-slate-700">Règles Firestore minimales (onglet Firestore Database &gt; Règles) :</div>
+                  <div class="font-bold text-slate-700">Règles Firestore minimales (catalogue partagé + foyers) :</div>
                   <pre class="bg-white p-2 rounded-lg border border-slate-200 overflow-x-auto text-[10px] font-mono text-slate-800">rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /popote_global/{docId} {
+      allow read, write: if true;
+    }
     match /popote_households/{householdId} {
       allow read, write: if true;
     }
@@ -3145,16 +3273,16 @@ service cloud.firestore {
               }
               rec.servings = TARGET_HOUSEHOLD_SERVINGS;
               state.modal.editing = false;
-              await persistState(true);
-              showToast("Recette mise à jour (4 pers.) !");
+              await persistRecipesCatalog();
+              showToast("Recette partagée mise à jour (4 pers.) !");
               render();
             }
           } else if (action === "delete-recipe") {
             const id = el.getAttribute("data-id");
             state.recipes = state.recipes.filter((r) => r.id !== id);
             state.modal = null;
-            await persistState(true);
-            showToast("Recette supprimée.");
+            await persistRecipesCatalog();
+            showToast("Recette supprimée du catalogue partagé.");
             render();
           } else if (action === "start-cook") {
             state.modal = null;
