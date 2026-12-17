@@ -1592,7 +1592,7 @@
                 <p class="text-xs text-slate-500">8 suggestions (dont jusqu'à 4 favoris) · ≤ 30 min en semaine · saison · variété</p>
               </div>
               <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
-                ${!q && suggestions?.length ? `
+                ${!q && categoryFilter === "Toutes" && suggestions?.length ? `
                   <div class="rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-violet-50/45 to-white p-3.5 sm:p-4 shadow-xs">
                     <div class="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-indigo-200/70">
                       <div class="flex items-center gap-2">
@@ -1642,6 +1642,7 @@
                       const isFavFilter = cat === "⭐ Favoris";
                       return `
                         <button
+                          type="button"
                           data-action="filter-pick-meal-cat"
                           data-cat="${escapeHtml(cat)}"
                           class="px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition flex items-center gap-1 shrink-0 ${
@@ -1987,9 +1988,6 @@
               shownSuggestionIds: suggestions.map((s) => s.recipe.id)
             };
             render();
-          } else if (action === "filter-pick-meal-cat" && state.modal?.type === "pickMeal") {
-            const el = document.getElementById("pick-meal-search");
-            if (el) el.focus();
           } else if (action === "reroll-suggestions" && state.modal?.type === "pickMeal") {
             const prevShown = new Set(state.modal.shownSuggestionIds || (state.modal.suggestions || []).map((s) => s.recipe.id));
             let nextSuggestions = buildSmartMealSuggestions(state.modal.weekMonday, state.modal.dayIndex, state.modal.slotKey, prevShown);
