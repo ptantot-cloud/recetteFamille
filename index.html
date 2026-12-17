@@ -82,6 +82,14 @@
       .no-print { display: none !important; }
       .print-only { display: block !important; }
       #print-week-sheet { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+      #print-recipe-sheet {
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 2mm !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+      }
     }
   </style>
 </head>
@@ -359,15 +367,37 @@
       if (boldTitleMatch) {
         title = boldTitleMatch[1].trim();
         body = (boldTitleMatch[2] || "").trim();
+      } else {
+        const inlineTitleMatch = raw.match(/^([^:\n]{2,55})\s*:\s+([\s\S]+)$/);
+        if (inlineTitleMatch && !/^\d/.test(inlineTitleMatch[1].trim())) {
+          title = inlineTitleMatch[1].trim();
+          body = inlineTitleMatch[2].trim();
+        }
       }
-      const rawLines = body.split(/\r?\n/).map((l) => l.replace(/^[•\-*]\s*/, "").trim()).filter((l) => l && !isBogusStepLine(l));
+
+      const rawLines = body
+        .split(/\r?\n/)
+        .map((l) => l.replace(/^[•\-*]\s*/, "").trim())
+        .filter((l) => l && !isBogusStepLine(l));
+
       const bullets = [];
       for (const line of rawLines) {
-        line.split(/\s+•\s+/).map((p) => p.replace(/^[•\-*]\s*/, "").replace(/\*+/g, "").trim()).filter((p) => p && !isBogusStepLine(p)).forEach((b) => bullets.push(b));
+        const parts = line.includes("•")
+          ? line.split(/\s*•\s*/)
+          : line.split(/(?<=[.!?])\s+(?=[A-ZÉÈÊÀÂÎÔÛÇ0-9])|\s*;\s*/);
+        parts
+          .map((p) => p.replace(/^[•\-*]\s*/, "").replace(/\*+/g, "").trim())
+          .filter((p) => p && !isBogusStepLine(p))
+          .forEach((b) => bullets.push(b));
       }
-      const titleHtml = title && !isBogusStepLine(title) ? `<div class="font-extrabold text-slate-950 mb-1.5 leading-snug">${escapeHtml(title)}</div>` : "";
-      if (!bullets.length) return titleHtml || `<span class="whitespace-pre-line">${escapeHtml(raw.replace(/\*+/g, ""))}</span>`;
-      return `${titleHtml}<div class="space-y-1">${bullets.map((b) => `<div class="flex items-start gap-2 leading-relaxed"><span class="text-indigo-500 font-bold select-none shrink-0">•</span><span>${escapeHtml(b)}</span></div>`).join("")}</div>`;
+
+      const titleHtml = title && !isBogusStepLine(title)
+        ? `<div class="font-extrabold text-slate-950 mb-1.5 leading-snug">${escapeHtml(title)}</div>`
+        : "";
+      if (!bullets.length) {
+        return titleHtml || `<div class="flex items-start gap-2 leading-relaxed"><span class="text-indigo-500 font-bold select-none shrink-0">•</span><span>${escapeHtml(raw.replace(/\*+/g, ""))}</span></div>`;
+      }
+      return `${titleHtml}<div class="space-y-1.5">${bullets.map((b) => `<div class="flex items-start gap-2 leading-relaxed"><span class="text-indigo-500 font-bold select-none shrink-0">•</span><span>${escapeHtml(b)}</span></div>`).join("")}</div>`;
     }
 
     function getMondayOfDate(dateInput) {
@@ -1201,6 +1231,7 @@
       const todayIso = toIsoDate(new Date());
       const weekTitleLabel = formatWeekLabel(state.selectedWeekMonday);
       const isLandscape = state.isMobileLandscape;
+      const isPrintingRecipe = state.printTarget === "recipe" && state.modal?.type === "detail";
 
       return `
         <section class="landscape-section-pad max-w-7xl xl:max-w-[1600px] mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade">
@@ -1289,7 +1320,7 @@
             }).join("")}
           </div>
 
-          <div id="print-week-sheet" class="hidden print-only">
+          <div id="print-week-sheet" class="${isPrintingRecipe ? "hidden" : "hidden print-only"}">
             <div style="display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid #4338ca; padding-bottom:6px; margin-bottom:10px;">
               <div>
                 <div style="font-size:18px; font-weight:800; color:#312e81;">🍲 Popote — Menu de la semaine</div>
@@ -1737,7 +1768,10 @@
                   </div>
                   <div class="flex items-start justify-between gap-2">
                     <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">${escapeHtml(rec.title)}</h2>
-                    <button type="button" data-action="toggle-favorite" data-id="${rec.id}" class="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 border transition ${isFav ? "bg-amber-400 border-amber-300 text-white" : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"}">${isFav ? "★ Favori" : "☆ Favori"}</button>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button type="button" data-action="print-recipe-a4" data-id="${rec.id}" title="Imprimer la fiche recette en paysage" aria-label="Imprimer la fiche recette en paysage" class="w-9 h-9 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-sm font-bold flex items-center justify-center transition">🖨️</button>
+                      <button type="button" data-action="toggle-favorite" data-id="${rec.id}" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${isFav ? "bg-amber-400 border-amber-300 text-white" : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"}">${isFav ? "★ Favori" : "☆ Favori"}</button>
+                    </div>
                   </div>
                   <p class="text-xs sm:text-sm text-slate-500 mt-1">${escapeHtml(rec.subtitle || "")}</p>
                 </div>
@@ -1760,7 +1794,7 @@
                       <button data-action="toggle-edit-recipe" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">✏️ Modifier</button>
                     </div>
                   ` : `
-                    <span class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-500 text-xs font-semibold">🔒 Modification réservée à ${ADMIN_HOUSEHOLD_CODE}</span>
+                    <div></div>
                   `}
                   <button data-action="start-cook" data-id="${rec.id}" data-guests="4" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm">👨‍🍳 Lancer le Mode Cuisine</button>
                 </div>
@@ -1802,6 +1836,59 @@
         `;
       }
       return "";
+    }
+
+    function renderPrintRecipeSheet() {
+      if (state.printTarget !== "recipe" || state.modal?.type !== "detail") return "";
+      const rec = state.recipes.find((r) => r.id === state.modal.recipeId);
+      if (!rec) return "";
+
+      return `
+        <div id="print-recipe-sheet" class="hidden print-only">
+          <div style="display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid #4338ca; padding-bottom:5px; margin-bottom:8px; gap:10px;">
+            <div style="min-width:0;">
+              <div style="font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:#4f46e5;">🍲 Popote — Fiche recette</div>
+              <h1 style="font-size:16px; font-weight:800; color:#0f172a; margin:1px 0 2px; line-height:1.15;">${escapeHtml(rec.title)}</h1>
+              ${rec.subtitle ? `<p style="font-size:10.5px; color:#475569; margin:0; line-height:1.2;">${escapeHtml(rec.subtitle)}</p>` : ""}
+            </div>
+            <div style="text-align:right; font-size:10px; color:#334155; font-weight:600; flex-shrink:0;">
+              <div>⏱️ ${escapeHtml(String(rec.prepTime || 30))} min · 👥 ${escapeHtml(String(rec.servings || TARGET_HOUSEHOLD_SERVINGS))} pers.</div>
+              ${(rec.categories || []).length ? `<div style="color:#4f46e5; margin-top:1px;">${escapeHtml((rec.categories || []).join(" · "))}</div>` : ""}
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:36% 64%; gap:12px; align-items:start; max-height:172mm; overflow:hidden;">
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              <div style="border:1px solid #cbd5e1; border-radius:8px; overflow:hidden; height:42mm; background:#f1f5f9;">
+                <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/600x360/e0e7ff/4338ca?text=Popote'" style="width:100%; height:100%; object-fit:cover; display:block;" />
+              </div>
+              <div style="border:1px solid #cbd5e1; border-radius:8px; padding:7px 9px; background:#f8fafc;">
+                <div style="font-size:9.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:#312e81; margin-bottom:5px;">Ingrédients (${escapeHtml(String(rec.servings || TARGET_HOUSEHOLD_SERVINGS))} pers.)</div>
+                <ul style="list-style:none; padding:0; margin:0; font-size:10px; line-height:1.25;">
+                  ${(rec.ingredients || []).map((ing) => `
+                    <li style="display:flex; justify-content:space-between; gap:6px; padding:2.5px 0; border-bottom:1px solid #e2e8f0; color:#0f172a;">
+                      <span>${escapeHtml(ing.name)}</span>
+                      <strong style="color:#4338ca; white-space:nowrap;">${formatQty(ing.quantity)} ${escapeHtml(ing.unit)}</strong>
+                    </li>
+                  `).join("")}
+                </ul>
+              </div>
+            </div>
+
+            <div style="border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; background:#ffffff;">
+              <div style="font-size:9.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:#312e81; margin-bottom:6px;">Étapes de préparation</div>
+              <ol style="list-style:none; padding:0; margin:0; font-size:10px; line-height:1.3;">
+                ${(rec.steps || []).map((st, idx) => `
+                  <li style="display:flex; align-items:flex-start; gap:6px; margin-bottom:5px; padding-bottom:5px; border-bottom:1px dashed #e2e8f0; color:#0f172a;">
+                    <span style="display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; border-radius:999px; background:#4f46e5; color:#ffffff; font-size:9px; font-weight:800; flex-shrink:0; margin-top:1px;">${idx + 1}</span>
+                    <div style="flex:1; min-width:0;">${formatStepBulletsHtml(st.text)}</div>
+                  </li>
+                `).join("")}
+              </ol>
+            </div>
+          </div>
+        </div>
+      `;
     }
 
     function renderWakeLockPushButton(overlayObj) {
@@ -1897,7 +1984,7 @@
       if (!root) return;
       let mainHtml = state.activeTab === "planning" ? renderPlanningView() : state.activeTab === "recipes" ? renderRecipesView() : renderShoppingView();
       const toastHtml = state.toast ? `<div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl shadow-xl text-xs sm:text-sm font-bold text-white ${state.toast.tone === "amber" ? "bg-amber-600" : "bg-indigo-700"} animate-fade">${escapeHtml(state.toast.message)}</div>` : "";
-      root.innerHTML = `${renderHeader()}<main class="flex-1">${mainHtml}</main>${renderModal()}${renderCookOverlay()}${renderStoreOverlay()}${toastHtml}`;
+      root.innerHTML = `${renderHeader()}<main class="flex-1">${mainHtml}</main>${renderPrintRecipeSheet()}${renderModal()}${renderCookOverlay()}${renderStoreOverlay()}${toastHtml}`;
       bindEvents();
     }
 
@@ -1915,7 +2002,8 @@
           else if (action === "prev-week") { state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, -7)); render(); }
           else if (action === "next-week") { state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, 7)); render(); }
           else if (action === "today-week") { state.selectedWeekMonday = CURRENT_MONDAY_ISO; render(); }
-          else if (action === "print-week-menu") { window.print(); }
+          else if (action === "print-week-menu") { state.printTarget = "week"; render(); window.print(); }
+          else if (action === "print-recipe-a4") { state.printTarget = "recipe"; render(); window.print(); }
           else if (action === "autofill-dinners") {
             const curPlan = { ...(state.weeklyPlans[state.selectedWeekMonday] || {}) };
             const usedRecipes = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
@@ -2186,6 +2274,10 @@
     window.addEventListener("resize", () => {
       const next = detectMobileLandscape();
       if (next !== state.isMobileLandscape) { state.isMobileLandscape = next; render(); }
+    });
+
+    window.addEventListener("afterprint", () => {
+      if (state.printTarget) { state.printTarget = null; render(); }
     });
 
     window.addEventListener("load", async () => {
