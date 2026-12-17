@@ -1772,6 +1772,7 @@
 
       if (state.modal.type === "sync") {
         const shareUrl = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(state.householdCode)}`;
+        const showFirebaseConfig = canManageRecipes();
         return `
           <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
             <div onclick="event.stopPropagation()" class="landscape-modal-box bg-white rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
@@ -1787,10 +1788,12 @@
                     <button data-action="copy-share-link" data-link="${escapeHtml(shareUrl)}" class="h-10 px-3 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold">Copier lien</button>
                   </div>
                 </div>
-                <div>
-                  <label class="block text-xs font-bold text-slate-600 mb-1">Configuration Firebase JSON</label>
-                  <textarea id="sync-firebase-json" rows="3" class="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-mono">${escapeHtml(state.firebaseConfigJson)}</textarea>
-                </div>
+                ${showFirebaseConfig ? `
+                  <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Configuration Firebase JSON</label>
+                    <textarea id="sync-firebase-json" rows="3" class="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-mono">${escapeHtml(state.firebaseConfigJson)}</textarea>
+                  </div>
+                ` : ""}
                 ${state.modal.syncDiagnostic ? `<div class="p-3 rounded-xl border text-xs font-semibold bg-emerald-50 border-emerald-200 text-emerald-800">${escapeHtml(state.modal.syncDiagnostic)}</div>` : ""}
                 <button data-action="save-sync-settings" type="button" class="w-full h-10 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">Enregistrer la configuration</button>
               </div>
