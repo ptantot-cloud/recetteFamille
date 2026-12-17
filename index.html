@@ -870,6 +870,7 @@
     let fbDb = null;
     let fbUnsubscribeHousehold = null;
     let fbUnsubscribeCatalog = null;
+    let activeConnectedHousehold = null;
     let isApplyingRemoteSnapshot = false;
     let lastLocalMutationAt = 0;
     let lastLocalCatalogMutationAt = 0;
@@ -1088,7 +1089,7 @@
             shoppingList: state.shoppingList,
             savedShoppingLists: state.savedShoppingLists || [],
             updatedAt: new Date().toISOString()
-          }, { merge: true });
+          });
 
           if (saveRecipesToo) {
             const catalogRef = doc(fbDb, "popote_global", "catalog");
@@ -1107,16 +1108,17 @@
       }
     }
 
+    let fbAppByProject = {};
     async function connectCloudSync(overrideConfigJson = null, overrideHousehold = null) {
       const cfgJson = overrideConfigJson !== null ? overrideConfigJson : state.firebaseConfigJson;
-      const previousHousehold = state.householdCode;
       const hCode = normalizeHouseholdCode(overrideHousehold !== null ? overrideHousehold : state.householdCode);
-      const isSwitchingHousehold = Boolean(previousHousehold && previousHousehold !== hCode);
+      const isSwitchingHousehold = Boolean(activeConnectedHousehold && activeConnectedHousehold !== hCode);
       state.householdCode = hCode;
 
       if (!cfgJson || !cfgJson.trim()) {
         if (fbUnsubscribeHousehold) { fbUnsubscribeHousehold(); fbUnsubscribeHousehold = null; }
         if (fbUnsubscribeCatalog) { fbUnsubscribeCatalog(); fbUnsubscribeCatalog = null; }
+        activeConnectedHousehold = null;
         fbDb = null;
         state.syncStatus = "local";
         return false;
@@ -1140,31 +1142,38 @@
       }
 
       try {
-        const appName = `popote-${hCode}-${parsedCfg.projectId || "default"}`;
-        const app = sdk.initializeApp(parsedCfg, appName);
-        const auth = sdk.getAuth(app);
-        const customToken =
-          typeof __initial_auth_token !== "undefined" &&
-          typeof __initial_auth_token === "string" &&
-          __initial_auth_token.trim()
-            ? __initial_auth_token.trim()
-            : "";
+        const projectKey = parsedCfg.projectId || "default";
+        let fbEntry = fbAppByProject[projectKey];
+        if (!fbEntry) {
+          const appName = `popote-${projectKey}`;
+          const app = sdk.initializeApp(parsedCfg, appName);
+          const auth = sdk.getAuth(app);
+          const customToken =
+            typeof __initial_auth_token !== "undefined" &&
+            typeof __initial_auth_token === "string" &&
+            __initial_auth_token.trim()
+              ? __initial_auth_token.trim()
+              : "";
 
-        if (customToken) {
-          try {
-            await sdk.signInWithCustomToken(auth, customToken);
-          } catch (tokenErr) {
-            if (tokenErr?.code === "auth/custom-token-mismatch") {
-              await sdk.signInAnonymously(auth);
-            } else {
-              throw tokenErr;
+          if (customToken) {
+            try {
+              await sdk.signInWithCustomToken(auth, customToken);
+            } catch (tokenErr) {
+              if (tokenErr?.code === "auth/custom-token-mismatch") {
+                await sdk.signInAnonymously(auth);
+              } else {
+                throw tokenErr;
+              }
             }
+          } else {
+            await sdk.signInAnonymously(auth);
           }
-        } else {
-          await sdk.signInAnonymously(auth);
+
+          fbEntry = { app, auth, db: sdk.getFirestore(app) };
+          fbAppByProject[projectKey] = fbEntry;
         }
 
-        fbDb = sdk.getFirestore(app);
+        fbDb = fbEntry.db;
 
         if (fbUnsubscribeHousehold) { fbUnsubscribeHousehold(); fbUnsubscribeHousehold = null; }
         if (fbUnsubscribeCatalog) { fbUnsubscribeCatalog(); fbUnsubscribeCatalog = null; }
@@ -1216,13 +1225,13 @@
           state.savedShoppingLists = Array.isArray(householdData.savedShoppingLists)
             ? householdData.savedShoppingLists
             : [];
-        } else if (isSwitchingHousehold) {
-          // Nouveau foyer : on part sur un planning et des courses vierges au lieu de copier l'ancien foyer
+        } else {
+          // Nouveau foyer : toujours démarrer vierge (sans recopier le localStorage ni l'ancien foyer)
           state.weeklyPlans = {};
           state.shoppingList = [];
           state.savedShoppingLists = [];
         }
-        if (isSwitchingHousehold) {
+        if (isSwitchingHousehold || !householdSnap.exists()) {
           state.selectedShoppingMealKeys = null;
         }
         isApplyingRemoteSnapshot = false;
@@ -1284,6 +1293,7 @@
         );
 
         state.syncStatus = "connected";
+        activeConnectedHousehold = hCode;
         if (state.modal?.type === "sync") {
           state.modal.syncDiagnostic = `✅ Connecté au foyer « ${hCode} » (recettes partagées actives).`;
         }
