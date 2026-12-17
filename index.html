@@ -1217,13 +1217,13 @@
         state.recipes = activeRecipes;
         if (householdSnap.exists()) {
           state.weeklyPlans = (householdData.weeklyPlans && typeof householdData.weeklyPlans === "object")
-            ? householdData.weeklyPlans
+            ? JSON.parse(JSON.stringify(householdData.weeklyPlans))
             : {};
           state.shoppingList = Array.isArray(householdData.shoppingList)
-            ? householdData.shoppingList
+            ? JSON.parse(JSON.stringify(householdData.shoppingList))
             : [];
           state.savedShoppingLists = Array.isArray(householdData.savedShoppingLists)
-            ? householdData.savedShoppingLists
+            ? JSON.parse(JSON.stringify(householdData.savedShoppingLists))
             : [];
         } else {
           // Nouveau foyer : toujours démarrer vierge (sans recopier le localStorage ni l'ancien foyer)
@@ -1233,6 +1233,7 @@
         }
         if (isSwitchingHousehold || !householdSnap.exists()) {
           state.selectedShoppingMealKeys = null;
+          state.confirmRemoveMeal = null;
         }
         isApplyingRemoteSnapshot = false;
 
@@ -1275,13 +1276,13 @@
         fbUnsubscribeHousehold = sdk.onSnapshot(
           householdRef,
           (docSnap) => {
-            if (!docSnap.exists() || docSnap.metadata.hasPendingWrites) return;
-            if (Date.now() - lastLocalMutationAt < 1500) return;
+            if (!docSnap.exists() || docSnap.metadata.hasPendingWrites || docSnap.metadata.fromCache) return;
+            if (Date.now() - lastLocalMutationAt < 4000) return;
             const remote = docSnap.data() || {};
             isApplyingRemoteSnapshot = true;
-            if (remote.weeklyPlans && typeof remote.weeklyPlans === "object") state.weeklyPlans = remote.weeklyPlans;
-            if (Array.isArray(remote.shoppingList)) state.shoppingList = remote.shoppingList;
-            if (Array.isArray(remote.savedShoppingLists)) state.savedShoppingLists = remote.savedShoppingLists;
+            if (remote.weeklyPlans && typeof remote.weeklyPlans === "object") state.weeklyPlans = JSON.parse(JSON.stringify(remote.weeklyPlans));
+            if (Array.isArray(remote.shoppingList)) state.shoppingList = JSON.parse(JSON.stringify(remote.shoppingList));
+            if (Array.isArray(remote.savedShoppingLists)) state.savedShoppingLists = JSON.parse(JSON.stringify(remote.savedShoppingLists));
             isApplyingRemoteSnapshot = false;
             persistState(false);
             render();
