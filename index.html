@@ -35,6 +35,12 @@
     }
     .animate-fade { animation: fadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
 
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float { animation: floatSlow 3.6s ease-in-out infinite; }
+
     .glass-card {
       background: rgba(255, 255, 255, 0.94);
       backdrop-filter: blur(10px);
@@ -807,6 +813,334 @@
       return Math.ceil((((temp - yearStart) / 86400000) + 1) / 7);
     }
 
+    // =========================================================================
+    // 2B. ÉVÉNEMENTS SPÉCIAUX, FÊTES & VACANCES SCOLAIRES (POPUP FESTIVE)
+    // =========================================================================
+    const EVENT_SEEN_KEY = "popote_special_event_seen_v1";
+
+    function getEasterSunday(year) {
+      const a = year % 19;
+      const b = Math.floor(year / 100);
+      const c = year % 100;
+      const d = Math.floor(b / 4);
+      const e = b % 4;
+      const f = Math.floor((b + 8) / 25);
+      const g = Math.floor((b - f + 1) / 3);
+      const h = (19 * a + b - d - g + 15) % 30;
+      const i = Math.floor(c / 4);
+      const k = c % 4;
+      const l = (32 + 2 * e + 2 * i - h - k) % 7;
+      const m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const month = Math.floor((h + l - 7 * m + 114) / 31);
+      const day = ((h + l - 7 * m + 114) % 31) + 1;
+      return new Date(year, month - 1, day, 12, 0, 0);
+    }
+
+    function addDays(dateObj, days) {
+      const d = new Date(dateObj);
+      d.setDate(d.getDate() + days);
+      return d;
+    }
+
+    function getNthWeekdayOfMonth(year, monthIndex, weekday, n) {
+      const d = new Date(year, monthIndex, 1, 12, 0, 0);
+      let count = 0;
+      while (d.getMonth() === monthIndex) {
+        if (d.getDay() === weekday) {
+          count++;
+          if (count === n) return new Date(d);
+        }
+        d.setDate(d.getDate() + 1);
+      }
+      return null;
+    }
+
+    function getLastSundayOfMonth(year, monthIndex) {
+      const d = new Date(year, monthIndex + 1, 0, 12, 0, 0);
+      while (d.getDay() !== 0) d.setDate(d.getDate() - 1);
+      return d;
+    }
+
+    function getSpecialEventsForYear(year) {
+      const easter = getEasterSunday(year);
+      const mardiGras = addDays(easter, -47);
+      const pentecost = addDays(easter, 49);
+      // Fête des Mères (dernier dimanche de mai, décalé si Pentecôte)
+      let mothersDay = getLastSundayOfMonth(year, 4);
+      if (toIsoDate(mothersDay) === toIsoDate(pentecost)) {
+        mothersDay = addDays(mothersDay, 7);
+      }
+      const fathersDay = getNthWeekdayOfMonth(year, 5, 0, 3);
+      const beaujolais = getNthWeekdayOfMonth(year, 10, 4, 3);
+
+      const events = [
+        { date: `${year}-01-01`, id: "new-year", title: "Bonne Année !", message: "Toute l'équipe de Popote vous souhaite une délicieuse année pleine de partage et de beaux moments en famille.", emoji: "🥂", theme: "from-indigo-600 via-violet-600 to-fuchsia-600", badge: "Nouvel An", illustration: "fireworks" },
+        { date: `${year}-01-06`, id: "epiphanie", title: "Épiphanie", message: "C'est le jour de la galette des rois ! Qui va trouver la fève cette année ?", emoji: "👑", theme: "from-amber-500 via-orange-500 to-yellow-500", badge: "Gourmandise", illustration: "crown" },
+        { date: `${year}-02-02`, id: "chandeleur", title: "Chandeleur", message: "Préparez la poêle et la pâte à crêpes ! Confiture, chocolat ou sucre-citron ?", emoji: "🥞", theme: "from-amber-500 via-orange-500 to-rose-500", badge: "Fête des crêpes", illustration: "crepe" },
+        { date: `${year}-02-14`, id: "saint-valentin", title: "Saint-Valentin", message: "Une belle occasion pour préparer un dîner aux chandelles plein de saveurs.", emoji: "💖", theme: "from-rose-500 via-pink-500 to-fuchsia-500", badge: "Fête de l'amour", illustration: "hearts" },
+        { date: toIsoDate(mardiGras), id: "mardi-gras", title: "Mardi Gras", message: "Confettis, beignets, bugnes et gaufres : place à la fête en cuisine !", emoji: "🎭", theme: "from-violet-600 via-fuchsia-500 to-amber-500", badge: "Carnaval", illustration: "carnival" },
+        { date: toIsoDate(easter), id: "paques", title: "Joyeuses Pâques !", message: "Chasse aux œufs, chocolats et beau repas de famille au menu.", emoji: "🥚", theme: "from-emerald-500 via-teal-500 to-amber-400", badge: "Pâques", illustration: "easter" },
+        { date: `${year}-05-01`, id: "1er-mai", title: "Fête du Travail", message: "Un brin de muguet porte-bonheur pour toute la famille et une journée pour souffler.", emoji: "🌸", theme: "from-emerald-600 via-teal-500 to-cyan-500", badge: "1er Mai", illustration: "spring" },
+        { date: `${year}-05-08`, id: "8-mai", title: "8 Mai", message: "Journée fériée pour profiter de la famille et des bons petits plats.", emoji: "🇫🇷", theme: "from-blue-600 via-indigo-600 to-rose-500", badge: "Jour férié", illustration: "frenchflag" },
+        { date: toIsoDate(mothersDay), id: "fete-des-meres", title: "Fête des Mères", message: "Bonne fête à toutes les mamans ! Une journée pleine de douceur et d'attention.", emoji: "💐", theme: "from-pink-500 via-rose-500 to-amber-400", badge: "Famille", illustration: "flowers" },
+        { date: toIsoDate(fathersDay), id: "fete-des-peres", title: "Fête des Pères", message: "Bonne fête à tous les papas ! Parfait pour un repas convivial en famille.", emoji: "🎉", theme: "from-sky-600 via-indigo-600 to-violet-600", badge: "Famille", illustration: "celebrate" },
+        { date: `${year}-06-21`, id: "fete-musique", title: "Fête de la Musique & Été", message: "L'été arrive avec ses saveurs ensoleillées, ses salades et ses soirées en musique !", emoji: "🎶", theme: "from-amber-400 via-orange-500 to-pink-500", badge: "Été", illustration: "summer" },
+        { date: `${year}-07-14`, id: "14-juillet", title: "Fête Nationale", message: "Feux d'artifice et convivialité : bon 14 Juillet à toute la famille !", emoji: "🎆", theme: "from-blue-700 via-indigo-600 to-rose-600", badge: "14 Juillet", illustration: "frenchflag" },
+        { date: `${year}-08-15`, id: "15-aout", title: "Assomption", message: "Bel été en famille ! Profitez de cette journée ensoleillée.", emoji: "☀️", theme: "from-sky-500 via-amber-400 to-orange-500", badge: "15 Août", illustration: "summer" },
+        { date: `${year}-10-31`, id: "halloween", title: "Halloween", message: "Citrouilles, soupes automnales et friandises effrayantes sont de sortie !", emoji: "🎃", theme: "from-orange-600 via-amber-600 to-purple-800", badge: "31 Octobre", illustration: "halloween" },
+        { date: `${year}-11-01`, id: "toussaint", title: "Toussaint", message: "Une pensée chaleureuse en famille et des plats réconfortants d'automne.", emoji: "🍂", theme: "from-amber-700 via-orange-600 to-rose-700", badge: "1er Novembre", illustration: "autumn" },
+        { date: `${year}-11-11`, id: "11-novembre", title: "11 Novembre", message: "Journée fériée pour prendre le temps de cuisiner un bon plat mijoté.", emoji: "🇫🇷", theme: "from-blue-700 via-slate-600 to-rose-600", badge: "Jour férié", illustration: "frenchflag" },
+        { date: toIsoDate(beaujolais), id: "beaujolais", title: "Beaujolais Nouveau", message: "L'occasion d'un apéro gourmand (avec modération) et d'une belle planche à partager.", emoji: "🍇", theme: "from-purple-700 via-rose-700 to-amber-600", badge: "Tradition", illustration: "autumn" },
+        { date: `${year}-12-24`, id: "reveillon-noel", title: "Réveillon de Noël", message: "La magie de Noël est là ! Joyeux réveillon et merveilleux repas en famille.", emoji: "🎄", theme: "from-emerald-700 via-emerald-600 to-rose-600", badge: "24 Décembre", illustration: "christmas" },
+        { date: `${year}-12-25`, id: "noel", title: "Joyeux Noël !", message: "Toute la magie de Noël à table et sous le sapin. Passez une merveilleuse journée !", emoji: "🎅", theme: "from-rose-600 via-red-600 to-emerald-700", badge: "Noël", illustration: "christmas" },
+        { date: `${year}-12-31`, id: "saint-sylvestre", title: "Réveillon du Nouvel An", message: "Dernier jour de l'année ! Place aux bulles, aux rires et à la fête.", emoji: "🥂", theme: "from-slate-800 via-indigo-700 to-amber-500", badge: "31 Décembre", illustration: "fireworks" }
+      ];
+
+      // Vacances scolaires Zone C (Île-de-France / Corbeil-Essonnes)
+      const schoolHolidays = [
+        // 2025-2026
+        { date: "2025-12-20", id: "vac-noel-start-25", title: "Début des vacances de Noël !", message: "Bonnes vacances d'hiver et place aux douceurs de fin d'année.", emoji: "🎄", theme: "from-emerald-600 via-teal-600 to-sky-600", badge: "Vacances Zone C", illustration: "vacation" },
+        { date: "2026-01-05", id: "vac-noel-end-26", title: "Fin des vacances de Noël", message: "Bonne rentrée à tous ! Popote est prêt pour simplifier les repas de la semaine.", emoji: "🎒", theme: "from-indigo-600 via-blue-600 to-violet-600", badge: "Rentrée Zone C", illustration: "school" },
+        { date: "2026-02-21", id: "vac-hiver-start-26", title: "Début des vacances d'Hiver !", message: "Bonnes vacances à toute la famille : détente, montagne ou cocooning.", emoji: "⛷️", theme: "from-sky-500 via-indigo-500 to-violet-500", badge: "Vacances Zone C", illustration: "vacation" },
+        { date: "2026-03-09", id: "vac-hiver-end-26", title: "Fin des vacances d'Hiver", message: "C'est la reprise ! On repart du bon pied avec un planning bien organisé.", emoji: "🎒", theme: "from-indigo-600 via-violet-600 to-purple-600", badge: "Rentrée Zone C", illustration: "school" },
+        { date: "2026-04-18", id: "vac-printemps-start-26", title: "Début des vacances de Printemps !", message: "Profitez des beaux jours et de délicieux repas printaniers.", emoji: "🌸", theme: "from-emerald-500 via-teal-500 to-amber-400", badge: "Vacances Zone C", illustration: "spring" },
+        { date: "2026-05-04", id: "vac-printemps-end-26", title: "Fin des vacances de Printemps", message: "Bonne reprise à toute la famille !", emoji: "🎒", theme: "from-indigo-600 via-blue-600 to-teal-500", badge: "Rentrée Zone C", illustration: "school" },
+        { date: "2026-07-04", id: "vac-ete-start-26", title: "Début des grandes vacances !", message: "L'école est finie ! Bel été, soleil, détente et grillades au programme.", emoji: "🏖️", theme: "from-amber-400 via-orange-500 to-sky-500", badge: "Grandes Vacances", illustration: "summer" },
+        { date: "2026-09-01", id: "vac-ete-end-26", title: "Rentrée scolaire !", message: "Bonne rentrée à tous ! Popote vous accompagne pour une année sereine.", emoji: "🎒", theme: "from-indigo-600 via-violet-600 to-fuchsia-600", badge: "Rentrée", illustration: "school" },
+        { date: "2026-10-17", id: "vac-toussaint-start-26", title: "Début des vacances de la Toussaint !", message: "Bonnes vacances d'automne en famille.", emoji: "🍂", theme: "from-amber-600 via-orange-600 to-rose-500", badge: "Vacances Zone C", illustration: "autumn" },
+        { date: "2026-11-02", id: "vac-toussaint-end-26", title: "Fin des vacances de la Toussaint", message: "Bonne reprise à toute la famille !", emoji: "🎒", theme: "from-indigo-600 via-slate-600 to-amber-600", badge: "Rentrée Zone C", illustration: "school" },
+        { date: "2026-12-19", id: "vac-noel-start-26", title: "Début des vacances de Noël !", message: "Bonnes vacances d'hiver ! Place aux moments cocooning, aux biscuits et à la magie des fêtes.", emoji: "🎄", theme: "from-emerald-600 via-teal-600 to-rose-500", badge: "Vacances Zone C", illustration: "christmas" },
+        // 2027
+        { date: "2027-01-04", id: "vac-noel-end-27", title: "Fin des vacances de Noël", message: "Bonne rentrée à toute la famille !", emoji: "🎒", theme: "from-indigo-600 via-blue-600 to-violet-600", badge: "Rentrée Zone C", illustration: "school" }
+      ];
+
+      return [...events, ...schoolHolidays.filter((h) => h.date.startsWith(String(year)))];
+    }
+
+    function getActiveSpecialEventForToday() {
+      const now = new Date();
+      const todayIso = toIsoDate(now);
+      const tomorrowIso = toIsoDate(addDays(now, 1));
+      const all = [
+        ...getSpecialEventsForYear(now.getFullYear()),
+        ...getSpecialEventsForYear(now.getFullYear() + 1)
+      ];
+      // Priorité au jour J, puis à la veille
+      const exactToday = all.find((ev) => ev.date === todayIso);
+      if (exactToday) return { ...exactToday, timing: "today", todayIso };
+      const tomorrow = all.find((ev) => ev.date === tomorrowIso);
+      if (tomorrow) return { ...tomorrow, timing: "eve", todayIso };
+      return null;
+    }
+
+    function hasSeenSpecialEventToday(eventId, todayIso) {
+      try {
+        const key = `${EVENT_SEEN_KEY}_${normalizeHouseholdCode(state.householdCode)}`;
+        const raw = localStorage.getItem(key);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (parsed.date !== todayIso || parsed.eventId !== eventId) return false;
+        // Si une réinitialisation globale a eu lieu après l'affichage local, considérer comme non vu
+        if (state.specialEventResetAt && (!parsed.seenAt || parsed.seenAt < state.specialEventResetAt)) {
+          return false;
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function markSpecialEventSeenToday(eventId, todayIso) {
+      try {
+        const key = `${EVENT_SEEN_KEY}_${normalizeHouseholdCode(state.householdCode)}`;
+        localStorage.setItem(key, JSON.stringify({ date: todayIso, eventId, seenAt: Date.now() }));
+      } catch {}
+    }
+
+    function getEventIllustrationSvg(type, emoji) {
+      const sparkles = `
+        <circle cx="26" cy="24" r="2.8" fill="white" fill-opacity="0.85"/>
+        <circle cx="156" cy="28" r="2.4" fill="#fef08a" fill-opacity="0.95"/>
+        <circle cx="34" cy="100" r="2.2" fill="#fde047" fill-opacity="0.85"/>
+        <circle cx="150" cy="96" r="2.8" fill="white" fill-opacity="0.75"/>
+        <path d="M18 60l2.5-5 2.5 5 5 2.5-5 2.5-2.5 5-2.5-5-5-2.5z" fill="white" fill-opacity="0.7"/>
+        <path d="M158 58l2.2-4.5 2.2 4.5 4.5 2.2-4.5 2.2-2.2 4.5-2.2-4.5-4.5-2.2z" fill="#fde047" fill-opacity="0.85"/>`;
+
+      let scene = "";
+      switch (type) {
+        case "christmas":
+          scene = `
+            <ellipse cx="90" cy="106" rx="58" ry="8" fill="#ffffff" fill-opacity="0.22"/>
+            <polygon points="90,16 62,62 118,62" fill="#16a34a" stroke="#dcfce7" stroke-width="2"/>
+            <polygon points="90,34 54,84 126,84" fill="#15803d" stroke="#bbf7d0" stroke-width="2"/>
+            <rect x="82" y="84" width="16" height="18" rx="2" fill="#78350f"/>
+            <polygon points="90,8 93,15 100,15 94.5,19.5 96.5,26.5 90,22 83.5,26.5 85.5,19.5 80,15 87,15" fill="#fde047"/>
+            <circle cx="75" cy="54" r="4" fill="#fb7185"/><circle cx="103" cy="50" r="4" fill="#fde047"/>
+            <circle cx="67" cy="75" r="4.2" fill="#38bdf8"/><circle cx="94" cy="71" r="4" fill="#f43f5e"/><circle cx="111" cy="76" r="3.8" fill="#fde047"/>
+            <rect x="34" y="78" width="22" height="22" rx="3" fill="#e11d48" stroke="#ffe4e6" stroke-width="1.5"/>
+            <rect x="43" y="78" width="4" height="22" fill="#fde047"/><rect x="34" y="87" width="22" height="4" fill="#fde047"/>
+            <rect x="124" y="82" width="20" height="18" rx="3" fill="#0284c7" stroke="#e0f2fe" stroke-width="1.5"/>
+            <rect x="132" y="82" width="4" height="18" fill="#fef08a"/>`;
+          break;
+        case "crepe":
+          scene = `
+            <ellipse cx="90" cy="96" rx="54" ry="11" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+            <ellipse cx="90" cy="94" rx="42" ry="7" fill="#e2e8f0"/>
+            <ellipse cx="90" cy="78" rx="34" ry="9" fill="#f59e0b" stroke="#fef3c7" stroke-width="1.5"/>
+            <ellipse cx="90" cy="68" rx="33" ry="8.5" fill="#fbbf24" stroke="#fef3c7" stroke-width="1.5"/>
+            <ellipse cx="90" cy="58" rx="34" ry="9" fill="#f59e0b" stroke="#fef3c7" stroke-width="1.5"/>
+            <path d="M68 58 Q78 69 86 59 Q94 72 104 60 Q112 67 116 58" fill="#78350f" stroke="#451a03" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="90" cy="52" r="6" fill="#e11d48"/><path d="M90 46 Q95 40 100 45" stroke="#22c55e" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+          break;
+        case "easter":
+          scene = `
+            <ellipse cx="90" cy="105" rx="56" ry="8" fill="#bbf7d0" fill-opacity="0.35"/>
+            <ellipse cx="64" cy="74" rx="18" ry="24" transform="rotate(-10 64 74)" fill="#fef08a" stroke="#ffffff" stroke-width="2"/>
+            <path d="M48 70 Q64 78 80 70" stroke="#f43f5e" stroke-width="3" fill="none"/>
+            <ellipse cx="94" cy="68" rx="20" ry="27" transform="rotate(6 94 68)" fill="#f472b6" stroke="#ffffff" stroke-width="2"/>
+            <path d="M76 62 L112 74 M76 74 L112 62" stroke="#fef08a" stroke-width="2.5"/>
+            <ellipse cx="122" cy="78" rx="15" ry="20" transform="rotate(14 122 78)" fill="#38bdf8" stroke="#ffffff" stroke-width="2"/>`;
+          break;
+        case "halloween":
+          scene = `
+            <ellipse cx="90" cy="105" rx="58" ry="8" fill="#0f172a" fill-opacity="0.35"/>
+            <rect x="86" y="34" width="8" height="14" rx="3" fill="#166534"/>
+            <ellipse cx="90" cy="72" rx="38" ry="29" fill="#ea580c" stroke="#fed7aa" stroke-width="2"/>
+            <ellipse cx="90" cy="72" rx="20" ry="29" fill="#f97316" stroke="#fed7aa" stroke-width="1.5"/>
+            <polygon points="69,62 79,67 69,71" fill="#1e1b4b"/><polygon points="111,62 101,67 111,71" fill="#1e1b4b"/>
+            <polygon points="90,70 86,77 94,77" fill="#1e1b4b"/>
+            <path d="M68 84 L76 80 L84 85 L90 80 L96 85 L104 80 L112 84 L105 90 L97 87 L90 91 L83 87 L75 90 Z" fill="#1e1b4b"/>`;
+          break;
+        case "hearts":
+          scene = `
+            <path d="M90 100 C42 70 34 36 60 28 C76 23 86 33 90 42 C94 33 104 23 120 28 C146 36 138 70 90 100 Z" fill="#fb7185" stroke="#ffe4e6" stroke-width="2.5"/>
+            <path d="M54 44 C40 35 38 24 46 21 C51 20 53 23 54 26 C55 23 57 20 62 21 C70 24 68 35 54 44 Z" fill="#fda4af" fill-opacity="0.85"/>
+            <path d="M128 48 C117 41 116 32 122 30 C126 29 127 31 128 33 C129 31 130 29 134 30 C140 32 139 41 128 48 Z" fill="#fecdd3" fill-opacity="0.85"/>`;
+          break;
+        case "carnival":
+          scene = `
+            <path d="M36 62 Q62 40 90 62 Q118 40 144 62 L138 86 Q114 74 90 88 Q66 74 42 86 Z" fill="#fef3c7" stroke="#fde047" stroke-width="2"/>
+            <ellipse cx="66" cy="67" rx="11" ry="7" fill="#312e81"/><ellipse cx="114" cy="67" rx="11" ry="7" fill="#312e81"/>
+            <path d="M90 62 L96 72 L90 78 L84 72 Z" fill="#f43f5e"/>
+            <circle cx="48" cy="34" r="5" fill="#f43f5e"/><circle cx="132" cy="34" r="5" fill="#38bdf8"/><circle cx="90" cy="24" r="5" fill="#fde047"/>`;
+          break;
+        case "frenchflag":
+          scene = `
+            <rect x="38" y="30" width="104" height="62" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
+            <rect x="38" y="30" width="35" height="62" rx="8" fill="#1d4ed8"/>
+            <rect x="107" y="30" width="35" height="62" rx="8" fill="#e11d48"/>
+            <path d="M90 43 L94.5 54 L106 55 L97 62.5 L100 74 L90 67.5 L80 74 L83 62.5 L74 55 L85.5 54 Z" fill="#fde047" fill-opacity="0.9"/>`;
+          break;
+        case "vacation":
+          scene = `
+            <circle cx="132" cy="36" r="14" fill="#fde047"/>
+            <ellipse cx="90" cy="96" rx="60" ry="11" fill="#38bdf8" fill-opacity="0.65"/>
+            <path d="M76 94 Q80 56 96 42" stroke="#92400e" stroke-width="6" fill="none" stroke-linecap="round"/>
+            <ellipse cx="78" cy="42" rx="18" ry="8" transform="rotate(-22 78 42)" fill="#22c55e"/>
+            <ellipse cx="108" cy="40" rx="19" ry="8" transform="rotate(20 108 40)" fill="#16a34a"/>
+            <ellipse cx="95" cy="34" rx="14" ry="7" transform="rotate(-5 95 34)" fill="#4ade80"/>`;
+          break;
+        case "school":
+          scene = `
+            <rect x="44" y="32" width="92" height="64" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2.5"/>
+            <rect x="52" y="40" width="76" height="44" rx="4" fill="#1e293b"/>
+            <text x="90" y="68" text-anchor="middle" font-size="22" font-weight="800" fill="#fde047" font-family="Inter, sans-serif">A+B</text>
+            <polygon points="34,96 138,68 143,78 39,106" fill="#f59e0b"/>`;
+          break;
+        case "spring":
+        case "flowers":
+          scene = `
+            <ellipse cx="90" cy="102" rx="54" ry="9" fill="#bbf7d0" fill-opacity="0.4"/>
+            <path d="M90 98 L90 52 M62 100 L66 68 M118 100 L114 68" stroke="#16a34a" stroke-width="4" stroke-linecap="round"/>
+            <circle cx="90" cy="48" r="16" fill="#fbcfe8"/><circle cx="90" cy="48" r="7" fill="#facc15"/>
+            <circle cx="66" cy="64" r="12" fill="#f9a8d4"/><circle cx="66" cy="64" r="5" fill="#fde047"/>
+            <circle cx="114" cy="64" r="12" fill="#f472b6"/><circle cx="114" cy="64" r="5" fill="#fde047"/>`;
+          break;
+        case "summer":
+          scene = `
+            <circle cx="90" cy="60" r="24" fill="#facc15" stroke="#fef08a" stroke-width="4"/>
+            <g stroke="#fde047" stroke-width="4" stroke-linecap="round">
+              <line x1="90" y1="20" x2="90" y2="30"/><line x1="90" y1="90" x2="90" y2="100"/>
+              <line x1="50" y1="60" x2="60" y2="60"/><line x1="120" y1="60" x2="130" y2="60"/>
+              <line x1="62" y1="32" x2="69" y2="39"/><line x1="111" y1="81" x2="118" y2="88"/>
+              <line x1="118" y1="32" x2="111" y2="39"/><line x1="69" y1="81" x2="62" y2="88"/>
+            </g>`;
+          break;
+        case "autumn":
+          scene = `
+            <path d="M90 24 C106 38 122 44 128 60 C112 64 104 64 96 74 L90 98 L84 74 C76 64 68 64 52 60 C58 44 74 38 90 24 Z" fill="#ea580c" stroke="#fed7aa" stroke-width="2"/>
+            <path d="M90 36 L90 88 M72 56 L90 66 M108 56 L90 66" stroke="#fed7aa" stroke-width="2" stroke-linecap="round"/>`;
+          break;
+        case "crown":
+          scene = `
+            <polygon points="36,86 44,40 70,64 90,32 110,64 136,40 144,86" fill="#facc15" stroke="#fef9c3" stroke-width="2.5" stroke-linejoin="round"/>
+            <rect x="36" y="86" width="108" height="12" rx="4" fill="#eab308"/>
+            <circle cx="90" cy="72" r="5" fill="#e11d48"/><circle cx="62" cy="74" r="4" fill="#2563eb"/><circle cx="118" cy="74" r="4" fill="#16a34a"/>`;
+          break;
+        case "fireworks":
+        case "celebrate":
+        default:
+          scene = `
+            <g stroke="#fde047" stroke-width="2.5" stroke-linecap="round">
+              <line x1="56" y1="48" x2="56" y2="26"/><line x1="56" y1="48" x2="38" y2="34"/><line x1="56" y1="48" x2="74" y2="34"/>
+              <line x1="126" y1="44" x2="126" y2="22"/><line x1="126" y1="44" x2="108" y2="30"/><line x1="126" y1="44" x2="144" y2="30"/>
+            </g>
+            <polygon points="56,96 76,54 98,76" fill="#f59e0b" stroke="#fef08a" stroke-width="2"/>
+            <circle cx="102" cy="68" r="14" fill="#ec4899" fill-opacity="0.85"/>
+            <text x="90" y="96" text-anchor="middle" font-size="28">${escapeHtml(emoji || "🎉")}</text>`;
+          break;
+      }
+
+      return `
+        <svg viewBox="0 0 180 120" class="w-48 h-32 mx-auto animate-float" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <circle cx="90" cy="62" r="50" fill="white" fill-opacity="0.14"/>
+          ${sparkles}
+          ${scene}
+        </svg>
+      `;
+    }
+
+    function maybeShowSpecialEventPopup() {
+      if (state.householdNotFound || state.pinRequired) return;
+      if (state.specialEventPopup || state.modal || state.cookOverlay || state.storeOverlay) return;
+      const ev = getActiveSpecialEventForToday();
+      if (!ev) return;
+      if (hasSeenSpecialEventToday(ev.id, ev.todayIso)) return;
+      markSpecialEventSeenToday(ev.id, ev.todayIso);
+      state.specialEventPopup = ev;
+      render();
+    }
+
+    function renderSpecialEventPopup() {
+      const ev = state.specialEventPopup;
+      if (!ev) return "";
+      const timingLabel = ev.timing === "today" ? "Aujourd'hui" : "C'est demain !";
+      return `
+        <div data-action="close-special-event" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade">
+          <div onclick="event.stopPropagation()" class="relative bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-white/60">
+            <div class="relative bg-gradient-to-br ${ev.theme} px-6 pt-6 pb-5 text-center text-white">
+              <button type="button" data-action="close-special-event" aria-label="Fermer" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 text-white font-bold flex items-center justify-center transition">✕</button>
+              <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-[11px] font-extrabold uppercase tracking-wider mb-2">
+                <span>${escapeHtml(timingLabel)}</span>
+                <span>·</span>
+                <span>${escapeHtml(ev.badge || "Événement")}</span>
+              </div>
+              ${getEventIllustrationSvg(ev.illustration, ev.emoji)}
+            </div>
+            <div class="p-6 text-center space-y-3">
+              <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">${escapeHtml(ev.title)}</h2>
+              <p class="text-sm text-slate-600 leading-relaxed">${escapeHtml(ev.message)}</p>
+              <div class="pt-3 flex items-center justify-center">
+                <button type="button" data-action="close-special-event" class="h-11 px-7 rounded-2xl bg-gradient-to-r ${ev.theme} hover:brightness-105 text-white text-sm font-extrabold shadow-md active:scale-95 transition">
+                  C'est parti !
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     function formatWeekLabel(mondayIso) {
       const start = addDaysToIso(mondayIso, 0);
       const end = addDaysToIso(mondayIso, 6);
@@ -976,6 +1310,9 @@
       pinRequired: false,
       pinRequiredCode: "",
       pinRequiredMessage: "",
+      specialEventPopup: null,
+      specialEventResetAt: 0,
+      forceReloadAt: 0,
       toast: null
     };
 
@@ -1505,6 +1842,12 @@
 
         isApplyingRemoteSnapshot = true;
         state.recipes = activeRecipes;
+        if (typeof catalogData.specialEventResetAt === "number") {
+          state.specialEventResetAt = catalogData.specialEventResetAt;
+        }
+        if (typeof catalogData.forceReloadAt === "number") {
+          state.forceReloadAt = catalogData.forceReloadAt;
+        }
         if (householdSnap.exists()) {
           state.weeklyPlans = (householdData.weeklyPlans && typeof householdData.weeklyPlans === "object") ? JSON.parse(JSON.stringify(householdData.weeklyPlans)) : {};
           state.shoppingList = Array.isArray(householdData.shoppingList) ? JSON.parse(JSON.stringify(householdData.shoppingList)) : [];
@@ -1542,6 +1885,21 @@
         fbUnsubscribeCatalog = sdk.onSnapshot(catalogRef, (docSnap) => {
           if (!docSnap.exists() || docSnap.metadata.hasPendingWrites || Date.now() - lastLocalCatalogMutationAt < 1500) return;
           const remote = docSnap.data() || {};
+          if (typeof remote.specialEventResetAt === "number" && remote.specialEventResetAt > (state.specialEventResetAt || 0)) {
+            state.specialEventResetAt = remote.specialEventResetAt;
+            maybeShowSpecialEventPopup();
+          }
+          if (typeof remote.forceReloadAt === "number" && remote.forceReloadAt > (state.forceReloadAt || 0)) {
+            const seenReloadKey = "popote_last_force_reload_at";
+            let lastSeenReload = 0;
+            try { lastSeenReload = Number(sessionStorage.getItem(seenReloadKey) || "0"); } catch {}
+            if (remote.forceReloadAt > lastSeenReload) {
+              try { sessionStorage.setItem(seenReloadKey, String(remote.forceReloadAt)); } catch {}
+              showToast("🔄 Mise à jour de l'application en cours...");
+              setTimeout(() => { window.location.reload(); }, 400);
+              return;
+            }
+          }
           if (Array.isArray(remote.recipes) && remote.recipes.length) {
             isApplyingRemoteSnapshot = true; state.recipes = remote.recipes; isApplyingRemoteSnapshot = false;
             persistState(false); render();
@@ -1744,6 +2102,7 @@
       const slotText = todayCook.slotKey === "lunch" ? "Midi" : "Soir";
       const cookTooltip = todayCook.recipe ? `Cuisiner (${slotText}) : ${todayCook.recipe.title}` : `Choisir la recette de ce ${slotText.toLowerCase()}`;
       const isLandscape = state.isMobileLandscape;
+      const activeEvent = getActiveSpecialEventForToday();
       const tabs = [
         { id: "planning", label: "Planning", icon: "📅" },
         { id: "recipes", label: "Recettes", icon: "📖", badge: state.recipes.length },
@@ -1776,6 +2135,11 @@
               </nav>
             </div>
             <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              ${activeEvent ? `
+                <button data-action="preview-special-event" title="${escapeHtml(activeEvent.title)}" aria-label="${escapeHtml(activeEvent.title)}" class="relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-br ${activeEvent.theme} text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition">
+                  <span>${escapeHtml(activeEvent.emoji || "🎉")}</span>
+                </button>
+              ` : ""}
               <button data-action="${todayCook.recipe ? "start-cook" : "open-today-cook-picker"}" ${todayCook.recipe ? `data-id="${todayCook.recipe.id}" data-guests="${todayCook.guests}"` : `data-day="${todayCook.dayIndex}" data-slot="${todayCook.slotKey}"`} title="${escapeHtml(cookTooltip)}" class="relative h-9 ${isLandscape ? "px-2.5 gap-1.5" : "w-9"} sm:h-10 sm:w-10 sm:px-0 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition">
                 <span>👨‍🍳</span>
                 ${todayCook.recipe ? `<span class="absolute -top-1 -right-1 w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-400 ring-2 ring-white"></span>` : ""}
@@ -2416,105 +2780,18 @@
                 ${state.modal.syncDiagnostic ? `<div class="p-3 rounded-xl border text-xs font-semibold ${state.modal.syncDiagnostic.includes("n'existe pas") || state.modal.syncDiagnostic.includes("⚠️") || state.modal.syncDiagnostic.includes("🔒") ? "bg-amber-50 border-amber-200 text-amber-800" : "bg-emerald-50 border-emerald-200 text-emerald-800"}">${escapeHtml(state.modal.syncDiagnostic)}</div>` : ""}
                 <button data-action="save-sync-settings" type="button" class="w-full h-10 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">Se connecter / Enregistrer</button>
                 ${canManageRecipes() ? `
-                  <div class="pt-3 border-t border-slate-100">
+                  <div class="pt-3 border-t border-slate-100 space-y-2">
                     <button data-action="open-admin-households" type="button" class="w-full h-10 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-extrabold flex items-center justify-center gap-2 transition">
                       <span>🛡️</span><span>Administrer les foyers</span>
                     </button>
+                    <button data-action="reset-special-event-seen" type="button" class="w-full h-9 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold flex items-center justify-center gap-2 transition">
+                      <span>🔄</span><span>Réinitialiser la popup d'événement (non vue)</span>
+                    </button>
+                    <button data-action="force-reload-all-devices" type="button" class="w-full h-9 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-center gap-2 transition">
+                      <span>⚡</span><span>Forcer la mise à jour (tous les appareils)</span>
+                    </button>
                   </div>
                 ` : ""}
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
-      if (state.modal.type === "adminHouseholds" && canManageRecipes()) {
-        return `
-          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
-            <div onclick="event.stopPropagation()" class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-indigo-100">
-              <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
-                <div>
-                  <h3 class="font-extrabold text-lg text-slate-900">🛡️ Administration des foyers</h3>
-                  <p class="text-[11px] text-slate-500">Réservé à ${ADMIN_HOUSEHOLD_CODE} · Gérez les foyers existants et leurs codes PIN</p>
-                </div>
-                <div class="flex items-center gap-2">
-                  <button data-action="admin-refresh-households" title="Actualiser" class="w-9 h-9 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold">🔄</button>
-                  <button data-action="close-modal" class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 font-bold">✕</button>
-                </div>
-              </div>
-              <div class="p-5 overflow-y-auto space-y-4 text-sm">
-                <div class="rounded-2xl border-2 border-indigo-100 bg-indigo-50/40 p-3.5 space-y-2">
-                  <label class="block text-xs font-extrabold uppercase tracking-wider text-indigo-900">Créer un nouveau foyer</label>
-                  <div class="flex flex-col sm:flex-row gap-2">
-                    <input id="admin-new-household-code" type="text" required value="" placeholder="FAMILLE-DUPONT (obligatoire)" class="flex-1 h-10 rounded-xl border border-indigo-200 bg-white px-3 font-bold uppercase placeholder:font-normal placeholder:normal-case" />
-                    <input id="admin-new-household-pin" type="password" inputmode="numeric" required value="" placeholder="Code PIN (obligatoire)" class="sm:w-40 h-10 rounded-xl border border-indigo-200 bg-white px-3 font-bold tracking-widest placeholder:font-normal placeholder:tracking-normal" />
-                    <button data-action="admin-create-household" class="h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs font-bold shadow-xs shrink-0">+ Créer</button>
-                  </div>
-                  <p class="text-[11px] text-indigo-700/80">Le code du foyer doit commencer par <strong>FAMILLE-</strong> et le code PIN est obligatoire.</p>
-                </div>
-
-                ${state.adminError ? `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">${escapeHtml(state.adminError)}</div>` : ""}
-
-                <div class="space-y-2">
-                  <div class="flex items-center justify-between">
-                    <span class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Foyers existants (${state.adminHouseholds.length})</span>
-                  </div>
-                  ${state.adminLoading ? `
-                    <div class="p-8 text-center text-xs text-slate-500">Chargement des foyers...</div>
-                  ` : state.adminHouseholds.length === 0 ? `
-                    <div class="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">Aucun foyer trouvé dans Firestore.</div>
-                  ` : `
-                    <div class="divide-y divide-slate-100 rounded-2xl border border-slate-200 overflow-hidden bg-white">
-                      ${state.adminHouseholds.map((h) => {
-                        const isAdmin = h.code === ADMIN_HOUSEHOLD_CODE;
-                        const isCurrent = h.code === state.householdCode;
-                        const shareUrl = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(h.code)}`;
-                        const updatedLabel = h.updatedAt ? new Date(h.updatedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "—";
-                        const isEditingPin = state.adminEditingPinCode === h.code;
-                        return `
-                          <div class="p-3 space-y-2.5">
-                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                              <div class="min-w-0">
-                                <div class="flex flex-wrap items-center gap-1.5">
-                                  <span class="font-extrabold text-sm text-slate-900">${escapeHtml(h.code)}</span>
-                                  ${isAdmin ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[10px] font-bold">ADMIN</span>` : ""}
-                                  ${isCurrent ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">ACTIF</span>` : ""}
-                                  <span class="px-1.5 py-0.5 rounded ${h.hasPin ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-500"} text-[10px] font-bold">${h.hasPin ? "🔒 ••••" : "🔓 Sans PIN"}</span>
-                                </div>
-                                <div class="text-[11px] text-slate-500 mt-0.5">
-                                  ${h.plansCount} repas · ${h.favCount} favori(s) · ${h.shoppingCount} article(s) · Màj : ${updatedLabel}
-                                </div>
-                              </div>
-                              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                                <button data-action="admin-toggle-edit-pin" data-code="${escapeHtml(h.code)}" class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold">🔑 PIN</button>
-                                <button data-action="copy-share-link" data-link="${escapeHtml(shareUrl)}" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Lien</button>
-                                ${!isCurrent ? `<button data-action="admin-switch-household" data-code="${escapeHtml(h.code)}" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold">Ouvrir</button>` : ""}
-                                ${!isAdmin ? (state.confirmDeleteHousehold === h.code ? `
-                                  <button data-action="admin-confirm-delete-household" data-code="${escapeHtml(h.code)}" class="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold">Confirmer</button>
-                                  <button data-action="admin-cancel-delete-household" class="px-2 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold">Non</button>
-                                ` : `
-                                  <button data-action="admin-ask-delete-household" data-code="${escapeHtml(h.code)}" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold">Suppr.</button>
-                                `) : ""}
-                              </div>
-                            </div>
-                            ${isEditingPin ? `
-                              <div class="flex flex-col gap-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200">
-                                <div class="text-[11px] font-semibold text-amber-900">
-                                  Code PIN actuel : <span class="font-extrabold tracking-widest bg-white px-2 py-0.5 rounded border border-amber-200">${escapeHtml(h.pin || "Non défini")}</span>
-                                </div>
-                                <div class="flex flex-wrap items-center gap-2">
-                                  <input id="admin-edit-pin-input" type="password" inputmode="numeric" required placeholder="Nouveau PIN (obligatoire)" class="flex-1 min-w-[180px] h-9 rounded-lg border border-amber-300 bg-white px-3 text-xs font-bold tracking-widest placeholder:font-normal placeholder:tracking-normal" />
-                                  <button data-action="admin-save-pin" data-code="${escapeHtml(h.code)}" class="h-9 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">Enregistrer</button>
-                                  <button data-action="admin-cancel-edit-pin" class="h-9 px-2.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold">Annuler</button>
-                                </div>
-                              </div>
-                            ` : ""}
-                          </div>
-                        `;
-                      }).join("")}
-                    </div>
-                  `}
-                </div>
               </div>
             </div>
           </div>
@@ -2917,7 +3194,7 @@
         return;
       }
       let mainHtml = state.activeTab === "planning" ? renderPlanningView() : state.activeTab === "recipes" ? renderRecipesView() : renderShoppingView();
-      root.innerHTML = `${renderHeader()}<main class="flex-1">${mainHtml}</main>${renderModal()}${renderCookOverlay()}${renderStoreOverlay()}${toastHtml}`;
+      root.innerHTML = `${renderHeader()}<main class="flex-1">${mainHtml}</main>${renderModal()}${renderCookOverlay()}${renderStoreOverlay()}${renderSpecialEventPopup()}${toastHtml}`;
       bindEvents();
     }
 
@@ -3271,6 +3548,42 @@
             state.confirmDeleteHousehold = null;
             state.adminEditingPinCode = null;
             await fetchAdminHouseholds();
+          } else if (action === "reset-special-event-seen") {
+            if (!canManageRecipes()) { showToast(`Action réservée à ${ADMIN_HOUSEHOLD_CODE}.`, "amber"); return; }
+            const resetTs = Date.now();
+            state.specialEventResetAt = resetTs;
+            try {
+              const key = `${EVENT_SEEN_KEY}_${normalizeHouseholdCode(state.householdCode)}`;
+              localStorage.removeItem(key);
+            } catch {}
+            if (fbDb && window.__FB_SDK__) {
+              try {
+                const { doc, setDoc } = window.__FB_SDK__;
+                await setDoc(doc(fbDb, "popote_global", "catalog"), { specialEventResetAt: resetTs }, { merge: true });
+              } catch {}
+            }
+            state.modal = null;
+            state.specialEventPopup = null;
+            showToast("🔄 Popup d'événement réinitialisée pour toutes les familles !");
+            maybeShowSpecialEventPopup();
+          } else if (action === "force-reload-all-devices") {
+            if (!canManageRecipes()) { showToast(`Action réservée à ${ADMIN_HOUSEHOLD_CODE}.`, "amber"); return; }
+            const reloadTs = Date.now();
+            state.forceReloadAt = reloadTs;
+            try { sessionStorage.setItem("popote_last_force_reload_at", String(reloadTs)); } catch {}
+            if (fbDb && window.__FB_SDK__) {
+              try {
+                const { doc, setDoc } = window.__FB_SDK__;
+                lastLocalCatalogMutationAt = Date.now();
+                await setDoc(doc(fbDb, "popote_global", "catalog"), { forceReloadAt: reloadTs }, { merge: true });
+                showToast("⚡ Rechargement déclenché sur tous les appareils !");
+                setTimeout(() => { window.location.reload(); }, 500);
+              } catch {
+                showToast("Impossible de déclencher la mise à jour globale.", "amber");
+              }
+            } else {
+              showToast("Connexion cloud requise pour forcer la mise à jour.", "amber");
+            }
           } else if (action === "admin-refresh-households") {
             await fetchAdminHouseholds();
           } else if (action === "admin-create-household") {
@@ -3350,6 +3663,17 @@
             render();
           } else if (action === "close-modal" || action === "close-modal-bg") {
             state.modal = null; render();
+          } else if (action === "close-special-event") {
+            state.specialEventPopup = null; render();
+          } else if (action === "preview-special-event") {
+            const ev = getActiveSpecialEventForToday();
+            if (ev) {
+              state.modal = null;
+              state.specialEventPopup = ev;
+              render();
+            } else {
+              showToast("Aucun événement spécial aujourd'hui ni demain.", "amber");
+            }
           }
         };
       });
@@ -3431,6 +3755,7 @@
         const connected = await connectCloudSync();
         if (connected || state.householdNotFound || state.pinRequired) render();
       }
+      maybeShowSpecialEventPopup();
     });
   </script>
 </body>
