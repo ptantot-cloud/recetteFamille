@@ -1832,7 +1832,7 @@
                           <div data-action="open-detail" data-id="${rec.id}" class="text-xs font-bold text-slate-800 hover:text-indigo-700 line-clamp-1 sm:line-clamp-3 cursor-pointer leading-tight sm:leading-snug">${escapeHtml(rec.title)}</div>
                           <div class="flex items-center justify-between gap-1 pt-1 border-t border-slate-100 shrink-0">
                             <button data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="text-[11px] font-semibold text-slate-400 hover:text-indigo-600 whitespace-nowrap">Changer</button>
-                            <button data-action="start-cook" data-id="${rec.id}" data-guests="${entry.guests || 4}" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold whitespace-nowrap">👨‍🍳 Cuisiner</button>
+                            <button data-action="start-cook" data-id="${rec.id}" data-guests="${entry.guests || 4}" title="Cuisiner" aria-label="Cuisiner" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold whitespace-nowrap flex items-center gap-1"><span>👨‍🍳</span><span class="hidden sm:inline">Cuisiner</span></button>
                           </div>
                         </div>
                       </div>
@@ -1971,7 +1971,7 @@
                       </div>
                       <div class="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-1.5">
                         <button data-action="open-detail" data-id="${rec.id}" class="text-[11px] font-bold text-slate-600 hover:text-indigo-700">Fiche</button>
-                        <button data-action="start-cook" data-id="${rec.id}" data-guests="4" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold">👨‍🍳 Cuisiner</button>
+                        <button data-action="start-cook" data-id="${rec.id}" data-guests="4" title="Cuisiner" aria-label="Cuisiner" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center gap-1"><span>👨‍🍳</span><span class="hidden sm:inline">Cuisiner</span></button>
                       </div>
                     </div>
                   </div>
@@ -2507,30 +2507,33 @@
 
       return `
         <div class="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col overflow-hidden">
-          <div class="landscape-cook-header px-4 sm:px-6 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
-            <div class="min-w-0">
-              <h2 class="font-extrabold text-sm sm:text-lg truncate">${escapeHtml(rec.title)}</h2>
-              <div class="text-[11px] text-slate-400 font-semibold">${completedCount}/${totalSteps} étape(s) terminée(s)</div>
+          <div class="landscape-cook-header px-3.5 sm:px-6 py-2.5 sm:py-3 bg-slate-900 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 shrink-0">
+            <div class="flex items-center justify-between gap-2 min-w-0 sm:flex-1">
+              <div class="min-w-0">
+                <h2 class="font-extrabold text-sm sm:text-lg truncate">${escapeHtml(rec.title)}</h2>
+                <div class="text-[11px] text-slate-400 font-semibold">${completedCount}/${totalSteps} étape(s) terminée(s)</div>
+              </div>
+              <button data-action="close-cook" class="sm:hidden h-8 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-bold shrink-0">Quitter</button>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 shrink-0 flex-wrap">
               <div class="flex items-center rounded-xl bg-slate-800 border border-slate-700 p-0.5 text-xs font-bold">
                 <button type="button" data-action="set-cook-view" data-mode="list" class="px-2.5 py-1.5 rounded-lg transition ${viewMode === "list" ? "bg-indigo-600 text-white" : "text-slate-300 hover:text-white"}">Liste</button>
                 <button type="button" data-action="set-cook-view" data-mode="card" class="px-2.5 py-1.5 rounded-lg transition ${viewMode === "card" ? "bg-indigo-600 text-white" : "text-slate-300 hover:text-white"}">Fiche</button>
               </div>
               ${renderWakeLockPushButton(state.cookOverlay)}
               <select id="cook-guests-select" class="h-9 sm:h-10 rounded-xl bg-slate-800 border border-slate-700 px-2.5 text-xs sm:text-sm font-bold text-white">${[1, 2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}" ${n === guests ? "selected" : ""}>${n} pers.</option>`).join("")}</select>
-              <button data-action="close-cook" class="h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs sm:text-sm font-bold">Quitter</button>
+              <button data-action="close-cook" class="hidden sm:inline-flex items-center justify-center h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs sm:text-sm font-bold">Quitter</button>
             </div>
           </div>
 
           ${viewMode === "card" ? `
-            <div class="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6 max-w-4xl mx-auto w-full flex flex-col gap-4">
-              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 shrink-0">
+            <div class="flex-1 min-h-0 flex flex-col p-2.5 sm:p-4 max-w-4xl mx-auto w-full gap-2.5 sm:gap-3 overflow-hidden">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 shrink-0">
                 ${steps.map((st, idx) => {
                   const done = !!state.cookOverlay.checkedSteps[idx];
                   const active = idx === currentIdx;
                   return `
-                    <button type="button" data-action="select-cook-step" data-idx="${idx}" class="h-8 px-3 rounded-xl text-xs font-extrabold shrink-0 border transition flex items-center gap-1.5 ${
+                    <button type="button" data-action="select-cook-step" data-idx="${idx}" class="h-7 sm:h-8 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold shrink-0 border transition flex items-center gap-1.5 ${
                       active
                         ? "bg-indigo-600 border-indigo-400 text-white shadow-sm"
                         : done
@@ -2543,38 +2546,33 @@
                 }).join("")}
               </div>
 
-              <div class="rounded-3xl bg-slate-900 border ${currentDone ? "border-emerald-700/70" : "border-slate-800"} p-5 sm:p-7 shadow-xl flex-1 flex flex-col justify-between gap-5">
-                <div class="space-y-4">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2.5">
-                      <span class="w-9 h-9 rounded-2xl ${currentDone ? "bg-emerald-500 text-slate-950" : "bg-indigo-600 text-white"} font-extrabold text-sm flex items-center justify-center">${currentDone ? "✓" : currentIdx + 1}</span>
-                      <div>
-                        <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-400">Étape ${currentIdx + 1} sur ${totalSteps}</div>
-                        ${(() => {
-                          const rawTitle = parsedCurrent.title || extractStepTitle(currentStep.text, currentIdx);
-                          const cleanTitle = rawTitle.replace(/^(?:[ÉE]tape\s*\d+\s*[:\-–.]?\s*)/i, "").trim();
-                          return `<h3 class="text-base sm:text-xl font-extrabold text-white">${escapeHtml(cleanTitle || `Étape ${currentIdx + 1}`)}</h3>`;
-                        })()}
-                      </div>
+              <div id="cook-card-swipe-area" class="rounded-2xl sm:rounded-3xl bg-slate-900 border ${currentDone ? "border-emerald-700/70" : "border-slate-800"} p-3.5 sm:p-5 shadow-xl flex-1 min-h-0 flex flex-col justify-between gap-3 overflow-hidden">
+                <div class="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-3 overflow-hidden">
+                  <div class="flex items-center gap-2.5 shrink-0">
+                    <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl sm:rounded-2xl ${currentDone ? "bg-emerald-500 text-slate-950" : "bg-indigo-600 text-white"} font-extrabold text-xs sm:text-sm flex items-center justify-center shrink-0">${currentDone ? "✓" : currentIdx + 1}</span>
+                    <div class="min-w-0">
+                      <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-indigo-400 leading-tight">Étape ${currentIdx + 1} sur ${totalSteps}</div>
+                      ${(() => {
+                        const rawTitle = parsedCurrent.title || extractStepTitle(currentStep.text, currentIdx);
+                        const cleanTitle = rawTitle.replace(/^(?:[ÉE]tape\s*\d+\s*[:\-–.]?\s*)/i, "").trim();
+                        return `<h3 class="text-sm sm:text-lg font-extrabold text-white leading-snug truncate">${escapeHtml(cleanTitle || `Étape ${currentIdx + 1}`)}</h3>`;
+                      })()}
                     </div>
-                    <button type="button" data-action="toggle-cook-step" data-idx="${currentIdx}" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition ${currentDone ? "bg-emerald-500/20 border-emerald-500 text-emerald-300" : "bg-slate-800 border-slate-700 text-slate-200 hover:border-indigo-400"}">
-                      ${currentDone ? "✓ Terminée" : "Marquer terminée"}
-                    </button>
                   </div>
 
                   ${stepIngredients.length ? `
-                    <div class="flex flex-wrap gap-1.5">
+                    <div class="flex flex-wrap gap-1 sm:gap-1.5 shrink-0">
                       ${stepIngredients.map((ing) => `
-                        <span class="px-2.5 py-1 rounded-full bg-indigo-950/80 border border-indigo-700/60 text-indigo-200 text-xs font-semibold">
+                        <span class="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-indigo-950/80 border border-indigo-700/60 text-indigo-200 text-[11px] sm:text-xs font-semibold">
                           ${escapeHtml(ing.name)} <strong class="text-white">${escapeHtml(ing.qtyLabel)}</strong>
                         </span>
                       `).join("")}
                     </div>
                   ` : ""}
 
-                  <div class="space-y-2.5 pt-1 text-sm sm:text-lg text-slate-100">
+                  <div class="flex-1 min-h-0 overflow-y-auto pr-1 space-y-1.5 sm:space-y-2 text-xs sm:text-base text-slate-100">
                     ${parsedCurrent.bullets.map((b) => `
-                      <div class="flex items-start gap-3 leading-relaxed">
+                      <div class="flex items-start gap-2.5 leading-snug sm:leading-relaxed">
                         <span class="text-indigo-400 font-extrabold select-none shrink-0 mt-0.5">•</span>
                         <span>${escapeHtml(b)}</span>
                       </div>
@@ -2582,9 +2580,9 @@
                   </div>
                 </div>
 
-                <div class="pt-4 border-t border-slate-800 flex items-center justify-between gap-3">
-                  ${currentIdx > 0 ? `<button type="button" data-action="prev-cook-step" class="h-11 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-bold transition">← Précédente</button>` : `<div></div>`}
-                  <button type="button" data-action="next-cook-step" class="h-11 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-sm font-bold shadow-md transition">
+                <div class="pt-2.5 sm:pt-3 border-t border-slate-800 flex items-center justify-between gap-2.5 shrink-0">
+                  ${currentIdx > 0 ? `<button type="button" data-action="prev-cook-step" class="h-10 px-3.5 sm:px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-bold transition">← Précédente</button>` : `<div></div>`}
+                  <button type="button" data-action="next-cook-step" class="h-10 px-4 sm:px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-xs sm:text-sm font-bold shadow-md transition">
                     ${currentIdx < totalSteps - 1 ? "Étape suivante →" : "Terminer la recette ✓"}
                   </button>
                 </div>
@@ -3119,6 +3117,45 @@
       }
       const cookGuestsSel = document.getElementById("cook-guests-select");
       if (cookGuestsSel && state.cookOverlay) cookGuestsSel.onchange = (e) => { state.cookOverlay.guests = Number(e.target.value) || 4; render(); };
+
+      // Navigation tactile (swipe gauche/droite) en mode fiche sur téléphone & tablette
+      const cookCardSwipe = document.getElementById("cook-card-swipe-area");
+      if (cookCardSwipe && state.cookOverlay && state.cookOverlay.viewMode === "card") {
+        let touchStartX = 0;
+        let touchStartY = 0;
+        cookCardSwipe.addEventListener("touchstart", (e) => {
+          if (e.touches && e.touches.length === 1) {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+          }
+        }, { passive: true });
+        cookCardSwipe.addEventListener("touchend", (e) => {
+          if (!e.changedTouches || e.changedTouches.length !== 1 || !state.cookOverlay) return;
+          const dx = e.changedTouches[0].clientX - touchStartX;
+          const dy = e.changedTouches[0].clientY - touchStartY;
+          if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+          const rec = state.recipes.find((r) => r.id === state.cookOverlay.recipeId);
+          const totalSteps = (rec?.steps || []).length;
+          const cur = Number(state.cookOverlay.currentStepIndex) || 0;
+          if (dx < 0) {
+            // Glissement droite -> gauche : étape suivante
+            state.cookOverlay.checkedSteps[cur] = true;
+            if (cur < totalSteps - 1) {
+              state.cookOverlay.currentStepIndex = cur + 1;
+              render();
+            } else {
+              state.cookOverlay = null;
+              releaseScreenWakeLock();
+              showToast("Recette terminée, bon appétit !");
+              render();
+            }
+          } else if (cur > 0) {
+            // Glissement gauche -> droite : étape précédente
+            state.cookOverlay.currentStepIndex = cur - 1;
+            render();
+          }
+        }, { passive: true });
+      }
     }
 
     window.addEventListener("resize", () => {
