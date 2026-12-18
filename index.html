@@ -92,11 +92,11 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     window.__FB_SDK__ = {
       initializeApp, getAuth, signInAnonymously, signInWithCustomToken,
-      getFirestore, doc, getDoc, setDoc, onSnapshot
+      getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, onSnapshot
     };
     window.dispatchEvent(new Event("fb-sdk-ready"));
   </script>
@@ -107,6 +107,7 @@
     // =========================================================================
     const TARGET_HOUSEHOLD_SERVINGS = 4;
     const ADMIN_HOUSEHOLD_CODE = "FAMILLE-TANTOT";
+    const DEFAULT_ADMIN_PIN = "2304";
     const DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
     const MEAL_SLOTS = [
       { key: "lunch", label: "Midi", icon: "☀️" },
@@ -455,7 +456,6 @@
       const margin = 8.5;
       const usableW = pageW - margin * 2;
 
-      // Palette Popote : indigo (#4f46e5) & violet (#7c3aed), fond lavande clair
       const brandIndigo = [79, 70, 229];
       const brandViolet = [124, 58, 237];
       const brandSoft = [238, 242, 255];
@@ -465,16 +465,13 @@
       const cardBg = [255, 255, 255];
       const cardBorder = [226, 232, 240];
 
-      // Fond général Popote
       doc.setFillColor(245, 247, 255);
       doc.rect(0, 0, pageW, pageH, "F");
 
-      // Bandeau supérieur Popote (couleur unie indigo)
       const headerH = 22;
       doc.setFillColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
       doc.roundedRect(margin, margin, usableW, headerH, 3, 3, "F");
 
-      // Pastille marque à gauche
       doc.setFillColor(255, 255, 255);
       doc.roundedRect(margin + 3.5, margin + 4.2, 22, 6.2, 1.5, 1.5, "F");
       doc.setFont("helvetica", "bold");
@@ -482,7 +479,6 @@
       doc.setTextColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
       doc.text("POPOTE", margin + 14.5, margin + 8.3, { align: "center" });
 
-      // Titre & sous-titre de la recette
       doc.setFont("helvetica", "bold");
       doc.setFontSize(14.5);
       doc.setTextColor(255, 255, 255);
@@ -497,7 +493,6 @@
         doc.text(subClipped, margin + 4, margin + 16.5);
       }
 
-      // Méta-badges à droite du bandeau (Temps & Portions)
       const servingsCount = recipe.servings || TARGET_HOUSEHOLD_SERVINGS;
       const prepMinutes = recipe.prepTime || 30;
       const badgeW = 24;
@@ -526,7 +521,6 @@
       doc.setTextColor(inkDark[0], inkDark[1], inkDark[2]);
       doc.text(`${servingsCount} pers.`, badge2X + badgeW / 2, badgeY + 10.3, { align: "center" });
 
-      // Zone principale 2 colonnes
       const contentTopY = margin + headerH + 3.5;
       const contentH = pageH - contentTopY - margin;
       const colGap = 4.5;
@@ -534,7 +528,6 @@
       const rightColX = margin + leftColW + colGap;
       const rightColW = (usableW - colGap) * 0.66;
 
-      // Colonne gauche : Photo encadrée + tags catégories
       const imgCardH = Math.min(48, contentH * 0.31);
       doc.setFillColor(cardBg[0], cardBg[1], cardBg[2]);
       doc.setDrawColor(cardBorder[0], cardBorder[1], cardBorder[2]);
@@ -560,7 +553,6 @@
         }
       }
 
-      // Bandeau catégories sous la photo
       const cats = (recipe.categories || []).slice(0, 3);
       let ingTopY = contentTopY + imgCardH + 3;
       if (cats.length) {
@@ -582,7 +574,6 @@
         ingTopY = chipY + 7.2;
       }
 
-      // Colonne gauche : Ingrédients style fiche HelloFresh aux couleurs Popote
       const ingBoxH = Math.max(24, contentTopY + contentH - ingTopY);
       doc.setFillColor(cardBg[0], cardBg[1], cardBg[2]);
       doc.setDrawColor(cardBorder[0], cardBorder[1], cardBorder[2]);
@@ -608,7 +599,6 @@
         const qtyStr = toPdfSafeText(`${formatQty(ing.quantity)} ${ing.unit || ""}`.trim());
         const nameStr = toPdfSafeText(ing.name || "");
 
-        // Puces indigo façon Popote
         doc.setFillColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
         doc.circle(margin + 4.8, curIngY - 1.1, 0.95, "F");
 
@@ -629,7 +619,6 @@
         curIngY += ingLineH;
       }
 
-      // Colonne droite : Grille de cartes d'étapes numérotées HelloFresh aux couleurs Popote
       const steps = recipe.steps || [];
       const stepCount = Math.max(1, steps.length);
       const stepCols = stepCount >= 4 ? 2 : 1;
@@ -650,7 +639,6 @@
         doc.setLineWidth(0.35);
         doc.roundedRect(x, y, stepCardW, stepCardH, 3, 3, "FD");
 
-        // Badge numéro indigo/violet
         doc.setFillColor(idx % 2 === 0 ? brandIndigo[0] : brandViolet[0], idx % 2 === 0 ? brandIndigo[1] : brandViolet[1], idx % 2 === 0 ? brandIndigo[2] : brandViolet[2]);
         doc.roundedRect(x + 3, y + 3, 6.6, 6.6, 1.8, 1.8, "F");
         doc.setFont("helvetica", "bold");
@@ -671,7 +659,6 @@
           doc.text(tLines[0] || "", headerTextX, textY);
         }
 
-        // Badge durée si présente
         if (Number(st.timerMinutes) > 0) {
           const tLabel = `${st.timerMinutes} min`;
           doc.setFont("helvetica", "bold");
@@ -890,9 +877,6 @@
     function cleanGeminiApiKeyValue(rawKey) {
       return String(rawKey || "").replace(/^["'`\s]+|["'`\s]+$/g, "").replace(/[^\x21-\x7E]/g, "").trim();
     }
-    function buildGeminiGenerateUrl(modelName, apiKey) {
-      return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(String(modelName || "").trim().replace(/^models\//i, ""))}:generateContent?key=${encodeURIComponent(cleanGeminiApiKeyValue(apiKey))}`;
-    }
 
     const urlParams = new URLSearchParams(window.location.search);
     const savedCfg = loadSavedConfig();
@@ -924,12 +908,18 @@
       recipeCategoryFilter: "Toutes",
       recipeSearchFilter: "",
       householdCode: normalizeHouseholdCode(urlParams.get("foyer") || savedCfg.householdCode || ADMIN_HOUSEHOLD_CODE),
+      householdPin: String(savedCfg.householdPin || "").trim(),
       firebaseConfigJson: savedCfg.firebaseConfigJson || DEFAULT_FIREBASE_CONFIG_JSON,
       tavilyApiKey: savedCfg.tavilyApiKey || "",
       geminiApiKey: cleanGeminiApiKeyValue(savedCfg.geminiApiKey || ""),
       geminiModelOverride: savedCfg.geminiModelOverride || "",
       syncStatus: "local",
       wakeLockStatus: "inactive",
+      adminHouseholds: [],
+      adminLoading: false,
+      adminError: "",
+      adminEditingPinCode: null,
+      confirmDeleteHousehold: null,
       modal: null,
       cookOverlay: null,
       storeOverlay: null,
@@ -961,65 +951,30 @@
       let score = 10 + Math.random() * 14;
       const reasons = [];
 
-      if (isFav) {
-        score += 24;
-        reasons.push("⭐ Favori");
-      }
-
-      if (timesCooked === 0) {
-        score += 18;
-      }
-
-      if (cats.includes(season.toLowerCase())) {
-        score += 32;
-        reasons.push(`Saison (${season})`);
-      }
-
+      if (isFav) { score += 24; reasons.push("⭐ Favori"); }
+      if (timesCooked === 0) score += 18;
+      if (cats.includes(season.toLowerCase())) { score += 32; reasons.push(`Saison (${season})`); }
       const matchedVeggies = idf.veggies.filter((v) => fullText.includes(v));
-      if (matchedVeggies.length > 0) {
-        score += Math.min(36, matchedVeggies.length * 18);
-      }
-
+      if (matchedVeggies.length > 0) score += Math.min(36, matchedVeggies.length * 18);
       const matchedProteins = idf.proteins.filter((p) => fullText.includes(p));
-      if (matchedProteins.length > 0) {
-        score += 14;
-      }
-
+      if (matchedProteins.length > 0) score += 14;
       if (isWeekday) {
-        if (prep <= 30) {
-          score += 30;
-          reasons.push(`⏱️ ≤ 30 min (${prep}m)`);
-        } else {
-          score -= 28;
-        }
+        if (prep <= 30) { score += 30; reasons.push(`⏱️ ≤ 30 min (${prep}m)`); }
+        else score -= 28;
       } else if (cats.includes("familial") || prep >= 30) {
-        score += 12;
-        reasons.push("Convivial week-end");
+        score += 12; reasons.push("Convivial week-end");
       }
-
-      if (adjacentProteinsSet.has(protein)) {
-        score -= 40;
-      } else if (protein === "poisson" || protein === "vegetarien") {
-        score += 10;
-      }
-
-      if (usedInWeekSet && usedInWeekSet.has(recipe.id)) {
-        score -= 55;
-      }
-
+      if (adjacentProteinsSet.has(protein)) score -= 40;
+      else if (protein === "poisson" || protein === "vegetarien") score += 10;
+      if (usedInWeekSet && usedInWeekSet.has(recipe.id)) score -= 55;
       for (const delta of [-7, 7, 14]) {
         const neighborIso = toIsoDate(addDaysToIso(weekMondayIso, delta));
         const neighborPlan = state.weeklyPlans[neighborIso] || {};
         if (Object.values(neighborPlan).some((entry) => entry?.recipeId === recipe.id)) {
-          score -= 20;
-          break;
+          score -= 20; break;
         }
       }
-
-      if (reasons.length === 0) {
-        reasons.push(idf.mood);
-      }
-
+      if (reasons.length === 0) reasons.push(idf.mood);
       return { score, reasons: reasons.slice(0, 2) };
     }
 
@@ -1064,6 +1019,7 @@
       try {
         localStorage.setItem(CONFIG_KEY, JSON.stringify({
           householdCode: state.householdCode,
+          householdPin: String(state.householdPin || "").trim(),
           firebaseConfigJson: state.firebaseConfigJson,
           tavilyApiKey: state.tavilyApiKey,
           geminiApiKey: cleanGeminiApiKeyValue(state.geminiApiKey),
@@ -1076,7 +1032,7 @@
     function showToast(message, tone = "indigo") {
       state.toast = { message, tone };
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { state.toast = null; render(); }, 2800);
+      toastTimer = setTimeout(() => { state.toast = null; render(); }, 3200);
       render();
     }
 
@@ -1220,7 +1176,7 @@
             savedShoppingLists: state.savedShoppingLists || [],
             favoriteRecipeIds: state.favoriteRecipeIds || [],
             updatedAt: new Date().toISOString()
-          });
+          }, { merge: true });
           if (options.saveRecipes === true) {
             lastLocalCatalogMutationAt = Date.now();
             await setDoc(doc(fbDb, "popote_global", "catalog"), { recipes: state.recipes, updatedAt: new Date().toISOString() });
@@ -1230,12 +1186,142 @@
       }
     }
 
+    // =========================================================================
+    // MODULE D'ADMINISTRATION DES FOYERS (RÉSERVÉ À FAMILLE-TANTOT)
+    // =========================================================================
+    async function fetchAdminHouseholds() {
+      if (!canManageRecipes()) return;
+      state.adminLoading = true;
+      state.adminError = "";
+      render();
+      try {
+        const sdk = await waitForFirebaseSdk();
+        if (!fbDb || !sdk) {
+          state.adminError = "Synchronisation cloud non connectée.";
+          state.adminLoading = false;
+          render();
+          return;
+        }
+        const snap = await sdk.getDocs(sdk.collection(fbDb, "popote_households"));
+        const list = [];
+        snap.forEach((d) => {
+          const data = d.data() || {};
+          const plansCount = Object.keys(data.weeklyPlans || {}).reduce((acc, w) => {
+            return acc + Object.values(data.weeklyPlans[w] || {}).filter((x) => x?.recipeId).length;
+          }, 0);
+          list.push({
+            code: d.id,
+            updatedAt: data.updatedAt || null,
+            plansCount,
+            favCount: Array.isArray(data.favoriteRecipeIds) ? data.favoriteRecipeIds.length : 0,
+            shoppingCount: Array.isArray(data.shoppingList) ? data.shoppingList.length : 0,
+            hasPin: Boolean(String(data.pin || "").trim())
+          });
+        });
+        list.sort((a, b) => {
+          if (a.code === ADMIN_HOUSEHOLD_CODE) return -1;
+          if (b.code === ADMIN_HOUSEHOLD_CODE) return 1;
+          return a.code.localeCompare(b.code);
+        });
+        state.adminHouseholds = list;
+      } catch (err) {
+        state.adminError = sanitizeErrorMessage(err?.message, "Impossible de charger la liste des foyers.");
+      } finally {
+        state.adminLoading = false;
+        render();
+      }
+    }
+
+    async function adminCreateHousehold(rawCode, rawPin = "") {
+      if (!canManageRecipes()) return false;
+      const code = normalizeHouseholdCode(rawCode);
+      const pin = String(rawPin || "").trim();
+      if (!code || code.length < 3) {
+        showToast("Veuillez saisir un code de foyer valide (3 caractères min.).", "amber");
+        return false;
+      }
+      try {
+        const sdk = await waitForFirebaseSdk();
+        if (!fbDb || !sdk) {
+          showToast("Connexion cloud requise pour créer un foyer.", "amber");
+          return false;
+        }
+        const ref = sdk.doc(fbDb, "popote_households", code);
+        const snap = await sdk.getDoc(ref);
+        if (snap.exists()) {
+          showToast(`Le foyer « ${code} » existe déjà.`, "amber");
+          return false;
+        }
+        await sdk.setDoc(ref, {
+          householdCode: code,
+          pin,
+          weeklyPlans: {},
+          shoppingList: [],
+          savedShoppingLists: [],
+          favoriteRecipeIds: [],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        });
+        showToast(`✅ Foyer « ${code} » créé avec succès${pin ? " (protégé par PIN)" : ""} !`);
+        await fetchAdminHouseholds();
+        return true;
+      } catch (err) {
+        showToast(sanitizeErrorMessage(err?.message, "Erreur lors de la création du foyer."), "amber");
+        return false;
+      }
+    }
+
+    async function adminUpdateHouseholdPin(code, rawPin) {
+      if (!canManageRecipes()) return false;
+      const pin = String(rawPin || "").trim();
+      try {
+        const sdk = await waitForFirebaseSdk();
+        if (!fbDb || !sdk) return false;
+        const ref = sdk.doc(fbDb, "popote_households", code);
+        await sdk.setDoc(ref, {
+          pin,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        if (code === state.householdCode) {
+          state.householdPin = pin;
+          persistConfig();
+        }
+        state.adminEditingPinCode = null;
+        showToast(pin ? `🔑 Code PIN mis à jour pour « ${code} ».` : `🔓 Code PIN retiré pour « ${code} ».`);
+        await fetchAdminHouseholds();
+        return true;
+      } catch (err) {
+        showToast(sanitizeErrorMessage(err?.message, "Erreur lors de la mise à jour du PIN."), "amber");
+        return false;
+      }
+    }
+
+    async function adminDeleteHousehold(code) {
+      if (!canManageRecipes()) return;
+      if (code === ADMIN_HOUSEHOLD_CODE) {
+        showToast("Le foyer administrateur ne peut pas être supprimé.", "amber");
+        return;
+      }
+      try {
+        const sdk = await waitForFirebaseSdk();
+        if (!fbDb || !sdk) return;
+        await sdk.deleteDoc(sdk.doc(fbDb, "popote_households", code));
+        state.confirmDeleteHousehold = null;
+        showToast(`Foyer « ${code} » supprimé.`);
+        await fetchAdminHouseholds();
+      } catch (err) {
+        showToast(sanitizeErrorMessage(err?.message, "Erreur lors de la suppression."), "amber");
+      }
+    }
+
     let fbAppByProject = {};
-    async function connectCloudSync(overrideConfigJson = null, overrideHousehold = null) {
+    async function connectCloudSync(overrideConfigJson = null, overrideHousehold = null, overridePin = null) {
       const cfgJson = overrideConfigJson !== null ? overrideConfigJson : state.firebaseConfigJson;
+      const previousHousehold = state.householdCode;
+      const previousPin = state.householdPin;
       const hCode = normalizeHouseholdCode(overrideHousehold !== null ? overrideHousehold : state.householdCode);
+      const enteredPin = String(overridePin !== null ? overridePin : state.householdPin || "").trim();
       const isSwitchingHousehold = Boolean(activeConnectedHousehold && activeConnectedHousehold !== hCode);
-      state.householdCode = hCode;
 
       if (!cfgJson || !cfgJson.trim()) {
         if (fbUnsubscribeHousehold) { fbUnsubscribeHousehold(); fbUnsubscribeHousehold = null; }
@@ -1272,14 +1358,55 @@
           fbAppByProject[projectKey] = fbEntry;
         }
         fbDb = fbEntry.db;
-        if (fbUnsubscribeHousehold) { fbUnsubscribeHousehold(); fbUnsubscribeHousehold = null; }
-        if (fbUnsubscribeCatalog) { fbUnsubscribeCatalog(); fbUnsubscribeCatalog = null; }
 
         const householdRef = sdk.doc(fbDb, "popote_households", hCode);
         const catalogRef = sdk.doc(fbDb, "popote_global", "catalog");
         const [householdSnap, catalogSnap] = await Promise.all([sdk.getDoc(householdRef), sdk.getDoc(catalogRef)]);
 
+        // RÈGLE STRICTE : Seul FAMILLE-TANTOT peut créer un nouveau foyer.
+        // Si le foyer demandé n'existe pas (et que ce n'est pas le foyer admin), bloquer et avertir.
+        if (!householdSnap.exists() && hCode !== ADMIN_HOUSEHOLD_CODE) {
+          const warnMsg = "Ce foyer n'existe pas.";
+          if (state.modal?.type === "sync") {
+            state.modal.syncDiagnostic = `⚠️ ${warnMsg}`;
+            state.modal.syncDiagnosticTone = "amber";
+          }
+          state.householdCode = previousHousehold;
+          state.householdPin = previousPin;
+          showToast(warnMsg, "amber");
+          render();
+          return false;
+        }
+
         const householdData = householdSnap.exists() ? (householdSnap.data() || {}) : {};
+        const requiredPin = String(householdData.pin || (hCode === ADMIN_HOUSEHOLD_CODE ? DEFAULT_ADMIN_PIN : "")).trim();
+
+        // Vérification du code PIN (sauf si l'administrateur ouvre un foyer depuis son panneau)
+        const bypassPin = overridePin === "__ADMIN_BYPASS__" && canManageRecipes();
+        if (requiredPin && !bypassPin && enteredPin !== requiredPin) {
+          const pinMsg = enteredPin
+            ? "Code PIN incorrect pour ce foyer. Veuillez le ressaisir."
+            : "Un code PIN est requis pour accéder à ce foyer.";
+          if (state.modal?.type !== "sync") {
+            state.modal = { type: "sync", syncDiagnostic: `🔒 ${pinMsg}`, syncDiagnosticTone: "amber", pendingHouseholdCode: hCode };
+          } else {
+            state.modal.syncDiagnostic = `🔒 ${pinMsg}`;
+            state.modal.syncDiagnosticTone = "amber";
+            state.modal.pendingHouseholdCode = hCode;
+          }
+          state.householdPin = "";
+          showToast(pinMsg, "amber");
+          render();
+          return false;
+        }
+
+        state.householdCode = hCode;
+        state.householdPin = bypassPin ? requiredPin : enteredPin;
+        persistConfig();
+
+        if (fbUnsubscribeHousehold) { fbUnsubscribeHousehold(); fbUnsubscribeHousehold = null; }
+        if (fbUnsubscribeCatalog) { fbUnsubscribeCatalog(); fbUnsubscribeCatalog = null; }
+
         const legacyHouseholdRecipes = Array.isArray(householdData.recipes) ? householdData.recipes : [];
         const catalogData = catalogSnap.exists() ? (catalogSnap.data() || {}) : {};
         const globalRecipes = Array.isArray(catalogData.recipes) ? catalogData.recipes : [];
@@ -1317,8 +1444,12 @@
           lastLocalCatalogMutationAt = Date.now();
           await sdk.setDoc(catalogRef, { recipes: activeRecipes, updatedAt: new Date().toISOString() });
         }
-        if (!householdSnap.exists()) await persistState(true, { saveRecipes: false });
-        else await persistState(false);
+        if (!householdSnap.exists() && hCode === ADMIN_HOUSEHOLD_CODE) {
+          await sdk.setDoc(householdRef, { pin: DEFAULT_ADMIN_PIN }, { merge: true });
+          await persistState(true, { saveRecipes: false });
+        } else {
+          await persistState(false);
+        }
 
         fbUnsubscribeCatalog = sdk.onSnapshot(catalogRef, (docSnap) => {
           if (!docSnap.exists() || docSnap.metadata.hasPendingWrites || Date.now() - lastLocalCatalogMutationAt < 1500) return;
@@ -1343,11 +1474,17 @@
 
         state.syncStatus = "connected";
         activeConnectedHousehold = hCode;
-        if (state.modal?.type === "sync") state.modal.syncDiagnostic = `✅ Connecté au foyer « ${hCode} » (recettes partagées actives).`;
+        if (state.modal?.type === "sync") {
+          state.modal.syncDiagnostic = `✅ Connecté au foyer « ${hCode} » (recettes partagées actives).`;
+          state.modal.syncDiagnosticTone = "emerald";
+        }
         return true;
       } catch (err) {
         state.syncStatus = "error";
-        if (state.modal?.type === "sync") state.modal.syncDiagnostic = `⚠️ ${sanitizeErrorMessage(err?.message, "Connexion Firestore impossible")}`;
+        if (state.modal?.type === "sync") {
+          state.modal.syncDiagnostic = `⚠️ ${sanitizeErrorMessage(err?.message, "Connexion Firestore impossible")}`;
+          state.modal.syncDiagnosticTone = "amber";
+        }
         return false;
       }
     }
@@ -2155,7 +2292,12 @@
       }
 
       if (state.modal.type === "sync") {
+        const displayCode = state.modal.pendingHouseholdCode || state.householdCode;
         const shareUrl = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(state.householdCode)}`;
+        const diagTone = state.modal.syncDiagnosticTone === "amber"
+          ? "bg-amber-50 border-amber-300 text-amber-800"
+          : "bg-emerald-50 border-emerald-200 text-emerald-800";
+
         return `
           <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
             <div onclick="event.stopPropagation()" class="landscape-modal-box bg-white rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
@@ -2167,21 +2309,126 @@
                 <div>
                   <label class="block text-xs font-bold text-slate-600 mb-1">Code du foyer</label>
                   <div class="flex gap-2">
-                    <input id="sync-household-code" type="text" value="${escapeHtml(state.householdCode)}" class="flex-1 h-10 rounded-xl border border-slate-200 px-3 font-bold uppercase" />
+                    <input id="sync-household-code" type="text" value="${escapeHtml(displayCode)}" class="flex-1 h-10 rounded-xl border border-slate-200 px-3 font-bold uppercase" />
                     <button data-action="copy-share-link" data-link="${escapeHtml(shareUrl)}" class="h-10 px-3 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold">Copier lien</button>
                   </div>
+                  <p class="text-[11px] text-slate-400 mt-1">Seul l'administrateur (${ADMIN_HOUSEHOLD_CODE}) peut créer un nouveau foyer.</p>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-600 mb-1">Code PIN du foyer (masqué)</label>
+                  <input id="sync-household-pin" type="password" inputmode="numeric" value="${escapeHtml(state.householdPin)}" placeholder="••••" class="w-full h-10 rounded-xl border border-slate-200 px-3 font-bold tracking-widest" />
+                  <p class="text-[11px] text-slate-400 mt-1">Mémorisé sur ce poste. Ressaisissez-le si le code PIN du foyer a changé.</p>
                 </div>
                 <div>
                   <label class="block text-xs font-bold text-slate-600 mb-1">Configuration Firebase JSON</label>
                   <textarea id="sync-firebase-json" rows="3" class="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-mono">${escapeHtml(state.firebaseConfigJson)}</textarea>
                 </div>
-                ${state.modal.syncDiagnostic ? `<div class="p-3 rounded-xl border text-xs font-semibold bg-emerald-50 border-emerald-200 text-emerald-800">${escapeHtml(state.modal.syncDiagnostic)}</div>` : ""}
-                <button data-action="save-sync-settings" type="button" class="w-full h-10 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">Enregistrer la configuration</button>
+                ${state.modal.syncDiagnostic ? `<div class="p-3 rounded-xl border text-xs font-semibold ${diagTone}">${escapeHtml(state.modal.syncDiagnostic)}</div>` : ""}
+                <button data-action="save-sync-settings" type="button" class="w-full h-10 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">Enregistrer & se connecter</button>
+                ${canManageRecipes() ? `
+                  <div class="pt-3 border-t border-slate-100">
+                    <button data-action="open-admin-households" type="button" class="w-full h-10 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2 transition">
+                      <span>🛡️</span>
+                      <span>Administrer les foyers</span>
+                    </button>
+                  </div>
+                ` : ""}
               </div>
             </div>
           </div>
         `;
       }
+
+      if (state.modal.type === "adminHouseholds" && canManageRecipes()) {
+        return `
+          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+            <div onclick="event.stopPropagation()" class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200">
+              <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
+                <div>
+                  <h3 class="font-extrabold text-base sm:text-lg flex items-center gap-2"><span>🛡️</span><span>Administration des foyers</span></h3>
+                  <p class="text-[11px] text-slate-300">Réservé à ${ADMIN_HOUSEHOLD_CODE} · Gérer les foyers et leurs codes PIN</p>
+                </div>
+                <button data-action="open-sync" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold">← Paramètres</button>
+              </div>
+              <div class="p-5 overflow-y-auto space-y-5 text-sm">
+                <div class="rounded-2xl border-2 border-indigo-200 bg-indigo-50/50 p-4 space-y-2.5">
+                  <label class="block text-xs font-extrabold uppercase tracking-wider text-indigo-800">➕ Créer un nouveau foyer</label>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input id="admin-new-household-input" type="text" placeholder="Ex: FAMILLE-DUPONT" class="flex-1 h-10 rounded-xl border border-indigo-200 bg-white px-3 text-sm font-bold uppercase placeholder:font-normal placeholder:normal-case" />
+                    <input id="admin-new-household-pin" type="password" inputmode="numeric" placeholder="PIN (optionnel)" class="sm:w-36 h-10 rounded-xl border border-indigo-200 bg-white px-3 text-sm font-bold tracking-widest placeholder:font-normal placeholder:tracking-normal" />
+                    <button data-action="admin-create-household" type="button" class="h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs sm:text-sm font-bold shadow-sm shrink-0">Créer</button>
+                  </div>
+                </div>
+
+                <div class="space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Foyers existants (${state.adminHouseholds.length})</h4>
+                    <button data-action="admin-refresh-households" type="button" class="text-xs font-bold text-indigo-600 hover:text-indigo-800">🔄 Actualiser</button>
+                  </div>
+
+                  ${state.adminError ? `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">⚠️ ${escapeHtml(state.adminError)}</div>` : ""}
+
+                  ${state.adminLoading ? `
+                    <div class="p-8 text-center text-xs text-slate-500 font-semibold">Chargement des foyers...</div>
+                  ` : state.adminHouseholds.length === 0 ? `
+                    <div class="p-6 text-center rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">Aucun foyer trouvé dans la base.</div>
+                  ` : `
+                    <div class="divide-y divide-slate-100 rounded-2xl border border-slate-200 overflow-hidden bg-white">
+                      ${state.adminHouseholds.map((h) => {
+                        const isAdmin = h.code === ADMIN_HOUSEHOLD_CODE;
+                        const isCurrent = h.code === state.householdCode;
+                        const isEditingPin = state.adminEditingPinCode === h.code;
+                        const shareUrl = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(h.code)}`;
+                        const updatedStr = h.updatedAt ? new Date(h.updatedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }) : "—";
+                        return `
+                          <div class="p-3.5 space-y-2.5 ${isCurrent ? "bg-indigo-50/40" : ""}">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                              <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                  <span class="font-extrabold text-sm text-slate-900">${escapeHtml(h.code)}</span>
+                                  ${isAdmin ? `<span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold">Admin</span>` : ""}
+                                  ${isCurrent ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Actif</span>` : ""}
+                                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${h.hasPin ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-500"}">
+                                    ${h.hasPin ? "🔒 PIN : ••••" : "🔓 Sans PIN"}
+                                  </span>
+                                </div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">
+                                  ${h.plansCount} repas · ${h.favCount} favori(s) · ${h.shoppingCount} course(s) · MàJ : ${updatedStr}
+                                </div>
+                              </div>
+                              <div class="flex items-center gap-1.5 shrink-0">
+                                <button data-action="admin-toggle-edit-pin" data-code="${escapeHtml(h.code)}" class="h-8 px-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold">🔑 PIN</button>
+                                <button data-action="copy-share-link" data-link="${escapeHtml(shareUrl)}" class="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Lien</button>
+                                ${!isCurrent ? `<button data-action="admin-switch-household" data-code="${escapeHtml(h.code)}" class="h-8 px-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold">Ouvrir</button>` : ""}
+                                ${!isAdmin ? (
+                                  state.confirmDeleteHousehold === h.code
+                                    ? `
+                                      <button data-action="admin-confirm-delete-household" data-code="${escapeHtml(h.code)}" class="h-8 px-2.5 rounded-lg bg-rose-600 text-white text-xs font-bold">Confirmer</button>
+                                      <button data-action="admin-cancel-delete-household" class="h-8 px-2 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold">Non</button>
+                                    `
+                                    : `<button data-action="admin-ask-delete-household" data-code="${escapeHtml(h.code)}" class="h-8 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold">🗑️</button>`
+                                ) : ""}
+                              </div>
+                            </div>
+                            ${isEditingPin ? `
+                              <div class="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200">
+                                <input id="admin-edit-pin-input" type="password" inputmode="numeric" placeholder="Nouveau PIN (vide = supprimer)" class="flex-1 min-w-[180px] h-9 rounded-lg border border-amber-300 bg-white px-3 text-xs font-bold tracking-widest placeholder:font-normal placeholder:tracking-normal" />
+                                <button data-action="admin-save-pin" data-code="${escapeHtml(h.code)}" class="h-9 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">Enregistrer</button>
+                                <button data-action="admin-cancel-edit-pin" class="h-9 px-2.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold">Annuler</button>
+                              </div>
+                            ` : ""}
+                          </div>
+                        `;
+                      }).join("")}
+                    </div>
+                  `}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
       return "";
     }
 
@@ -2212,13 +2459,6 @@
         name: ing.name,
         qtyLabel: `${formatQty((Number(ing.quantity) || 0) * ratio)} ${ing.unit || ""}`.trim()
       }));
-    }
-
-    function formatTimerSeconds(sec) {
-      const s = Math.max(0, Number(sec) || 0);
-      const mins = Math.floor(s / 60);
-      const rem = s % 60;
-      return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
     }
 
     function renderCookOverlay() {
@@ -2682,16 +2922,71 @@
             state.shoppingList = state.shoppingList.filter((i) => i.id !== el.getAttribute("data-id"));
             await persistState(true); render();
           } else if (action === "open-sync") {
-            state.modal = { type: "sync", syncDiagnostic: "" }; render();
+            state.modal = { type: "sync", syncDiagnostic: "", syncDiagnosticTone: "emerald" }; render();
+          } else if (action === "open-admin-households") {
+            if (!canManageRecipes()) return;
+            state.confirmDeleteHousehold = null;
+            state.adminEditingPinCode = null;
+            state.modal = { type: "adminHouseholds" };
+            render();
+            await fetchAdminHouseholds();
+          } else if (action === "admin-refresh-households") {
+            await fetchAdminHouseholds();
+          } else if (action === "admin-create-household") {
+            const input = document.getElementById("admin-new-household-input");
+            const pinInput = document.getElementById("admin-new-household-pin");
+            const ok = await adminCreateHousehold(input?.value || "", pinInput?.value || "");
+            if (ok) {
+              if (input) input.value = "";
+              if (pinInput) pinInput.value = "";
+            }
+          } else if (action === "admin-toggle-edit-pin") {
+            const code = el.getAttribute("data-code");
+            state.adminEditingPinCode = state.adminEditingPinCode === code ? null : code;
+            render();
+            if (state.adminEditingPinCode) {
+              const pinEl = document.getElementById("admin-edit-pin-input");
+              if (pinEl) pinEl.focus();
+            }
+          } else if (action === "admin-cancel-edit-pin") {
+            state.adminEditingPinCode = null;
+            render();
+          } else if (action === "admin-save-pin") {
+            const code = el.getAttribute("data-code");
+            const pinEl = document.getElementById("admin-edit-pin-input");
+            await adminUpdateHouseholdPin(code, pinEl?.value || "");
+          } else if (action === "admin-switch-household") {
+            const targetCode = el.getAttribute("data-code");
+            if (!targetCode) return;
+            const ok = await connectCloudSync(state.firebaseConfigJson, targetCode, "__ADMIN_BYPASS__");
+            if (ok) {
+              state.modal = null;
+              showToast(`Foyer « ${targetCode} » ouvert !`);
+              render();
+            }
+          } else if (action === "admin-ask-delete-household") {
+            state.confirmDeleteHousehold = el.getAttribute("data-code");
+            render();
+          } else if (action === "admin-cancel-delete-household") {
+            state.confirmDeleteHousehold = null;
+            render();
+          } else if (action === "admin-confirm-delete-household") {
+            await adminDeleteHousehold(el.getAttribute("data-code"));
           } else if (action === "copy-share-link") {
             const tmp = document.createElement("textarea"); tmp.value = el.getAttribute("data-link"); document.body.appendChild(tmp); tmp.select(); document.execCommand("copy"); document.body.removeChild(tmp); showToast("Lien copié !");
           } else if (action === "save-sync-settings") {
-            const codeEl = document.getElementById("sync-household-code"), fbEl = document.getElementById("sync-firebase-json");
-            if (codeEl?.value.trim()) state.householdCode = normalizeHouseholdCode(codeEl.value);
+            const codeEl = document.getElementById("sync-household-code");
+            const pinEl = document.getElementById("sync-household-pin");
+            const fbEl = document.getElementById("sync-firebase-json");
+            const targetCode = codeEl?.value.trim() ? normalizeHouseholdCode(codeEl.value) : state.householdCode;
+            const targetPin = pinEl ? pinEl.value.trim() : state.householdPin;
             if (fbEl) state.firebaseConfigJson = fbEl.value.trim();
             persistConfig();
-            const ok = await connectCloudSync(state.firebaseConfigJson, state.householdCode);
-            showToast(ok ? `Foyer « ${state.householdCode} » connecté !` : "Paramètres enregistrés.");
+            const ok = await connectCloudSync(state.firebaseConfigJson, targetCode, targetPin);
+            if (ok) {
+              if (state.modal?.type === "sync") state.modal.pendingHouseholdCode = null;
+              showToast(`Foyer « ${state.householdCode} » connecté !`);
+            }
             render();
           } else if (action === "close-modal" || action === "close-modal-bg") {
             state.modal = null; render();
