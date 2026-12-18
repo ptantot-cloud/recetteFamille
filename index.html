@@ -466,7 +466,30 @@
               ctx.fillStyle = "#eef2ff";
               ctx.fillRect(0, 0, w, h);
               ctx.drawImage(img, 0, 0, w, h);
-              resolve({ dataUrl: canvas.toDataURL("image/jpeg", 0.85), format: "JPEG", width: w, height: h });
+
+              // Échantillonnage de la couleur dominante (en évitant les pixels trop sombres ou trop clairs)
+              let rSum = 0, gSum = 0, bSum = 0, count = 0;
+              try {
+                const sample = ctx.getImageData(0, 0, Math.min(w, 80), Math.min(h, 80)).data;
+                for (let i = 0; i < sample.length; i += 16) {
+                  const r = sample[i], g = sample[i + 1], b = sample[i + 2];
+                  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                  if (lum > 35 && lum < 230) {
+                    rSum += r; gSum += g; bSum += b; count++;
+                  }
+                }
+              } catch {}
+              const dominantRgb = count > 0
+                ? [Math.round(rSum / count), Math.round(gSum / count), Math.round(bSum / count)]
+                : null;
+
+              resolve({
+                dataUrl: canvas.toDataURL("image/jpeg", 0.85),
+                format: "JPEG",
+                width: w,
+                height: h,
+                dominantRgb
+              });
             } catch {
               resolve(null);
             }
@@ -480,6 +503,22 @@
           resolve(null);
         }
       });
+    }
+
+    function darkenRgb(rgb, factor = 0.72) {
+      return [
+        Math.max(0, Math.min(255, Math.round(rgb[0] * factor))),
+        Math.max(0, Math.min(255, Math.round(rgb[1] * factor))),
+        Math.max(0, Math.min(255, Math.round(rgb[2] * factor)))
+      ];
+    }
+
+    function tintRgb(rgb, ratio = 0.86) {
+      return [
+        Math.round(rgb[0] + (255 - rgb[0]) * ratio),
+        Math.round(rgb[1] + (255 - rgb[1]) * ratio),
+        Math.round(rgb[2] + (255 - rgb[2]) * ratio)
+      ];
     }
 
     async function generateRecipePdf(recipe) {
@@ -931,6 +970,294 @@
       const tomorrow = all.find((ev) => ev.date === tomorrowIso);
       if (tomorrow) return { ...tomorrow, timing: "eve", todayIso };
       return null;
+    }
+
+    function getEventHeaderBannerImage(illustration) {
+      switch (illustration) {
+        case "christmas":
+          return "https://images.unsplash.com/photo-1543589077-47d81606c1bf?auto=format&fit=crop&w=1100&q=82";
+        case "vacation":
+          return "https://images.unsplash.com/photo-1512389142860-9c449e58a543?auto=format&fit=crop&w=1100&q=80";
+        case "fireworks":
+        case "celebrate":
+          return "https://images.unsplash.com/photo-1467810563316-b5476525c0f9?auto=format&fit=crop&w=1100&q=80";
+        case "crepe":
+          return "https://images.unsplash.com/photo-1519676867240-f03562e64548?auto=format&fit=crop&w=1100&q=80";
+        case "easter":
+        case "spring":
+        case "flowers":
+          return "https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=1100&q=80";
+        case "halloween":
+          return "https://images.unsplash.com/photo-1509557965875-b88c97052f0e?auto=format&fit=crop&w=1100&q=80";
+        case "hearts":
+          return "https://images.unsplash.com/photo-1518199266791-5375a83190b7?auto=format&fit=crop&w=1100&q=80";
+        case "summer":
+          return "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1100&q=80";
+        case "autumn":
+          return "https://images.unsplash.com/photo-1507783548210-a0575b8e6026?auto=format&fit=crop&w=1100&q=80";
+        case "school":
+          return "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1100&q=80";
+        case "frenchflag":
+          return "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=1100&q=80";
+        default:
+          return "https://images.unsplash.com/photo-1513151233558-d860c5398176?auto=format&fit=crop&w=1100&q=80";
+      }
+    }
+
+    function getSpecialEventsForWeek(mondayIso) {
+      const start = addDaysToIso(mondayIso, 0);
+      const end = addDaysToIso(mondayIso, 6);
+      const years = Array.from(new Set([start.getFullYear(), end.getFullYear(), start.getFullYear() + 1]));
+      const all = years.flatMap((y) => getSpecialEventsForYear(y));
+      const weekDates = new Set();
+      for (let d = 0; d < 7; d++) {
+        weekDates.add(toIsoDate(addDaysToIso(mondayIso, d)));
+      }
+      const seenIds = new Set();
+      return all.filter((ev) => {
+        if (!weekDates.has(ev.date) || seenIds.has(ev.id)) return false;
+        seenIds.add(ev.id);
+        return true;
+      });
+    }
+
+    async function generateWeekMenuPdf(mondayIso) {
+      const jsPdfLib = window.jspdf && window.jspdf.jsPDF;
+      if (!jsPdfLib) {
+        showToast("Bibliothèque PDF indisponible pour le moment.", "amber");
+        return;
+      }
+
+      showToast("Génération du PDF de la semaine...");
+      const doc = new jsPdfLib({ orientation: "landscape", unit: "mm", format: "a4" });
+      const pageW = doc.internal.pageSize.getWidth();
+      const pageH = doc.internal.pageSize.getHeight();
+      const margin = 8.5;
+      const usableW = pageW - margin * 2;
+
+      const curPlan = state.weeklyPlans[mondayIso] || {};
+      const plannedCount = Object.values(curPlan).filter((x) => x?.recipeId).length;
+      const weekLabel = formatWeekLabel(mondayIso);
+      const season = getSeasonForWeek(mondayIso);
+      const weekEvents = getSpecialEventsForWeek(mondayIso);
+      const primaryEvent = weekEvents[0] || null;
+      const eventImgAsset = primaryEvent
+        ? await loadImageDataUrlForPdf(getEventHeaderBannerImage(primaryEvent.illustration))
+        : null;
+
+      // Palette explicite en relation avec l'événement (avec repli sur la couleur dominante)
+      const eventPaletteMap = {
+        christmas: { header: [185, 28, 28], accent: [21, 128, 61], soft: [254, 242, 242], border: [21, 128, 61] },
+        vacation: { header: [13, 148, 136], accent: [2, 132, 199], soft: [240, 253, 250], border: [14, 165, 233] },
+        fireworks: { header: [49, 46, 129], accent: [234, 179, 8], soft: [238, 242, 255], border: [234, 179, 8] },
+        celebrate: { header: [126, 34, 206], accent: [236, 72, 153], soft: [250, 245, 255], border: [236, 72, 153] },
+        crepe: { header: [194, 65, 12], accent: [245, 158, 11], soft: [255, 247, 237], border: [245, 158, 11] },
+        halloween: { header: [107, 33, 168], accent: [234, 88, 12], soft: [250, 245, 255], border: [234, 88, 12] },
+        hearts: { header: [190, 24, 93], accent: [244, 63, 94], soft: [255, 241, 242], border: [251, 113, 133] },
+        easter: { header: [5, 150, 105], accent: [245, 158, 11], soft: [236, 253, 245], border: [52, 211, 153] },
+        spring: { header: [21, 128, 61], accent: [236, 72, 153], soft: [240, 253, 244], border: [74, 222, 128] },
+        flowers: { header: [219, 39, 119], accent: [245, 158, 11], soft: [253, 242, 248], border: [244, 114, 182] },
+        summer: { header: [2, 132, 199], accent: [245, 158, 11], soft: [240, 249, 255], border: [250, 204, 21] },
+        autumn: { header: [154, 52, 18], accent: [217, 119, 6], soft: [255, 247, 237], border: [234, 88, 12] },
+        school: { header: [30, 64, 175], accent: [234, 179, 8], soft: [239, 246, 255], border: [59, 130, 246] },
+        frenchflag: { header: [29, 78, 216], accent: [225, 29, 72], soft: [239, 246, 255], border: [225, 29, 72] }
+      };
+
+      const mappedPalette = primaryEvent ? eventPaletteMap[primaryEvent.illustration] : null;
+      const fallbackDom = eventImgAsset?.dominantRgb || [79, 70, 229];
+      const headerColor = mappedPalette ? mappedPalette.header : darkenRgb(fallbackDom, 0.72);
+      const accentColor = mappedPalette ? mappedPalette.accent : [124, 58, 237];
+      const softTint = mappedPalette ? mappedPalette.soft : tintRgb(headerColor, 0.88);
+      const borderTint = mappedPalette ? mappedPalette.border : tintRgb(headerColor, 0.62);
+
+      // Bandeau supérieur coloré selon l'événement (ou indigo par défaut)
+      const headerH = 23;
+      doc.setFillColor(headerColor[0], headerColor[1], headerColor[2]);
+      doc.roundedRect(margin, margin, usableW, headerH, 3, 3, "F");
+
+      // Bandeau image large à droite sans débordement : recadrage cover + dégradé/voile coloré + texte calé en bas à droite
+      let bannerTextMaxX = pageW - margin - 4;
+      if (weekEvents.length > 0) {
+        const bannerW = Math.min(126, usableW * 0.46);
+        const bannerH = headerH - 2;
+        const bannerX = pageW - margin - 1 - bannerW;
+        const bannerY = margin + 1;
+
+        const labels = weekEvents.map((ev) => {
+          const dt = addDaysToIso(ev.date, 0);
+          const dayShort = dt.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+          return `${ev.title} (${dayShort})`;
+        });
+        const eventText = toPdfSafeText(labels.join(" • "));
+
+        let renderedBannerCanvas = false;
+        if (eventImgAsset && eventImgAsset.dataUrl) {
+          try {
+            const loadedImg = await new Promise((resolve) => {
+              const im = new Image();
+              im.onload = () => resolve(im);
+              im.onerror = () => resolve(null);
+              im.src = eventImgAsset.dataUrl;
+            });
+            if (loadedImg) {
+              const cw = 960;
+              const ch = 180;
+              const bannerCanvas = document.createElement("canvas");
+              bannerCanvas.width = cw;
+              bannerCanvas.height = ch;
+              const bctx = bannerCanvas.getContext("2d");
+              if (bctx) {
+                const imgRatio = (loadedImg.naturalWidth || loadedImg.width || 16) / (loadedImg.naturalHeight || loadedImg.height || 9);
+                const boxRatio = cw / ch;
+                let dw = cw, dh = ch, dx = 0, dy = 0;
+                if (imgRatio > boxRatio) {
+                  dw = ch * imgRatio;
+                  dx = (cw - dw) / 2;
+                } else {
+                  dh = cw / imgRatio;
+                  dy = (ch - dh) / 2;
+                }
+                bctx.drawImage(loadedImg, dx, dy, dw, dh);
+
+                // Dégradé coloré de la couleur du cadre : léger à gauche pour garder l'image vive, plus marqué en bas à droite pour le texte
+                const grad = bctx.createLinearGradient(0, 0, cw, ch);
+                grad.addColorStop(0, `rgba(${headerColor[0]}, ${headerColor[1]}, ${headerColor[2]}, 0.22)`);
+                grad.addColorStop(0.55, `rgba(${accentColor[0]}, ${accentColor[1]}, ${accentColor[2]}, 0.36)`);
+                grad.addColorStop(1, `rgba(${headerColor[0]}, ${headerColor[1]}, ${headerColor[2]}, 0.78)`);
+                bctx.fillStyle = grad;
+                bctx.fillRect(0, 0, cw, ch);
+
+                // Texte de l'événement calé en bas à droite
+                bctx.font = "800 25px Inter, Arial, sans-serif";
+                bctx.textAlign = "right";
+                bctx.textBaseline = "bottom";
+                let txt = eventText;
+                while (txt.length > 4 && bctx.measureText(txt).width > cw - 40) {
+                  txt = txt.slice(0, -4).trim() + "...";
+                }
+                bctx.fillStyle = "rgba(15, 23, 42, 0.58)";
+                bctx.fillText(txt, cw - 18, ch - 11);
+                bctx.fillStyle = "#ffffff";
+                bctx.fillText(txt, cw - 20, ch - 13);
+
+                const bannerDataUrl = bannerCanvas.toDataURL("image/jpeg", 0.9);
+                doc.addImage(bannerDataUrl, "JPEG", bannerX, bannerY, bannerW, bannerH);
+                renderedBannerCanvas = true;
+              }
+            }
+          } catch {}
+        }
+
+        if (!renderedBannerCanvas) {
+          doc.setFillColor(accentColor[0], accentColor[1], accentColor[2]);
+          doc.roundedRect(bannerX, bannerY, bannerW, bannerH, 2.2, 2.2, "F");
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(7.6);
+          doc.setTextColor(255, 255, 255);
+          const clippedEv = doc.splitTextToSize(eventText, bannerW - 5)[0] || eventText;
+          doc.text(clippedEv, bannerX + bannerW - 2.5, bannerY + bannerH - 2.5, { align: "right" });
+        }
+
+        bannerTextMaxX = bannerX - 4;
+      }
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(13.5);
+      doc.setTextColor(255, 255, 255);
+      doc.text(toPdfSafeText(`POPOTE - Menu de la semaine`), margin + 4, margin + 9.2);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.2);
+      doc.setTextColor(255, 255, 255);
+      const subText = toPdfSafeText(`${weekLabel}  |  Saison : ${season}  |  Foyer : ${state.householdCode}  |  ${plannedCount}/14 repas`);
+      const clippedSub = doc.splitTextToSize(subText, Math.max(50, bannerTextMaxX - (margin + 4)))[0] || subText;
+      doc.text(clippedSub, margin + 4, margin + 16.8);
+
+      const tableTopY = margin + headerH + 3.5;
+
+      // Grille 7 jours x 2 créneaux
+      const tableH = pageH - tableTopY - margin;
+      const colGap = 2.2;
+      const colW = (usableW - colGap * 6) / 7;
+      const dayHeaderH = 10.5;
+      const slotGap = 2.2;
+      const slotH = (tableH - dayHeaderH - slotGap) / 2;
+
+      DAYS.forEach((dayName, dIdx) => {
+        const x = margin + dIdx * (colW + colGap);
+        const dt = addDaysToIso(mondayIso, dIdx);
+        const iso = toIsoDate(dt);
+        const dayEvents = weekEvents.filter((ev) => ev.date === iso);
+        const dateShort = dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+
+        // En-tête du jour
+        doc.setFillColor(dayEvents.length ? softTint[0] : 238, dayEvents.length ? softTint[1] : 242, dayEvents.length ? softTint[2] : 255);
+        doc.setDrawColor(dayEvents.length ? borderTint[0] : 199, dayEvents.length ? borderTint[1] : 210, dayEvents.length ? borderTint[2] : 254);
+        doc.setLineWidth(0.35);
+        doc.roundedRect(x, tableTopY, colW, dayHeaderH, 2, 2, "FD");
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8.5);
+        doc.setTextColor(dayEvents.length ? headerColor[0] : 49, dayEvents.length ? headerColor[1] : 46, dayEvents.length ? headerColor[2] : 129);
+        doc.text(toPdfSafeText(`${dayName} · ${dateShort}`), x + colW / 2, tableTopY + 6.6, { align: "center" });
+
+        MEAL_SLOTS.forEach((slot, sIdx) => {
+          const y = tableTopY + dayHeaderH + 2 + sIdx * (slotH + slotGap);
+          const entry = curPlan[`${dIdx}-${slot.key}`];
+          const rec = entry?.recipeId ? state.recipes.find((r) => r.id === entry.recipeId) : null;
+
+          doc.setFillColor(255, 255, 255);
+          doc.setDrawColor(203, 213, 225);
+          doc.setLineWidth(0.3);
+          doc.roundedRect(x, y, colW, slotH, 2.2, 2.2, "FD");
+
+          // Badge créneau
+          doc.setFillColor(accentColor[0], accentColor[1], accentColor[2]);
+          doc.roundedRect(x + 2, y + 2, 16, 4.8, 1.2, 1.2, "F");
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(6.3);
+          doc.setTextColor(255, 255, 255);
+          doc.text(toPdfSafeText(slot.label.toUpperCase()), x + 10, y + 5.3, { align: "center" });
+
+          if (rec) {
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(6.6);
+            doc.setTextColor(100, 116, 139);
+            doc.text(toPdfSafeText(`${entry.guests || 4}p · ${rec.prepTime || 30}m`), x + colW - 2.5, y + 5.3, { align: "right" });
+
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(8.2);
+            doc.setTextColor(15, 23, 42);
+            const titleLines = doc.splitTextToSize(toPdfSafeText(rec.title), colW - 5).slice(0, 4);
+            doc.text(titleLines, x + 2.5, y + 12.2);
+
+            const ingPreview = (rec.ingredients || []).slice(0, 4).map((i) => i.name).join(", ");
+            if (ingPreview) {
+              doc.setFont("helvetica", "normal");
+              doc.setFontSize(6.5);
+              doc.setTextColor(100, 116, 139);
+              const ingLines = doc.splitTextToSize(toPdfSafeText(ingPreview), colW - 5).slice(0, 3);
+              doc.text(ingLines, x + 2.5, y + slotH - 12);
+            }
+          } else {
+            doc.setFont("helvetica", "italic");
+            doc.setFontSize(7.8);
+            doc.setTextColor(148, 163, 184);
+            doc.text("Libre", x + colW / 2, y + slotH / 2 + 1.5, { align: "center" });
+          }
+
+          if (sIdx === 0 && dayEvents.length > 0) {
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(6.2);
+            doc.setTextColor(headerColor[0], headerColor[1], headerColor[2]);
+            const evText = doc.splitTextToSize(toPdfSafeText(dayEvents.map((e) => e.title).join(", ")), colW - 4)[0] || "";
+            doc.text(evText, x + 2.5, y + slotH - 2.2);
+          }
+        });
+      });
+
+      doc.save(`popote-semaine-${mondayIso}.pdf`);
+      showToast("PDF de la semaine téléchargé !");
     }
 
     function hasSeenSpecialEventToday(eventId, todayIso) {
@@ -2184,8 +2511,8 @@
             <div class="flex ${isLandscape ? "flex-nowrap w-auto" : "flex-wrap w-full sm:w-auto justify-between sm:justify-end"} items-center gap-1.5 sm:gap-2">
               <span title="Saison : ${season}" class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-violet-50 border border-violet-200 text-violet-800 text-xs sm:text-sm font-semibold flex items-center justify-center select-none">${seasonIcons[season] || "🍂"}</span>
               <span class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1">🍽️ ${plannedCount}/14</span>
-              <button data-action="print-week-menu" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm sm:text-base font-semibold shadow-xs flex items-center justify-center transition">🖨️</button>
-              ${!isCurrentWeek ? `<button data-action="today-week" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm sm:text-base font-bold shadow-xs flex items-center justify-center transition">↩️</button>` : `<span class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100 border border-indigo-200 text-indigo-700 text-sm sm:text-base font-bold flex items-center justify-center select-none">🗓️</span>`}
+              <button data-action="print-week-menu" title="Télécharger le PDF de la semaine" aria-label="Télécharger le PDF de la semaine" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm sm:text-base font-semibold shadow-xs flex items-center justify-center transition">🖨️</button>
+              ${!isCurrentWeek ? `<button data-action="today-week" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm sm:text-base font-bold shadow-xs flex items-center justify-center transition">↩️</button>` : `<button type="button" data-action="scroll-to-today" title="Aller au jour en cours" aria-label="Aller au jour en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100 hover:bg-indigo-200 border border-indigo-200 text-indigo-700 text-sm sm:text-base font-bold flex items-center justify-center active:scale-95 transition">🗓️</button>`}
               <button data-action="autofill-dinners" title="Compléter automatiquement les soirs" class="h-9 ${isLandscape ? "px-2.5" : "px-2.5"} sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
                 <span>✨</span><span class="${isLandscape ? "inline" : "hidden sm:inline"}">Soirs</span>
               </button>
@@ -2202,8 +2529,8 @@
               const dateLabel = dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
               const shortDateNum = dt.toLocaleDateString("fr-FR", { day: "numeric", month: "2-digit" });
               return `
-                <div class="rounded-2xl border transition-all ${isToday ? "border-violet-300/90 bg-violet-100/65 shadow-sm" : "border-indigo-200/75 bg-indigo-50/20 shadow-2xs"} p-2.5 flex flex-col gap-2">
-                  <div class="h-6 flex items-center justify-between gap-1 pb-1 border-b ${isToday ? "border-violet-200/80" : "border-blue-100/80"}">
+                <div ${isToday ? `id="today-day-card"` : ""} class="rounded-2xl border-2 transition-all ${isToday ? "border-violet-400/95 bg-violet-100/65 shadow-sm" : "border-indigo-200/75 bg-indigo-50/20 shadow-2xs"} p-2.5 flex flex-col gap-2">
+                  <div class="h-6 flex items-center justify-between gap-1 pb-1 border-b-2 ${isToday ? "border-violet-200/80" : "border-blue-100/80"}">
                     <span class="font-extrabold text-xs sm:text-sm leading-none truncate ${isToday ? "text-violet-700" : "text-blue-700"}">${dayName}</span>
                     <span class="shrink-0 whitespace-nowrap leading-none inline-flex items-center ${isToday ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full" : "text-[11px] sm:text-xs font-semibold text-blue-500/85"}">${isToday ? `Auj. ${shortDateNum}` : dateLabel}</span>
                   </div>
@@ -2212,25 +2539,23 @@
                     const rec = entry?.recipeId ? state.recipes.find((r) => r.id === entry.recipeId) : null;
                     if (!rec) {
                       return `
-                        <button data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="landscape-meal-card group h-[158px] sm:h-[196px] w-full rounded-xl border border-dashed border-slate-200 hover:border-indigo-400 bg-slate-50/60 hover:bg-indigo-50/50 p-2 sm:p-2.5 text-left transition flex flex-col justify-between shrink-0">
-                          <div class="flex items-center justify-between text-xs font-semibold text-slate-400 group-hover:text-indigo-600"><span>${slot.icon} ${slot.label}</span><span class="text-base leading-none">+</span></div>
-                          <span class="text-xs text-slate-400 group-hover:text-indigo-700 font-medium mt-1">Ajouter un repas</span>
-                        </button>
+                        <div class="landscape-meal-card group h-[158px] sm:h-[196px] w-full rounded-xl border border-dashed border-indigo-300/90 hover:border-indigo-500 bg-white/85 hover:bg-indigo-50/70 p-2 sm:p-2.5 text-left shadow-2xs transition flex flex-col justify-between shrink-0">
+                          <button type="button" data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="text-xs font-bold text-slate-600 group-hover:text-indigo-700 flex items-center gap-1 text-left">
+                            <span>${slot.icon} ${slot.label}</span>
+                          </button>
+                          <div class="flex items-center gap-1.5 mt-1">
+                            <button type="button" data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="h-7 px-2.5 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-300 hover:border-indigo-400 text-xs text-slate-700 group-hover:text-indigo-700 font-semibold text-left truncate transition">Ajouter un repas +</button>
+                            <button type="button" data-action="reroll-single-meal" data-day="${dIdx}" data-slot="${slot.key}" title="Ajouter un repas au hasard" aria-label="Ajouter un repas au hasard" class="h-7 w-7 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs flex items-center justify-center hover:scale-105 active:scale-95 transition shrink-0">🎲</button>
+                          </div>
+                        </div>
                       `;
                     }
                     return `
-                      <div class="landscape-meal-card h-[158px] sm:h-[196px] w-full rounded-xl border border-slate-200/80 bg-white shadow-xs overflow-hidden flex flex-col shrink-0">
-                        <div class="landscape-meal-card-img relative h-20 bg-slate-100 cursor-pointer shrink-0" data-action="open-detail" data-id="${rec.id}" data-guests="${entry.guests || 4}">
-                          <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/400x240/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
-                          <div class="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent"></div>
-                          <span class="absolute top-1 left-1.5 px-1.5 py-0.5 rounded-lg bg-white/90 text-[10px] sm:text-[11px] font-bold text-slate-800 shadow-xs">${slot.icon} ${slot.label} · ${entry.guests || 4}p</span>
-                          <span class="absolute bottom-1 left-1.5 h-5 px-1.5 rounded-md text-[10px] font-extrabold leading-none backdrop-blur-xs border inline-flex items-center justify-center gap-1 ${(cookCounts[rec.id] || 0) > 0 ? "bg-indigo-950/55 text-white border-indigo-200/45" : "bg-slate-900/45 text-white/90 border-white/25"}">
-                            <svg class="w-3 h-3 shrink-0 text-indigo-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                              <path d="M9 3.5c0 1.4-1.2 1.8-1.2 3.2" /><path d="M14.5 3.5c0 1.4-1.2 1.8-1.2 3.2" /><path d="M4 11h16" /><path d="M5.5 11v2.5a6.5 6.5 0 0 0 13 0V11" /><path d="M8.5 19.5h7" />
-                            </svg>
-                            <span>${cookCounts[rec.id] || 0}×</span>
-                          </span>
-                          <span class="absolute bottom-1 right-1.5 h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-900/45 text-white border-white/25 inline-flex items-center justify-center gap-0.5">⏱️ ${rec.prepTime || 30}m</span>
+                      <div class="landscape-meal-card h-[158px] sm:h-[196px] w-full rounded-xl border border-indigo-200/90 hover:border-indigo-400 bg-white shadow-sm overflow-hidden flex flex-col shrink-0 transition">
+                        <div class="landscape-meal-card-img h-20 relative bg-slate-100 cursor-pointer shrink-0" data-action="open-detail" data-id="${rec.id}" data-guests="${entry.guests || 4}">
+                          <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/600x360/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
+                          <span class="absolute top-1 left-1.5 h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-950/60 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${slot.icon} ${slot.label}</span>
+                          <span class="absolute bottom-1 right-1.5 h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-900/55 text-white border-white/25 inline-flex items-center justify-center gap-0.5">⏱️ ${rec.prepTime || 30}m</span>
                           <button data-action="ask-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" class="absolute top-1 right-1.5 w-6 h-6 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition">✕</button>
                           ${state.confirmRemoveMeal?.dayIndex === dIdx && state.confirmRemoveMeal?.slotKey === slot.key ? `
                             <div onclick="event.stopPropagation()" class="absolute inset-0 bg-slate-950/85 backdrop-blur-2xs flex flex-col items-center justify-center p-2 text-center gap-1.5 z-10 animate-fade">
@@ -2245,11 +2570,11 @@
                         <div class="px-2 py-1.5 sm:p-2 flex-1 min-h-0 flex flex-col justify-between gap-1">
                           <div data-action="open-detail" data-id="${rec.id}" data-guests="${entry.guests || 4}" class="text-xs font-bold text-slate-800 hover:text-indigo-700 line-clamp-1 sm:line-clamp-3 cursor-pointer leading-tight sm:leading-snug">${escapeHtml(rec.title)}</div>
                           <div class="flex items-center justify-between gap-1 pt-1 border-t border-slate-100 shrink-0">
-                            <div class="flex items-center gap-1">
-                              <button data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="text-[11px] font-semibold text-slate-400 hover:text-indigo-600 whitespace-nowrap">Changer</button>
-                              <button data-action="reroll-single-meal" data-day="${dIdx}" data-slot="${slot.key}" title="Remplacer par une autre idée intelligente" class="text-[11px] hover:scale-110 transition">🎲</button>
+                            <div class="flex items-center gap-1.5">
+                              <button data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="h-7 px-2 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-[11px] font-semibold text-slate-600 hover:text-indigo-700 whitespace-nowrap transition">Changer</button>
+                              <button data-action="reroll-single-meal" data-day="${dIdx}" data-slot="${slot.key}" title="Remplacer par une autre idée intelligente" aria-label="Remplacer par une autre idée intelligente" class="h-7 w-7 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs flex items-center justify-center hover:scale-105 active:scale-95 transition shrink-0">🎲</button>
                             </div>
-                            <button data-action="start-cook" data-id="${rec.id}" data-guests="${entry.guests || 4}" title="Cuisiner" aria-label="Cuisiner" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold whitespace-nowrap flex items-center gap-1"><span>👨‍🍳</span><span class="hidden sm:inline">Cuisiner</span></button>
+                            <button data-action="start-cook" data-id="${rec.id}" data-guests="${entry.guests || 4}" title="Cuisiner" aria-label="Cuisiner" class="h-7 px-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-bold whitespace-nowrap inline-flex items-center justify-center gap-1 transition shrink-0"><span>👨‍🍳</span><span class="hidden sm:inline">Cuisiner</span></button>
                           </div>
                         </div>
                       </div>
@@ -3371,7 +3696,15 @@
           else if (action === "prev-week") { state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, -7)); render(); }
           else if (action === "next-week") { state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, 7)); render(); }
           else if (action === "today-week") { state.selectedWeekMonday = CURRENT_MONDAY_ISO; render(); }
-          else if (action === "print-week-menu") { window.print(); }
+          else if (action === "scroll-to-today") {
+            const todayCard = document.getElementById("today-day-card");
+            if (todayCard) {
+              todayCard.scrollIntoView({ behavior: "smooth", block: "center" });
+              todayCard.classList.add("ring-4", "ring-violet-300");
+              setTimeout(() => todayCard.classList.remove("ring-4", "ring-violet-300"), 900);
+            }
+          }
+          else if (action === "print-week-menu") { await generateWeekMenuPdf(state.selectedWeekMonday); }
           else if (action === "autofill-dinners") {
             const curPlan = state.weeklyPlans[state.selectedWeekMonday] || {};
             const emptyCount = DAYS.filter((_, d) => !curPlan[`${d}-dinner`]?.recipeId).length;
