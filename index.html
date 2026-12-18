@@ -1822,8 +1822,11 @@
               <span class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1">🍽️ ${plannedCount}/14</span>
               <button data-action="print-week-menu" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm sm:text-base font-semibold shadow-xs flex items-center justify-center transition">🖨️</button>
               ${!isCurrentWeek ? `<button data-action="today-week" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm sm:text-base font-bold shadow-xs flex items-center justify-center transition">↩️</button>` : `<span class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100 border border-indigo-200 text-indigo-700 text-sm sm:text-base font-bold flex items-center justify-center select-none">🗓️</span>`}
-              <button data-action="autofill-dinners" class="h-9 ${isLandscape ? "px-2.5" : "w-9"} sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
-                <span>✨</span><span class="${isLandscape ? "inline" : "hidden sm:inline"}">Soirs auto</span>
+              <button data-action="autofill-dinners" title="Compléter automatiquement les soirs" class="h-9 ${isLandscape ? "px-2.5" : "px-2.5"} sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
+                <span>✨</span><span class="${isLandscape ? "inline" : "hidden sm:inline"}">Soirs</span>
+              </button>
+              <button data-action="autofill-all" title="Compléter automatiquement midis & soirs" class="h-9 ${isLandscape ? "px-2.5" : "px-2.5"} sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-indigo-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 transition">
+                <span>⚡</span><span class="${isLandscape ? "inline" : "hidden sm:inline"}">Tout</span>
               </button>
             </div>
           </div>
@@ -1878,7 +1881,10 @@
                         <div class="px-2 py-1.5 sm:p-2 flex-1 min-h-0 flex flex-col justify-between gap-1">
                           <div data-action="open-detail" data-id="${rec.id}" data-guests="${entry.guests || 4}" class="text-xs font-bold text-slate-800 hover:text-indigo-700 line-clamp-1 sm:line-clamp-3 cursor-pointer leading-tight sm:leading-snug">${escapeHtml(rec.title)}</div>
                           <div class="flex items-center justify-between gap-1 pt-1 border-t border-slate-100 shrink-0">
-                            <button data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="text-[11px] font-semibold text-slate-400 hover:text-indigo-600 whitespace-nowrap">Changer</button>
+                            <div class="flex items-center gap-1">
+                              <button data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="text-[11px] font-semibold text-slate-400 hover:text-indigo-600 whitespace-nowrap">Changer</button>
+                              <button data-action="reroll-single-meal" data-day="${dIdx}" data-slot="${slot.key}" title="Remplacer par une autre idée intelligente" class="text-[11px] hover:scale-110 transition">🎲</button>
+                            </div>
                             <button data-action="start-cook" data-id="${rec.id}" data-guests="${entry.guests || 4}" title="Cuisiner" aria-label="Cuisiner" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold whitespace-nowrap flex items-center gap-1"><span>👨‍🍳</span><span class="hidden sm:inline">Cuisiner</span></button>
                           </div>
                         </div>
@@ -2087,6 +2093,7 @@
                   <div><label class="block text-xs font-bold text-slate-500 mb-1">Semaine 2</label><select id="shop-week2-selector" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm bg-white">${weekOptions.map((w) => `<option value="${w}" ${w === state.shoppingWeek2Monday ? "selected" : ""}>${formatWeekLabel(w)}</option>`).join("")}</select></div>
                 </div>
                 <div class="flex flex-wrap gap-2">
+                  <button data-action="shop-preset-current-week" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">Semaine affichée</button>
                   <button data-action="shop-preset-wed" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold">Mercredi → Mercredi</button>
                   <button data-action="shop-preset-all" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">Tout cocher</button>
                   <button data-action="shop-preset-none" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">Tout décocher</button>
@@ -2513,6 +2520,35 @@
           </div>
         `;
       }
+
+      if (state.modal.type === "confirmAutofill") {
+        const { slots, emptyCount, existingCount, label } = state.modal;
+        return `
+          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-indigo-100 space-y-4 animate-fade">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-xl shrink-0">✨</span>
+                  <div>
+                    <h3 class="font-extrabold text-base sm:text-lg text-slate-900 leading-tight">Remplissage automatique</h3>
+                    <p class="text-xs font-semibold text-indigo-600">${escapeHtml(label)}</p>
+                  </div>
+                </div>
+                <button data-action="close-modal" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold shrink-0">✕</button>
+              </div>
+              <div class="rounded-2xl bg-indigo-50/70 border border-indigo-100 p-3.5 text-xs sm:text-sm text-slate-700 space-y-2">
+                <p>Le remplissage va compléter uniquement les <strong>${emptyCount} créneau(x) vide(s)</strong> de la semaine affichée.</p>
+                <p class="font-semibold text-emerald-800">✅ Les <strong>${existingCount} repas déjà établis</strong> ne seront pas modifiés ni remplacés.</p>
+                <p class="text-[11px] text-slate-500">Les suggestions tiennent compte de la saison, de vos favoris, de la variété et du temps de préparation en semaine.</p>
+              </div>
+              <div class="flex items-center justify-end gap-2 pt-1">
+                <button data-action="close-modal" class="h-10 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold">Annuler</button>
+                <button data-action="confirm-autofill" data-slots="${escapeHtml((slots || []).join(","))}" class="h-10 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs sm:text-sm font-bold shadow-sm">Confirmer et remplir</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
       return "";
     }
 
@@ -2623,44 +2659,54 @@
                   ${stepIngredients.length ? `
                     <div class="flex flex-wrap gap-1 sm:gap-1.5 shrink-0">
                       ${stepIngredients.map((ing) => `
-                        <span class="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-indigo-950/80 border border-indigo-700/60 text-indigo-200 text-[11px] sm:text-xs font-semibold">
-                          ${escapeHtml(ing.name)} <strong class="text-white">${escapeHtml(ing.qtyLabel)}</strong>
-                        </span>
+                        <span class="px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-semibold text-indigo-200">${escapeHtml(ing.name)} <strong class="text-white">${escapeHtml(ing.qtyLabel)}</strong></span>
                       `).join("")}
                     </div>
                   ` : ""}
 
-                  <div class="flex-1 min-h-0 overflow-y-auto pr-1 space-y-1.5 sm:space-y-2 text-xs sm:text-base text-slate-100">
+                  <div class="flex-1 overflow-y-auto pr-1 text-sm sm:text-base text-slate-100 leading-relaxed space-y-2">
                     ${parsedCurrent.bullets.map((b) => `
-                      <div class="flex items-start gap-2.5 leading-snug sm:leading-relaxed">
-                        <span class="text-indigo-400 font-extrabold select-none shrink-0 mt-0.5">•</span>
+                      <div class="flex items-start gap-2.5">
+                        <span class="text-indigo-400 font-bold shrink-0">•</span>
                         <span>${escapeHtml(b)}</span>
                       </div>
                     `).join("")}
                   </div>
                 </div>
 
-                <div class="pt-2.5 sm:pt-3 border-t border-slate-800 flex items-center justify-between gap-2.5 shrink-0">
-                  ${currentIdx > 0 ? `<button type="button" data-action="prev-cook-step" class="h-10 px-3.5 sm:px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-bold transition">← Précédente</button>` : `<div></div>`}
-                  <button type="button" data-action="next-cook-step" class="h-10 px-4 sm:px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-xs sm:text-sm font-bold shadow-md transition">
-                    ${currentIdx < totalSteps - 1 ? "Étape suivante →" : "Terminer la recette ✓"}
+                <div class="pt-3 border-t border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                  <button type="button" data-action="prev-cook-step" ${currentIdx === 0 ? "disabled" : ""} class="h-10 sm:h-11 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs sm:text-sm font-bold text-white transition">◀ Précédent</button>
+                  <button type="button" data-action="next-cook-step" class="h-10 sm:h-11 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 text-xs sm:text-sm font-extrabold text-white shadow-md transition">
+                    ${currentIdx < totalSteps - 1 ? "Étape suivante ▶" : "✓ Terminer"}
                   </button>
                 </div>
               </div>
             </div>
           ` : `
-            <div id="cook-scroll-root" class="landscape-cook-grid flex-1 min-h-0 overflow-y-auto md:overflow-hidden p-4 sm:p-6 max-w-6xl mx-auto w-full grid ${isLandscape ? "grid-cols-[44%_1fr] gap-3 p-3" : "grid-cols-1 md:grid-cols-3 gap-6"}">
-              <div class="landscape-cook-ingredients rounded-2xl bg-slate-900 border border-slate-800 p-4 h-fit md:max-h-full md:overflow-y-auto">
-                <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-2.5">Ingrédients (${guests} pers.)</h3>
-                <ul class="space-y-1.5 text-xs sm:text-sm">${(rec.ingredients || []).map((ing) => { const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio); return `<li class="flex items-baseline justify-between gap-1.5 pb-1.5 border-b border-slate-800/80"><span>${escapeHtml(ing.name)}</span><span class="font-bold text-indigo-300 shrink-0">${formatQty(scaled.quantity)} ${escapeHtml(scaled.unit)}</span></li>`; }).join("")}</ul>
+            <div class="landscape-cook-grid flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[360px_1fr] gap-4 p-3 sm:p-6 overflow-y-auto max-w-6xl mx-auto w-full">
+              <div class="landscape-cook-ingredients rounded-2xl bg-slate-900 border border-slate-800 p-4 shrink-0 h-fit">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-indigo-400 mb-3">Ingrédients (${guests} pers.)</h3>
+                <ul class="space-y-2 text-xs sm:text-sm">
+                  ${(rec.ingredients || []).map((ing) => {
+                    const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio);
+                    return `
+                      <li class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80 last:border-0">
+                        <span class="text-slate-200">${escapeHtml(ing.name)}</span>
+                        <span class="font-bold text-indigo-300 shrink-0">${formatQty(scaled.quantity)} ${escapeHtml(scaled.unit || "")}</span>
+                      </li>
+                    `;
+                  }).join("")}
+                </ul>
               </div>
-              <div id="cook-steps-pane" class="landscape-cook-steps md:col-span-2 md:h-full md:overflow-y-auto md:pr-2 space-y-2.5 pb-6">
+              <div class="landscape-cook-steps space-y-3">
                 ${steps.map((st, idx) => {
                   const done = !!state.cookOverlay.checkedSteps[idx];
-                  return `<button data-action="toggle-cook-step" data-idx="${idx}" class="w-full ${done ? "px-3.5 py-2" : "p-3.5 sm:p-4"} rounded-2xl border text-left transition flex ${done ? "items-center" : "items-start"} gap-3 ${done ? "bg-emerald-950/40 border-emerald-700/60 opacity-70" : "bg-slate-900 border-slate-800"}">
-                    <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${done ? "bg-emerald-500 text-slate-950" : "bg-indigo-600 text-white"}">${done ? "✓" : idx + 1}</span>
-                    ${done ? `<span class="font-bold text-xs sm:text-base line-through text-slate-400 truncate">${escapeHtml(extractStepTitle(st.text, idx))}</span>` : `<div class="flex-1 text-sm sm:text-base text-slate-100">${formatStepBulletsHtml(st.text).replace(/text-slate-950/g, "text-white").replace(/text-indigo-500/g, "text-indigo-400")}</div>`}
-                  </button>`;
+                  return `
+                    <button type="button" data-action="toggle-cook-step" data-idx="${idx}" class="w-full text-left p-4 rounded-2xl border transition flex items-start gap-3 ${done ? "bg-emerald-950/40 border-emerald-700/60 opacity-75" : "bg-slate-900 border-slate-800 hover:border-indigo-500"}">
+                      <span class="w-7 h-7 rounded-xl font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5 ${done ? "bg-emerald-500 text-slate-950" : "bg-indigo-600 text-white"}">${done ? "✓" : idx + 1}</span>
+                      <div class="flex-1 min-w-0 text-sm text-slate-200">${formatStepBulletsHtml(st.text)}</div>
+                    </button>
+                  `;
                 }).join("")}
               </div>
             </div>
@@ -2671,42 +2717,134 @@
 
     function renderStoreOverlay() {
       if (!state.storeOverlay) return "";
-      const { hideChecked, listTitle } = state.storeOverlay;
       const total = state.shoppingList.length;
       const remaining = state.shoppingList.filter((i) => !i.checked).length;
-      const pct = total ? Math.round(((total - remaining) / total) * 100) : 100;
       const grouped = {};
       AISLE_ORDER.forEach((a) => { grouped[a] = []; });
       state.shoppingList.forEach((item) => {
-        if (hideChecked && item.checked) return;
+        if (state.storeOverlay.hideChecked && item.checked) return;
         const a = grouped[guessAisle(item.name)] ? guessAisle(item.name) : "Fruits & Légumes";
         grouped[a].push(item);
       });
       return `
-        <div class="fixed inset-0 z-50 bg-slate-50 flex flex-col overflow-hidden">
-          <div class="landscape-store-header bg-gradient-to-r from-indigo-700 to-violet-700 text-white px-4 py-3.5 shadow-md">
-            <div class="max-w-4xl mx-auto flex items-center justify-between gap-3">
-              <h2 class="font-extrabold text-sm sm:text-lg truncate">${escapeHtml(listTitle || "Courses")} · ${remaining} restant(s)</h2>
-              <div class="flex items-center gap-2 shrink-0">${renderWakeLockPushButton(state.storeOverlay)}<button data-action="close-store-mode" class="h-9 px-3.5 rounded-xl bg-white/15 text-white text-xs font-bold">Fermer</button></div>
+        <div class="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col overflow-hidden animate-fade">
+          <div class="landscape-store-header px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+            <div class="min-w-0">
+              <h2 class="font-extrabold text-sm sm:text-lg truncate">🛍️ Mode Magasin · ${remaining}/${total}</h2>
             </div>
-            <div class="max-w-4xl mx-auto mt-2 h-1.5 rounded-full bg-indigo-950/40 overflow-hidden"><div class="h-full bg-emerald-400" style="width:${pct}%"></div></div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${renderWakeLockPushButton(state.storeOverlay)}
+              <button type="button" data-action="close-store-mode" class="h-9 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-bold">Fermer</button>
+            </div>
           </div>
-          <div id="store-scroll-pane" class="flex-1 overflow-y-auto p-3 sm:p-4 max-w-4xl mx-auto w-full">
-            <div class="space-y-4">
+          <div class="flex-1 overflow-y-auto p-3 sm:p-5 max-w-4xl mx-auto w-full">
+            <div class="landscape-store-grid space-y-4">
               ${AISLE_ORDER.filter((a) => grouped[a].length > 0).map((aisle) => `
-                <div class="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
-                  <div class="px-4 py-2 bg-indigo-50/70 border-b border-indigo-100 font-extrabold text-xs uppercase text-indigo-900">${aisle}</div>
-                  <div class="divide-y divide-slate-100">
+                <div class="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+                  <div class="px-4 py-2 bg-slate-800/80 font-extrabold text-xs uppercase text-indigo-300">${aisle}</div>
+                  <div class="divide-y divide-slate-800">
                     ${grouped[aisle].map((item) => `
-                      <button data-action="toggle-shop-item" data-id="${item.id}" class="w-full px-4 py-3 flex items-center justify-between gap-3 text-left ${item.checked ? "opacity-50 bg-slate-50" : ""}">
-                        <span class="text-sm font-semibold ${item.checked ? "line-through text-slate-400" : "text-slate-900"}">${item.checked ? "✓ " : ""}${escapeHtml(item.name)}</span>
-                        <span class="px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-800 text-xs font-extrabold">${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}</span>
+                      <button type="button" data-action="toggle-shop-item" data-id="${item.id}" class="w-full px-4 py-3 flex items-center justify-between gap-3 text-left ${item.checked ? "opacity-45" : ""}">
+                        <div class="flex items-center gap-3 min-w-0">
+                          <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${item.checked ? "bg-emerald-500 text-slate-950" : "border-2 border-indigo-400"}">${item.checked ? "✓" : ""}</span>
+                          <span class="text-sm font-semibold ${item.checked ? "line-through text-slate-400" : "text-white"} truncate">${escapeHtml(item.name)}</span>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-lg bg-slate-800 text-indigo-300 text-xs font-bold shrink-0">${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}</span>
                       </button>
                     `).join("")}
                   </div>
                 </div>
               `).join("")}
             </div>
+          </div>
+        </div>
+      `;
+    }
+
+    const DRIVE_STORES = {
+      carrefour: { name: "Carrefour Drive", url: (q) => `https://www.carrefour.fr/s?q=${encodeURIComponent(q)}` },
+      leclerc: { name: "E.Leclerc Drive", url: (q) => `https://www.leclercdrive.fr/recherche?text=${encodeURIComponent(q)}` },
+      auchan: { name: "Auchan Drive", url: (q) => `https://www.auchan.fr/recherche?text=${encodeURIComponent(q)}` },
+      intermarche: { name: "Intermarché", url: (q) => `https://www.intermarche.com/recherche/${encodeURIComponent(q)}` },
+      chronodrive: { name: "Chronodrive", url: (q) => `https://www.chronodrive.com/search/${encodeURIComponent(q)}` },
+      coursesu: { name: "Courses U", url: (q) => `https://www.coursesu.com/recherche?q=${encodeURIComponent(q)}` }
+    };
+
+    function renderDriveOverlay() {
+      if (!state.driveOverlay) return "";
+      const storeKey = DRIVE_STORES[state.driveStoreKey] ? state.driveStoreKey : "carrefour";
+      const store = DRIVE_STORES[storeKey];
+      const total = state.shoppingList.length;
+      const remaining = state.shoppingList.filter((i) => !i.checked).length;
+      const pct = total ? Math.round(((total - remaining) / total) * 100) : 100;
+
+      const grouped = {};
+      AISLE_ORDER.forEach((a) => { grouped[a] = []; });
+      state.shoppingList.forEach((item) => {
+        if (state.driveOverlay.hideAdded && item.checked) return;
+        const a = grouped[guessAisle(item.name)] ? guessAisle(item.name) : "Fruits & Légumes";
+        grouped[a].push(item);
+      });
+
+      return `
+        <div class="fixed inset-0 z-50 bg-slate-50 flex flex-col overflow-hidden animate-fade">
+          <div class="bg-gradient-to-r from-emerald-700 to-teal-700 text-white px-4 py-3.5 shadow-md">
+            <div class="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+              <div class="min-w-0">
+                <h2 class="font-extrabold text-sm sm:text-lg truncate">🚗 Commande Drive · ${remaining} article(s) à ajouter</h2>
+                <p class="text-[11px] text-emerald-100">Ouvrez chaque produit sur ${escapeHtml(store.name)}, ajoutez-le au panier, puis cochez-le.</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button data-action="copy-drive-list" class="h-9 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold">📋 Copier tout</button>
+                <button data-action="close-drive-mode" class="h-9 px-3.5 rounded-xl bg-slate-900/30 hover:bg-slate-900/45 text-white text-xs font-bold">Fermer</button>
+              </div>
+            </div>
+            <div class="max-w-4xl mx-auto mt-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <label class="text-xs font-bold text-emerald-100">Enseigne :</label>
+                <select id="drive-store-select" class="h-8 rounded-lg bg-white text-slate-900 px-2.5 text-xs font-bold">
+                  ${Object.entries(DRIVE_STORES).map(([k, s]) => `<option value="${k}" ${k === storeKey ? "selected" : ""}>${escapeHtml(s.name)}</option>`).join("")}
+                </select>
+              </div>
+              <button data-action="toggle-drive-hide-added" class="h-8 px-2.5 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-bold">
+                ${state.driveOverlay.hideAdded ? "👁️ Afficher ajoutés" : "🙈 Masquer ajoutés"}
+              </button>
+            </div>
+            <div class="max-w-4xl mx-auto mt-2 h-1.5 rounded-full bg-emerald-950/40 overflow-hidden"><div class="h-full bg-amber-300 transition-all" style="width:${pct}%"></div></div>
+          </div>
+
+          <div class="flex-1 overflow-y-auto p-3 sm:p-4 max-w-4xl mx-auto w-full">
+            ${remaining === 0 && state.driveOverlay.hideAdded ? `
+              <div class="rounded-2xl bg-white border border-emerald-200 p-8 text-center space-y-2">
+                <div class="text-3xl">🎉</div>
+                <div class="font-extrabold text-slate-900">Panier Drive complet !</div>
+                <p class="text-xs text-slate-500">Tous les articles de votre liste ont été cochés.</p>
+              </div>
+            ` : `
+              <div class="space-y-4">
+                ${AISLE_ORDER.filter((a) => grouped[a].length > 0).map((aisle) => `
+                  <div class="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
+                    <div class="px-4 py-2 bg-emerald-50/70 border-b border-emerald-100 font-extrabold text-xs uppercase text-emerald-900">${aisle}</div>
+                    <div class="divide-y divide-slate-100">
+                      ${grouped[aisle].map((item) => `
+                        <div class="px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-2 ${item.checked ? "opacity-50 bg-slate-50" : ""}">
+                          <button data-action="toggle-shop-item" data-id="${item.id}" class="flex items-center gap-2.5 flex-1 text-left min-w-0">
+                            <span class="w-5 h-5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 ${item.checked ? "bg-emerald-600 text-white" : "border-2 border-emerald-300"}">${item.checked ? "✓" : ""}</span>
+                            <div class="min-w-0">
+                              <div class="text-xs sm:text-sm font-semibold ${item.checked ? "line-through text-slate-400" : "text-slate-900"} truncate">${escapeHtml(item.name)}</div>
+                              <div class="text-[11px] font-bold text-emerald-700">${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}</div>
+                            </div>
+                          </button>
+                          <a href="${escapeHtml(store.url(item.name))}" target="_blank" rel="noopener noreferrer" class="h-8 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-1 shrink-0">
+                            <span>🔍</span><span class="hidden sm:inline">Chercher</span>
+                          </a>
+                        </div>
+                      `).join("")}
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            `}
           </div>
         </div>
       `;
@@ -2786,6 +2924,74 @@
     // =========================================================================
     // 6. ÉVÉNEMENTS
     // =========================================================================
+    async function runAutoFillPlan(weekMondayIso, slotsToFill = ["dinner"]) {
+      const curPlan = { ...(state.weeklyPlans[weekMondayIso] || {}) };
+      const usedRecipes = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
+      const cookCounts = getRecipeCookWindowCounts();
+      let favCountThisWeek = 0;
+      Object.values(curPlan).forEach((entry) => { if (entry?.recipeId && isFavoriteRecipe(entry.recipeId)) favCountThisWeek++; });
+
+      const proteinCounts = {}, starchCounts = {};
+      Object.values(curPlan).forEach((entry) => {
+        const rec = state.recipes.find((r) => r.id === entry?.recipeId);
+        if (rec) {
+          const p = detectRecipePrimaryProtein(rec), s = detectRecipePrimaryStarch(rec);
+          proteinCounts[p] = (proteinCounts[p] || 0) + 1;
+          starchCounts[s] = (starchCounts[s] || 0) + 1;
+        }
+      });
+
+      let addedCount = 0;
+      let prevEveningProtein = null;
+      for (let d = 0; d < 7; d++) {
+        for (const slotKey of slotsToFill) {
+          const existing = curPlan[`${d}-${slotKey}`];
+          if (existing?.recipeId) {
+            if (slotKey === "dinner") {
+              const rec = state.recipes.find((r) => r.id === existing.recipeId);
+              if (rec) prevEveningProtein = detectRecipePrimaryProtein(rec);
+            }
+            continue;
+          }
+          const otherSlot = slotKey === "lunch" ? "dinner" : "lunch";
+          const otherEntry = curPlan[`${d}-${otherSlot}`];
+          const otherRec = otherEntry?.recipeId ? state.recipes.find((r) => r.id === otherEntry.recipeId) : null;
+          const otherProtein = otherRec ? detectRecipePrimaryProtein(otherRec) : null;
+          const pool = state.recipes.filter((r) => !usedRecipes.has(r.id));
+          const candidatesSource = pool.length > 0 ? pool : state.recipes;
+          const needMoreFavs = favCountThisWeek < 4;
+
+          const ranked = candidatesSource.map((r) => {
+            const base = scoreRecipeForContext(r, weekMondayIso, d, slotKey, usedRecipes, new Set([prevEveningProtein, otherProtein].filter(Boolean)), cookCounts);
+            const prot = detectRecipePrimaryProtein(r), starch = detectRecipePrimaryStarch(r);
+            let bonus = 0;
+            if (isFavoriteRecipe(r.id) && needMoreFavs) bonus += 40;
+            const pCount = proteinCounts[prot] || 0;
+            bonus += pCount === 0 ? 55 : pCount === 1 ? 10 : -pCount * 40;
+            if (prot === prevEveningProtein) bonus -= 60;
+            if (prot === otherProtein) bonus -= 50;
+            const sCount = starchCounts[starch] || 0;
+            bonus += sCount === 0 ? 20 : -sCount * 15;
+            return { recipe: r, totalScore: base.score + bonus };
+          }).sort((a, b) => b.totalScore - a.totalScore);
+
+          const chosen = ranked[0]?.recipe || state.recipes[d % state.recipes.length];
+          if (chosen) {
+            curPlan[`${d}-${slotKey}`] = { recipeId: chosen.id, guests: 4 };
+            usedRecipes.add(chosen.id);
+            addedCount++;
+            if (isFavoriteRecipe(chosen.id)) favCountThisWeek++;
+            proteinCounts[detectRecipePrimaryProtein(chosen)] = (proteinCounts[detectRecipePrimaryProtein(chosen)] || 0) + 1;
+            starchCounts[detectRecipePrimaryStarch(chosen)] = (starchCounts[detectRecipePrimaryStarch(chosen)] || 0) + 1;
+            if (slotKey === "dinner") prevEveningProtein = detectRecipePrimaryProtein(chosen);
+          }
+        }
+      }
+      state.weeklyPlans[weekMondayIso] = curPlan;
+      await persistState(true);
+      return addedCount;
+    }
+
     function bindEvents() {
       document.querySelectorAll("[data-action]").forEach((el) => {
         el.onclick = async (e) => {
@@ -2799,65 +3005,50 @@
           else if (action === "today-week") { state.selectedWeekMonday = CURRENT_MONDAY_ISO; render(); }
           else if (action === "print-week-menu") { window.print(); }
           else if (action === "autofill-dinners") {
-            const curPlan = { ...(state.weeklyPlans[state.selectedWeekMonday] || {}) };
-            const usedRecipes = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
-            const cookCounts = getRecipeCookWindowCounts();
-            let favCountThisWeek = 0;
-            Object.values(curPlan).forEach((entry) => { if (entry?.recipeId && isFavoriteRecipe(entry.recipeId)) favCountThisWeek++; });
-
-            const proteinCounts = {}, starchCounts = {};
-            Object.values(curPlan).forEach((entry) => {
-              const rec = state.recipes.find((r) => r.id === entry?.recipeId);
-              if (rec) {
-                const p = detectRecipePrimaryProtein(rec), s = detectRecipePrimaryStarch(rec);
-                proteinCounts[p] = (proteinCounts[p] || 0) + 1;
-                starchCounts[s] = (starchCounts[s] || 0) + 1;
-              }
-            });
-
-            let prevEveningProtein = null;
-            for (let d = 0; d < 7; d++) {
-              const existingDinner = curPlan[`${d}-dinner`];
-              if (existingDinner?.recipeId) {
-                const rec = state.recipes.find((r) => r.id === existingDinner.recipeId);
-                if (rec) prevEveningProtein = detectRecipePrimaryProtein(rec);
-                continue;
-              }
-              const lunchEntry = curPlan[`${d}-lunch`];
-              const sameDayLunchRec = lunchEntry?.recipeId ? state.recipes.find((r) => r.id === lunchEntry.recipeId) : null;
-              const sameDayLunchProtein = sameDayLunchRec ? detectRecipePrimaryProtein(sameDayLunchRec) : null;
-              const pool = state.recipes.filter((r) => !usedRecipes.has(r.id));
-              const candidatesSource = pool.length > 0 ? pool : state.recipes;
-              const needMoreFavs = favCountThisWeek < 4;
-
-              const ranked = candidatesSource.map((r) => {
-                const base = scoreRecipeForContext(r, state.selectedWeekMonday, d, "dinner", usedRecipes, new Set([prevEveningProtein, sameDayLunchProtein].filter(Boolean)), cookCounts);
-                const prot = detectRecipePrimaryProtein(r), starch = detectRecipePrimaryStarch(r);
-                let bonus = 0;
-                if (isFavoriteRecipe(r.id) && needMoreFavs) bonus += 40;
-                const pCount = proteinCounts[prot] || 0;
-                bonus += pCount === 0 ? 55 : pCount === 1 ? 10 : -pCount * 40;
-                if (prot === prevEveningProtein) bonus -= 60;
-                if (prot === sameDayLunchProtein) bonus -= 50;
-                const sCount = starchCounts[starch] || 0;
-                bonus += sCount === 0 ? 20 : -sCount * 15;
-                return { recipe: r, totalScore: base.score + bonus };
-              }).sort((a, b) => b.totalScore - a.totalScore);
-
-              const chosen = ranked[0]?.recipe || state.recipes[d % state.recipes.length];
-              if (chosen) {
-                curPlan[`${d}-dinner`] = { recipeId: chosen.id, guests: 4 };
-                usedRecipes.add(chosen.id);
-                if (isFavoriteRecipe(chosen.id)) favCountThisWeek++;
-                proteinCounts[detectRecipePrimaryProtein(chosen)] = (proteinCounts[detectRecipePrimaryProtein(chosen)] || 0) + 1;
-                starchCounts[detectRecipePrimaryStarch(chosen)] = (starchCounts[detectRecipePrimaryStarch(chosen)] || 0) + 1;
-                prevEveningProtein = detectRecipePrimaryProtein(chosen);
-              }
+            const curPlan = state.weeklyPlans[state.selectedWeekMonday] || {};
+            const emptyCount = DAYS.filter((_, d) => !curPlan[`${d}-dinner`]?.recipeId).length;
+            const existingCount = DAYS.length - emptyCount;
+            if (emptyCount === 0) {
+              showToast("Tous les soirs sont déjà planifiés.");
+            } else {
+              state.modal = { type: "confirmAutofill", slots: ["dinner"], emptyCount, existingCount, label: "Soirs uniquement (7 créneaux)" };
+              render();
             }
-            state.weeklyPlans[state.selectedWeekMonday] = curPlan;
-            await persistState(true);
-            showToast("Soirs complétés (favoris, ≤ 30 min en semaine, saison & jamais faites) !");
+          } else if (action === "autofill-all") {
+            const curPlan = state.weeklyPlans[state.selectedWeekMonday] || {};
+            let emptyCount = 0;
+            for (let d = 0; d < 7; d++) {
+              if (!curPlan[`${d}-lunch`]?.recipeId) emptyCount++;
+              if (!curPlan[`${d}-dinner`]?.recipeId) emptyCount++;
+            }
+            const existingCount = 14 - emptyCount;
+            if (emptyCount === 0) {
+              showToast("La semaine est déjà complète.");
+            } else {
+              state.modal = { type: "confirmAutofill", slots: ["lunch", "dinner"], emptyCount, existingCount, label: "Midis & Soirs (14 créneaux)" };
+              render();
+            }
+          } else if (action === "confirm-autofill") {
+            const slots = (el.getAttribute("data-slots") || "dinner").split(",").filter(Boolean);
+            state.modal = null;
+            const added = await runAutoFillPlan(state.selectedWeekMonday, slots);
+            showToast(added ? `${added} repas complété(s) automatiquement !` : "Aucun créneau vide à compléter.");
             render();
+          } else if (action === "reroll-single-meal") {
+            const dayIndex = Number(el.getAttribute("data-day"));
+            const slotKey = el.getAttribute("data-slot");
+            const curPlan = { ...(state.weeklyPlans[state.selectedWeekMonday] || {}) };
+            const currentEntry = curPlan[`${dayIndex}-${slotKey}`];
+            const exclude = new Set(currentEntry?.recipeId ? [currentEntry.recipeId] : []);
+            const suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey, exclude);
+            const nextRec = suggestions[0]?.recipe;
+            if (nextRec) {
+              curPlan[`${dayIndex}-${slotKey}`] = { recipeId: nextRec.id, guests: currentEntry?.guests || 4 };
+              state.weeklyPlans[state.selectedWeekMonday] = curPlan;
+              await persistState(true);
+              showToast(`🎲 Remplacé par « ${nextRec.title} »`);
+              render();
+            }
           } else if (action === "open-pick-meal") {
             const dayIndex = Number(el.getAttribute("data-day")), slotKey = el.getAttribute("data-slot");
             const suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey);
@@ -3034,6 +3225,12 @@
             render();
           } else if (action === "toggle-cook-step" && state.cookOverlay) { const idx = el.getAttribute("data-idx"); state.cookOverlay.checkedSteps[idx] = !state.cookOverlay.checkedSteps[idx]; render(); }
           else if (action === "toggle-shop-meal") { const k = el.getAttribute("data-key"); if (state.selectedShoppingMealKeys.has(k)) state.selectedShoppingMealKeys.delete(k); else state.selectedShoppingMealKeys.add(k); render(); }
+          else if (action === "shop-preset-current-week") {
+            state.shoppingWeek1Monday = state.selectedWeekMonday;
+            state.shoppingWeek2Monday = toIsoDate(addDaysToIso(state.selectedWeekMonday, 7));
+            state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().filter((m) => m.weekIso === state.selectedWeekMonday).map((m) => m.key));
+            render();
+          }
           else if (action === "shop-preset-wed") { state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().filter((m) => m.isWedToWedDefault).map((m) => m.key)); render(); }
           else if (action === "shop-preset-all") { state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().map((m) => m.key)); render(); }
           else if (action === "shop-preset-none") { state.selectedShoppingMealKeys = new Set(); render(); }
