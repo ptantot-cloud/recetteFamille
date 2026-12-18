@@ -2351,10 +2351,6 @@
                   <input id="sync-household-pin" type="password" inputmode="numeric" value="${escapeHtml(state.householdPin)}" placeholder="••••" class="w-full h-10 rounded-xl border border-slate-200 px-3 font-bold tracking-widest" />
                   <p class="text-[11px] text-slate-400 mt-1">Mémorisé sur ce poste. Ressaisissez-le si le code PIN du foyer a changé.</p>
                 </div>
-                <div>
-                  <label class="block text-xs font-bold text-slate-600 mb-1">Configuration Firebase JSON</label>
-                  <textarea id="sync-firebase-json" rows="3" class="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-mono">${escapeHtml(state.firebaseConfigJson)}</textarea>
-                </div>
                 ${state.modal.syncDiagnostic ? `<div class="p-3 rounded-xl border text-xs font-semibold ${diagTone}">${escapeHtml(state.modal.syncDiagnostic)}</div>` : ""}
                 <button data-action="save-sync-settings" type="button" class="w-full h-10 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">Enregistrer & se connecter</button>
                 ${canManageRecipes() ? `
@@ -3055,14 +3051,12 @@
           } else if (action === "save-sync-settings") {
             const codeEl = document.getElementById("sync-household-code");
             const pinEl = document.getElementById("sync-household-pin");
-            const fbEl = document.getElementById("sync-firebase-json");
             const targetCode = codeEl?.value.trim() ? normalizeHouseholdCode(codeEl.value) : state.householdCode;
-            const targetPin = pinEl ? pinEl.value.trim() : state.householdPin;
-            if (fbEl) state.firebaseConfigJson = fbEl.value.trim();
-            persistConfig();
+            const targetPin = pinEl ? pinEl.value.trim() : "";
             const ok = await connectCloudSync(state.firebaseConfigJson, targetCode, targetPin);
             if (ok) {
               if (state.modal?.type === "sync") state.modal.pendingHouseholdCode = null;
+              persistConfig();
               showToast(`Foyer « ${state.householdCode} » connecté !`);
             }
             render();
@@ -3073,7 +3067,8 @@
             const targetCode = normalizeHouseholdCode(input?.value || "");
             if (!targetCode) return;
             state.householdNotFound = false;
-            await connectCloudSync(state.firebaseConfigJson, targetCode, state.householdPin);
+            const savedPin = String((state.householdPins && state.householdPins[targetCode]) || "").trim();
+            await connectCloudSync(state.firebaseConfigJson, targetCode, savedPin);
             render();
           } else if (action === "submit-pin-gate") {
             const pinEl = document.getElementById("pin-gate-input");
