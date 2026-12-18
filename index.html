@@ -3137,8 +3137,25 @@
             <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <!-- Switch Liste / Fiche -->
               <div role="group" aria-label="Mode d'affichage en cuisine" class="inline-flex items-center p-0.5 rounded-xl bg-slate-800 border border-slate-700">
-                <button type="button" data-action="set-cook-view-mode" data-mode="liste" class="h-8 px-2.5 rounded-lg text-xs font-extrabold transition ${viewMode === "liste" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-300 hover:text-white"}">📋 Liste</button>
-                <button type="button" data-action="set-cook-view-mode" data-mode="fiche" class="h-8 px-2.5 rounded-lg text-xs font-extrabold transition ${viewMode === "fiche" ? "bg-violet-600 text-white shadow-xs" : "text-slate-300 hover:text-white"}">🃏 Fiche</button>
+                <button type="button" data-action="set-cook-view-mode" data-mode="liste" title="Liste" aria-label="Vue Liste" class="h-8 px-2.5 rounded-lg text-xs font-extrabold transition flex items-center gap-1.5 ${viewMode === "liste" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-300 hover:text-white"}">
+                  <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="9" y1="6" x2="20" y2="6" />
+                    <line x1="9" y1="12" x2="20" y2="12" />
+                    <line x1="9" y1="18" x2="20" y2="18" />
+                    <circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none" />
+                    <circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none" />
+                    <circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none" />
+                  </svg>
+                  <span class="hidden sm:inline">Liste</span>
+                </button>
+                <button type="button" data-action="set-cook-view-mode" data-mode="fiche" title="Fiche" aria-label="Vue Fiche" class="h-8 px-2.5 rounded-lg text-xs font-extrabold transition flex items-center gap-1.5 ${viewMode === "fiche" ? "bg-violet-600 text-white shadow-xs" : "text-slate-300 hover:text-white"}">
+                  <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" rx="2.5" />
+                    <line x1="7" y1="9" x2="17" y2="9" />
+                    <line x1="7" y1="13" x2="14" y2="13" />
+                  </svg>
+                  <span class="hidden sm:inline">Fiche</span>
+                </button>
               </div>
               ${renderWakeLockPushButton(state.cookOverlay)}
               <select id="cook-guests-select" class="h-9 sm:h-10 rounded-xl bg-slate-800 border border-slate-700 px-2 text-xs sm:text-sm font-bold text-white">${[1, 2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}" ${n === guests ? "selected" : ""}>${n} pers.</option>`).join("")}</select>
@@ -3523,7 +3540,7 @@
           guests: Number(el.dataset.guests) || 4,
           checkedSteps: {},
           stepIndex: 0,
-          viewMode: isTouchOrTabletDevice() ? "fiche" : "liste",
+          viewMode: "liste",
           keepScreenAwake: true
         };
         render(); acquireScreenWakeLock(false); return;
