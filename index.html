@@ -1494,7 +1494,10 @@
       adminLoading: false,
       adminError: "",
       adminEditingPinCode: null,
+      adminRevealedPinCodes: [],
       confirmDeleteHousehold: null,
+      adminDraftHouseholdCode: "",
+      adminDraftHouseholdPin: "",
       modal: null,
       cookOverlay: null,
       storeOverlay: null,
@@ -1817,28 +1820,44 @@
     async function adminCreateHousehold(rawCode, rawPin = "") {
       if (!canManageRecipes()) return false;
       const trimmedRaw = String(rawCode || "").trim();
-      if (!trimmedRaw) { showToast("Le code du foyer est obligatoire.", "amber"); return false; }
+      state.adminDraftHouseholdCode = trimmedRaw;
+      state.adminDraftHouseholdPin = String(rawPin || "");
+      if (!trimmedRaw) {
+        showToast("Création impossible : saisissez un code foyer (ex. FAMILLE-DUPONT).", "amber");
+        return false;
+      }
       const code = normalizeHouseholdCode(trimmedRaw);
       if (!code.startsWith("FAMILLE-") || code.length <= "FAMILLE-".length) {
-        showToast("Le code du foyer doit commencer par FAMILLE- (ex: FAMILLE-DUPONT).", "amber");
+        showToast("Création impossible : le nommage doit commencer par FAMILLE- (ex. FAMILLE-DUPONT).", "amber");
         return false;
       }
       const pin = String(rawPin || "").trim();
-      if (!pin) { showToast("Le code PIN est obligatoire pour créer un foyer.", "amber"); return false; }
+      if (!pin) {
+        showToast("Création impossible : le code PIN est obligatoire.", "amber");
+        return false;
+      }
       try {
         const sdk = await waitForFirebaseSdk();
-        if (!fbDb || !sdk) { showToast("Connexion cloud requise pour créer un foyer.", "amber"); return false; }
+        if (!fbDb || !sdk) {
+          showToast("Création impossible : synchronisation cloud non connectée.", "amber");
+          return false;
+        }
         const ref = sdk.doc(fbDb, "popote_households", code);
         const snap = await sdk.getDoc(ref);
-        if (snap.exists()) { showToast(`Le foyer « ${code} » existe déjà.`, "amber"); return false; }
+        if (snap.exists()) {
+          showToast(`Création impossible : le foyer « ${code} » existe déjà.`, "amber");
+          return false;
+        }
         await sdk.setDoc(ref, {
           householdCode: code, pin, weeklyPlans: {}, shoppingList: [], savedShoppingLists: [], favoriteRecipeIds: [], updatedAt: new Date().toISOString()
         });
+        state.adminDraftHouseholdCode = "";
+        state.adminDraftHouseholdPin = "";
         showToast(`✅ Foyer « ${code} » créé avec code PIN !`);
         await fetchAdminHouseholds();
         return true;
       } catch (err) {
-        showToast(sanitizeErrorMessage(err?.message, "Erreur lors de la création du foyer."), "amber");
+        showToast(`Création impossible : ${sanitizeErrorMessage(err?.message, "erreur lors de l'enregistrement.")}`, "amber");
         return false;
       }
     }
@@ -2966,25 +2985,62 @@
               <div class="p-5 overflow-y-auto space-y-5 text-sm">
                 <div class="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
                   <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-900">Créer un nouveau foyer</div>
-                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <input id="admin-new-household-code" type="text" placeholder="FAMILLE-DUPONT" class="sm:col-span-2 h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold uppercase" />
-                    <input id="admin-new-household-pin" type="password" inputmode="numeric" placeholder="Code PIN *" class="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold tracking-widest placeholder:font-normal placeholder:tracking-normal" />
+                  <div class="flex items-center gap-2">
+                    <input id="admin-new-household-code" type="text" value="${escapeHtml(state.adminDraftHouseholdCode || "")}" placeholder="FAMILLE-DUPONT" class="flex-1 min-w-0 h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold uppercase" />
+                    <input id="admin-new-household-pin" type="password" inputmode="numeric" value="${escapeHtml(state.adminDraftHouseholdPin || "")}" placeholder="Code PIN *" class="w-28 sm:w-36 h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold tracking-widest placeholder:font-normal placeholder:tracking-normal shrink-0" />
+                    <button data-action="admin-create-household" type="button" title="Créer le foyer" aria-label="Créer le foyer" class="h-10 w-10 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white shadow-sm flex items-center justify-center shrink-0 transition">
+                      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 5v14" />
+                        <path d="M5 12h14" />
+                      </svg>
+                    </button>
                   </div>
-                  <button data-action="admin-create-household" type="button" class="h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs font-bold shadow-sm">+ Créer le foyer</button>
                 </div>
                 <div class="space-y-2.5">
-                  ${list.map((h) => `
-                    <div class="rounded-2xl border border-slate-200 bg-white p-3.5 flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div class="font-extrabold text-sm text-slate-900">${escapeHtml(h.code)}</div>
-                        <div class="text-[11px] text-slate-500">${h.plansCount} repas · ⭐ ${h.favCount} · ${h.hasPin ? `PIN : ${escapeHtml(h.pin)}` : "Sans PIN"}</div>
+                  ${list.map((h) => {
+                    const isRevealed = Array.isArray(state.adminRevealedPinCodes) && state.adminRevealedPinCodes.includes(h.code);
+                    const isEditingPin = state.adminEditingPinCode === h.code;
+                    const isConfirmingDelete = state.confirmDeleteHousehold === h.code;
+                    const maskedPin = h.hasPin ? "•".repeat(Math.min(Math.max(h.pin.length, 4), 6)) : "Sans PIN";
+
+                    return `
+                    <div class="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div class="font-extrabold text-sm text-slate-900">${escapeHtml(h.code)}</div>
+                          <div class="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
+                            <span>${h.plansCount} repas · ⭐ ${h.favCount} ·</span>
+                            ${h.hasPin
+                              ? `<button type="button" data-action="admin-toggle-reveal-pin" data-code="${escapeHtml(h.code)}" title="Afficher ou masquer le code PIN" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 font-bold tracking-wider transition">🔑 <span>${isRevealed ? escapeHtml(h.pin) : maskedPin}</span></button>`
+                              : `<span class="text-amber-700 font-semibold">Sans PIN</span>`
+                            }
+                          </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <button data-action="admin-start-edit-pin" data-code="${escapeHtml(h.code)}" type="button" class="h-8 px-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold">🔑 Modifier PIN</button>
+                          ${h.code !== state.householdCode ? `<button data-action="admin-switch-household" data-code="${escapeHtml(h.code)}" type="button" class="h-8 px-3 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">Ouvrir</button>` : ""}
+                          ${h.code !== ADMIN_HOUSEHOLD_CODE ? `<button data-action="admin-confirm-delete-household" data-code="${escapeHtml(h.code)}" type="button" class="h-8 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold">🗑️</button>` : ""}
+                        </div>
                       </div>
-                      <div class="flex items-center gap-1.5">
-                        ${h.code !== state.householdCode ? `<button data-action="admin-switch-household" data-code="${escapeHtml(h.code)}" type="button" class="h-8 px-3 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">Ouvrir</button>` : ""}
-                        ${h.code !== ADMIN_HOUSEHOLD_CODE ? `<button data-action="admin-confirm-delete-household" data-code="${escapeHtml(h.code)}" type="button" class="h-8 px-2.5 rounded-lg bg-rose-50 text-rose-600 text-xs font-bold">🗑️</button>` : ""}
-                      </div>
+                      ${isEditingPin ? `
+                        <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                          <input id="admin-edit-pin-input" type="text" inputmode="numeric" value="${escapeHtml(h.pin || "")}" placeholder="Nouveau code PIN *" class="flex-1 min-w-[140px] h-9 rounded-xl border border-indigo-200 px-3 text-xs font-bold tracking-widest" />
+                          <button data-action="admin-save-pin" data-code="${escapeHtml(h.code)}" type="button" class="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Enregistrer</button>
+                          <button data-action="admin-cancel-edit-pin" type="button" class="h-9 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Annuler</button>
+                        </div>
+                      ` : ""}
+                      ${isConfirmingDelete ? `
+                        <div class="pt-2 border-t border-rose-100 bg-rose-50/70 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <span class="text-xs font-bold text-rose-800">Confirmer la suppression définitive de « ${escapeHtml(h.code)} » ?</span>
+                          <div class="flex items-center gap-1.5">
+                            <button data-action="admin-execute-delete-household" data-code="${escapeHtml(h.code)}" type="button" class="h-8 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Oui, supprimer</button>
+                            <button data-action="admin-cancel-delete-household" type="button" class="h-8 px-3 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold">Annuler</button>
+                          </div>
+                        </div>
+                      ` : ""}
                     </div>
-                  `).join("")}
+                  `;
+                  }).join("")}
                 </div>
               </div>
             </div>
@@ -3408,19 +3464,57 @@
           }
           else if (action === "open-admin-households") {
             if (!canManageRecipes()) return;
+            state.adminEditingPinCode = null;
+            state.confirmDeleteHousehold = null;
+            state.adminRevealedPinCodes = [];
             state.modal = { type: "adminHouseholds" };
             render();
             await fetchAdminHouseholds();
           }
+          else if (action === "admin-toggle-reveal-pin") {
+            if (!canManageRecipes()) return;
+            const code = el.getAttribute("data-code") || "";
+            if (!code) return;
+            const current = Array.isArray(state.adminRevealedPinCodes) ? [...state.adminRevealedPinCodes] : [];
+            const idx = current.indexOf(code);
+            if (idx >= 0) current.splice(idx, 1);
+            else current.push(code);
+            state.adminRevealedPinCodes = current;
+            render();
+          }
+          else if (action === "admin-start-edit-pin") {
+            if (!canManageRecipes()) return;
+            state.confirmDeleteHousehold = null;
+            state.adminEditingPinCode = el.getAttribute("data-code") || null;
+            render();
+          }
+          else if (action === "admin-cancel-edit-pin") {
+            state.adminEditingPinCode = null;
+            render();
+          }
+          else if (action === "admin-save-pin") {
+            if (!canManageRecipes()) return;
+            const code = el.getAttribute("data-code") || "";
+            const nextPin = document.getElementById("admin-edit-pin-input")?.value || "";
+            if (code) await adminUpdateHouseholdPin(code, nextPin);
+          }
           else if (action === "admin-refresh-households") { await fetchAdminHouseholds(); }
           else if (action === "admin-create-household") {
-            const code = document.getElementById("admin-new-household-code")?.value || "";
-            const pin = document.getElementById("admin-new-household-pin")?.value || "";
-            if (await adminCreateHousehold(code, pin)) {
-              const cEl = document.getElementById("admin-new-household-code");
-              const pEl = document.getElementById("admin-new-household-pin");
-              if (cEl) cEl.value = "";
-              if (pEl) pEl.value = "";
+            const cEl = document.getElementById("admin-new-household-code");
+            const pEl = document.getElementById("admin-new-household-pin");
+            const code = cEl?.value || "";
+            const pin = pEl?.value || "";
+            const created = await adminCreateHousehold(code, pin);
+            if (created) {
+              const nextCEl = document.getElementById("admin-new-household-code");
+              const nextPEl = document.getElementById("admin-new-household-pin");
+              if (nextCEl) nextCEl.value = "";
+              if (nextPEl) nextPEl.value = "";
+            } else {
+              const nextCEl = document.getElementById("admin-new-household-code");
+              const nextPEl = document.getElementById("admin-new-household-pin");
+              if (nextCEl) nextCEl.value = code;
+              if (nextPEl) nextPEl.value = pin;
             }
           }
           else if (action === "admin-switch-household") {
@@ -3436,6 +3530,20 @@
             if (ok) { state.modal = null; showToast(`Basculé sur le foyer « ${code} » !`); render(); }
           }
           else if (action === "admin-confirm-delete-household") {
+            if (!canManageRecipes()) return;
+            const code = el.getAttribute("data-code") || "";
+            if (code && code !== ADMIN_HOUSEHOLD_CODE) {
+              state.adminEditingPinCode = null;
+              state.confirmDeleteHousehold = code;
+              render();
+            }
+          }
+          else if (action === "admin-cancel-delete-household") {
+            state.confirmDeleteHousehold = null;
+            render();
+          }
+          else if (action === "admin-execute-delete-household") {
+            if (!canManageRecipes()) return;
             const code = el.getAttribute("data-code") || "";
             if (code) await adminDeleteHousehold(code);
           }
