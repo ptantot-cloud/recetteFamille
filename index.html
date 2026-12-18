@@ -1479,6 +1479,24 @@
       syncStatus: "local",
       wakeLockStatus: "inactive",
       adminHouseholds: [],
+      statsPeriod: "all",
+      statsHouseholdFilter: "ALL",
+      statsViewMode: "overview",
+      usageStats: {
+        sessions: 0,
+        tabViews: { planning: 0, recipes: 0, shopping: 0 },
+        recipeViews: 0,
+        cookStarts: 0,
+        storeModeOpens: 0,
+        shoppingGenerations: 0,
+        autofillRuns: 0,
+        pdfExports: 0,
+        totalEvents: 0,
+        lastSeenAt: null,
+        byDay: {},
+        byWeek: {},
+        byMonth: {}
+      },
       adminLoading: false,
       adminError: "",
       adminEditingPinCode: null,
@@ -1843,6 +1861,306 @@
     // =========================================================================
     // MODULE D'ADMINISTRATION DES FOYERS (RÉSERVÉ À FAMILLE-TANTOT)
     // =========================================================================
+
+    // =========================================================================
+    // MODULE STATISTIQUES PAR PÉRIODE (JOUR / SEMAINE / MOIS) & PAR FOYER
+    // =========================================================================
+    const STATS_STORAGE_KEY = "popote_usage_stats_v1";
+
+    function createEmptyUsageStats() {
+      return {
+        sessions: 0,
+        tabViews: { planning: 0, recipes: 0, shopping: 0 },
+        recipeViews: 0,
+        cookStarts: 0,
+        storeModeOpens: 0,
+        shoppingGenerations: 0,
+        autofillRuns: 0,
+        pdfExports: 0,
+        totalEvents: 0,
+        lastSeenAt: null,
+        byDay: {},
+        byWeek: {},
+        byMonth: {}
+      };
+    }
+
+    function createEmptyPeriodBucket() {
+      return {
+        sessions: 0,
+        tabViews: { planning: 0, recipes: 0, shopping: 0 },
+        recipeViews: 0,
+        cookStarts: 0,
+        storeModeOpens: 0,
+        shoppingGenerations: 0,
+        autofillRuns: 0,
+        pdfExports: 0,
+        totalEvents: 0,
+        lastSeenAt: null
+      };
+    }
+
+    function normalizeUsageStats(raw) {
+      const base = createEmptyUsageStats();
+      if (!raw || typeof raw !== "object") return base;
+      base.sessions = Number(raw.sessions) || 0;
+      base.tabViews = {
+        planning: Number(raw.tabViews?.planning) || 0,
+        recipes: Number(raw.tabViews?.recipes) || 0,
+        shopping: Number(raw.tabViews?.shopping) || 0
+      };
+      base.recipeViews = Number(raw.recipeViews) || 0;
+      base.cookStarts = Number(raw.cookStarts) || 0;
+      base.storeModeOpens = Number(raw.storeModeOpens) || 0;
+      base.shoppingGenerations = Number(raw.shoppingGenerations) || 0;
+      base.autofillRuns = Number(raw.autofillRuns) || 0;
+      base.pdfExports = Number(raw.pdfExports) || 0;
+      base.totalEvents = Number(raw.totalEvents) || 0;
+      base.lastSeenAt = raw.lastSeenAt || null;
+
+      const normBuckets = (mapObj) => {
+        const out = {};
+        if (!mapObj || typeof mapObj !== "object") return out;
+        Object.entries(mapObj).forEach(([k, v]) => {
+          if (!v || typeof v !== "object") return;
+          const b = createEmptyPeriodBucket();
+          b.sessions = Number(v.sessions) || 0;
+          b.tabViews = {
+            planning: Number(v.tabViews?.planning) || 0,
+            recipes: Number(v.tabViews?.recipes) || 0,
+            shopping: Number(v.tabViews?.shopping) || 0
+          };
+          b.recipeViews = Number(v.recipeViews) || 0;
+          b.cookStarts = Number(v.cookStarts) || 0;
+          b.storeModeOpens = Number(v.storeModeOpens) || 0;
+          b.shoppingGenerations = Number(v.shoppingGenerations) || 0;
+          b.autofillRuns = Number(v.autofillRuns) || 0;
+          b.pdfExports = Number(v.pdfExports) || 0;
+          b.totalEvents = Number(v.totalEvents) || 0;
+          b.lastSeenAt = v.lastSeenAt || null;
+          out[k] = b;
+        });
+        return out;
+      };
+
+      base.byDay = normBuckets(raw.byDay);
+      base.byWeek = normBuckets(raw.byWeek);
+      base.byMonth = normBuckets(raw.byMonth);
+      return base;
+    }
+
+    function getPeriodKeysForDate(dateObj = new Date()) {
+      const dayKey = toIsoDate(dateObj);
+      const monthKey = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, "0")}`;
+      const mondayIso = toIsoDate(getMondayOfDate(dateObj));
+      const weekKey = `${mondayIso}`;
+      return { dayKey, weekKey, monthKey };
+    }
+
+    function pruneOldBuckets(mapObj, maxKeys) {
+      const keys = Object.keys(mapObj || {}).sort();
+      if (keys.length <= maxKeys) return mapObj;
+      const toKeep = new Set(keys.slice(-maxKeys));
+      const next = {};
+      keys.forEach((k) => { if (toKeep.has(k)) next[k] = mapObj[k]; });
+      return next;
+    }
+
+    function applyEventToBucket(bucket, eventName, tabName, nowIso) {
+      bucket.totalEvents = (Number(bucket.totalEvents) || 0) + 1;
+      bucket.lastSeenAt = nowIso;
+      if (eventName === "session") bucket.sessions += 1;
+      else if (eventName === "tab_view") {
+        const t = ["planning", "recipes", "shopping"].includes(tabName) ? tabName : "planning";
+        bucket.tabViews[t] = (Number(bucket.tabViews[t]) || 0) + 1;
+      } else if (eventName === "recipe_view") bucket.recipeViews += 1;
+      else if (eventName === "cook_start") bucket.cookStarts += 1;
+      else if (eventName === "store_open") bucket.storeModeOpens += 1;
+      else if (eventName === "shopping_generate") bucket.shoppingGenerations += 1;
+      else if (eventName === "autofill") bucket.autofillRuns += 1;
+      else if (eventName === "pdf_export") bucket.pdfExports += 1;
+    }
+
+    let statsFlushTimer = null;
+    function loadLocalUsageStats(code) {
+      try {
+        const raw = localStorage.getItem(`${STATS_STORAGE_KEY}_${normalizeHouseholdCode(code)}`);
+        return raw ? normalizeUsageStats(JSON.parse(raw)) : createEmptyUsageStats();
+      } catch { return createEmptyUsageStats(); }
+    }
+    function saveLocalUsageStats(code, stats) {
+      try {
+        localStorage.setItem(`${STATS_STORAGE_KEY}_${normalizeHouseholdCode(code)}`, JSON.stringify(stats));
+      } catch {}
+    }
+
+    function trackUsageEvent(eventName, meta = {}) {
+      if (isApplyingRemoteSnapshot) return;
+      const now = new Date();
+      const nowIso = now.toISOString();
+      const { dayKey, weekKey, monthKey } = getPeriodKeysForDate(now);
+      const code = normalizeHouseholdCode(state.householdCode);
+
+      const current = normalizeUsageStats(state.usageStats);
+      applyEventToBucket(current, eventName, meta.tab, nowIso);
+
+      if (!current.byDay[dayKey]) current.byDay[dayKey] = createEmptyPeriodBucket();
+      applyEventToBucket(current.byDay[dayKey], eventName, meta.tab, nowIso);
+      current.byDay = pruneOldBuckets(current.byDay, 90);
+
+      if (!current.byWeek[weekKey]) current.byWeek[weekKey] = createEmptyPeriodBucket();
+      applyEventToBucket(current.byWeek[weekKey], eventName, meta.tab, nowIso);
+      current.byWeek = pruneOldBuckets(current.byWeek, 36);
+
+      if (!current.byMonth[monthKey]) current.byMonth[monthKey] = createEmptyPeriodBucket();
+      applyEventToBucket(current.byMonth[monthKey], eventName, meta.tab, nowIso);
+      current.byMonth = pruneOldBuckets(current.byMonth, 24);
+
+      state.usageStats = current;
+      saveLocalUsageStats(code, current);
+
+      if (statsFlushTimer) clearTimeout(statsFlushTimer);
+      statsFlushTimer = setTimeout(async () => {
+        if (fbDb && window.__FB_SDK__) {
+          try {
+            const { doc, setDoc } = window.__FB_SDK__;
+            await setDoc(
+              doc(fbDb, "popote_households", code),
+              { usageStats: state.usageStats, lastSeenAt: nowIso },
+              { merge: true }
+            );
+          } catch {}
+        }
+      }, 1200);
+    }
+
+    function getFilteredStatsForHousehold(rawStats, period = "all") {
+      const s = normalizeUsageStats(rawStats);
+      if (period === "all") return s;
+
+      const now = new Date();
+      const { dayKey, weekKey, monthKey } = getPeriodKeysForDate(now);
+      const out = createEmptyUsageStats();
+      out.lastSeenAt = s.lastSeenAt;
+
+      let sourceEntries = [];
+      if (period === "day") {
+        if (s.byDay[dayKey]) sourceEntries = [[dayKey, s.byDay[dayKey]]];
+      } else if (period === "week") {
+        if (s.byWeek[weekKey]) sourceEntries = [[weekKey, s.byWeek[weekKey]]];
+      } else if (period === "month") {
+        if (s.byMonth[monthKey]) sourceEntries = [[monthKey, s.byMonth[monthKey]]];
+      } else if (period === "7d") {
+        const cutoff = new Date(now);
+        cutoff.setHours(0, 0, 0, 0);
+        cutoff.setDate(cutoff.getDate() - 6);
+        const cutoffIso = toIsoDate(cutoff);
+        sourceEntries = Object.entries(s.byDay).filter(([k]) => k >= cutoffIso);
+      } else if (period === "30d") {
+        const cutoff = new Date(now);
+        cutoff.setHours(0, 0, 0, 0);
+        cutoff.setDate(cutoff.getDate() - 29);
+        const cutoffIso = toIsoDate(cutoff);
+        sourceEntries = Object.entries(s.byDay).filter(([k]) => k >= cutoffIso);
+      }
+
+      sourceEntries.forEach(([, b]) => {
+        out.sessions += b.sessions || 0;
+        out.tabViews.planning += b.tabViews?.planning || 0;
+        out.tabViews.recipes += b.tabViews?.recipes || 0;
+        out.tabViews.shopping += b.tabViews?.shopping || 0;
+        out.recipeViews += b.recipeViews || 0;
+        out.cookStarts += b.cookStarts || 0;
+        out.storeModeOpens += b.storeModeOpens || 0;
+        out.shoppingGenerations += b.shoppingGenerations || 0;
+        out.autofillRuns += b.autofillRuns || 0;
+        out.pdfExports += b.pdfExports || 0;
+        out.totalEvents += b.totalEvents || 0;
+        if (b.lastSeenAt && (!out.lastSeenAt || b.lastSeenAt > out.lastSeenAt)) out.lastSeenAt = b.lastSeenAt;
+      });
+      out.byDay = s.byDay;
+      out.byWeek = s.byWeek;
+      out.byMonth = s.byMonth;
+      return out;
+    }
+
+    function aggregateTimelineSeries(householdsList, period = "week", householdFilter = "ALL") {
+      const targetList = householdFilter === "ALL"
+        ? householdsList
+        : householdsList.filter((h) => h.code === householdFilter);
+
+      const bucketMap = {};
+      targetList.forEach((h) => {
+        const stats = normalizeUsageStats(h.rawUsageStats);
+        const source = period === "month" ? stats.byMonth : period === "day" ? stats.byDay : stats.byWeek;
+        Object.entries(source || {}).forEach(([key, b]) => {
+          if (!bucketMap[key]) {
+            bucketMap[key] = { key, sessions: 0, cookStarts: 0, storeModeOpens: 0, recipeViews: 0, totalEvents: 0 };
+          }
+          bucketMap[key].sessions += b.sessions || 0;
+          bucketMap[key].cookStarts += b.cookStarts || 0;
+          bucketMap[key].storeModeOpens += b.storeModeOpens || 0;
+          bucketMap[key].recipeViews += b.recipeViews || 0;
+          bucketMap[key].totalEvents += b.totalEvents || 0;
+        });
+      });
+
+      return Object.values(bucketMap)
+        .sort((a, b) => a.key.localeCompare(b.key))
+        .slice(-8)
+        .map((row) => {
+          let label = row.key;
+          if (period === "month" && /^\d{4}-\d{2}$/.test(row.key)) {
+            const [y, m] = row.key.split("-").map(Number);
+            label = new Date(y, m - 1, 1).toLocaleDateString("fr-FR", { month: "short", year: "2-digit" });
+          } else if (/^\d{4}-\d{2}-\d{2}$/.test(row.key)) {
+            const dt = addDaysToIso(row.key, 0);
+            label = period === "week"
+              ? `S${getIsoWeekNumber(dt)}`
+              : dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+          }
+          return { ...row, label };
+        });
+    }
+
+    function exportAdminStatsCsv(householdsList, period) {
+      const rows = [
+        ["Foyer", "Periode", "Sessions", "Vues Planning", "Vues Recettes", "Vues Courses", "Fiches ouvertes", "Mode Cuisine", "Mode Magasin", "Listes generees", "Remplissages auto", "Exports PDF", "Total actions", "Repas planifies", "Favoris", "Derniere activite"]
+      ];
+      householdsList.forEach((h) => {
+        const s = getFilteredStatsForHousehold(h.rawUsageStats, period);
+        rows.push([
+          h.code,
+          period,
+          s.sessions,
+          s.tabViews.planning,
+          s.tabViews.recipes,
+          s.tabViews.shopping,
+          s.recipeViews,
+          s.cookStarts,
+          s.storeModeOpens,
+          s.shoppingGenerations,
+          s.autofillRuns,
+          s.pdfExports,
+          s.totalEvents,
+          h.plansCount,
+          h.favCount,
+          h.updatedAt || ""
+        ]);
+      });
+      const csv = rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `popote-stats-${period}-${toIsoDate(new Date())}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast("Export CSV des statistiques téléchargé !");
+    }
+
     async function fetchAdminHouseholds() {
       if (!canManageRecipes()) return;
       state.adminLoading = true;
@@ -1870,7 +2188,8 @@
             favCount: Array.isArray(data.favoriteRecipeIds) ? data.favoriteRecipeIds.length : 0,
             shoppingCount: Array.isArray(data.shoppingList) ? data.shoppingList.length : 0,
             hasPin: Boolean(String(data.pin || "").trim()),
-            pin: String(data.pin || "").trim()
+            pin: String(data.pin || "").trim(),
+            rawUsageStats: normalizeUsageStats(data.usageStats)
           });
         });
         list.sort((a, b) => (a.code === ADMIN_HOUSEHOLD_CODE ? -1 : b.code === ADMIN_HOUSEHOLD_CODE ? 1 : a.code.localeCompare(b.code)));
@@ -2093,6 +2412,9 @@
           state.shoppingList = Array.isArray(householdData.shoppingList) ? JSON.parse(JSON.stringify(householdData.shoppingList)) : [];
           state.savedShoppingLists = Array.isArray(householdData.savedShoppingLists) ? JSON.parse(JSON.stringify(householdData.savedShoppingLists)) : [];
           state.favoriteRecipeIds = Array.isArray(householdData.favoriteRecipeIds) ? [...householdData.favoriteRecipeIds] : [];
+          const remoteStats = normalizeUsageStats(householdData.usageStats);
+          const localStats = loadLocalUsageStats(hCode);
+          state.usageStats = (localStats.totalEvents > remoteStats.totalEvents) ? localStats : remoteStats;
         } else {
           state.weeklyPlans = {};
           state.shoppingList = [];
@@ -2155,6 +2477,7 @@
 
         state.syncStatus = "connected";
         activeConnectedHousehold = hCode;
+        trackUsageEvent("session", { household: hCode });
         if (state.modal?.type === "sync") state.modal.syncDiagnostic = `✅ Connecté au foyer « ${hCode} » (recettes partagées actives).`;
         maybeShowSpecialEventPopup();
         return true;
@@ -3040,10 +3363,235 @@
                 ${canManageRecipes() ? `
                   <div class="pt-3 border-t border-slate-100 space-y-2">
                     <button data-action="open-admin-households" type="button" class="w-full h-10 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-extrabold flex items-center justify-center gap-2 transition"><span>🛡️</span><span>Administrer les foyers</span></button>
+                    <button data-action="open-admin-stats" type="button" class="w-full h-10 rounded-xl bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-900 text-xs font-extrabold flex items-center justify-center gap-2 transition"><span>📊</span><span>Statistiques des foyers</span></button>
                     <button data-action="reset-special-event-seen" type="button" class="w-full h-9 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold flex items-center justify-center gap-2 transition"><span>🔄</span><span>Réinitialiser la popup d'événement (non vue)</span></button>
                     <button data-action="force-reload-all-devices" type="button" class="w-full h-9 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-center gap-2 transition"><span>⚡</span><span>Forcer la mise à jour (tous les appareils)</span></button>
                   </div>
                 ` : ""}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+
+      if (state.modal.type === "adminStats") {
+        if (!canManageRecipes()) return "";
+        const rawList = Array.isArray(state.adminHouseholds) ? state.adminHouseholds : [];
+        const period = state.statsPeriod || "all";
+        const hhFilter = state.statsHouseholdFilter || "ALL";
+        const viewMode = state.statsViewMode || "overview";
+
+        const periodLabels = {
+          all: "Tout l'historique",
+          day: "Aujourd'hui",
+          "7d": "7 derniers jours",
+          "30d": "30 derniers jours",
+          week: "Semaine en cours",
+          month: "Mois en cours"
+        };
+
+        const enriched = rawList.map((h) => ({
+          ...h,
+          periodStats: getFilteredStatsForHousehold(h.rawUsageStats, period)
+        }));
+
+        const scoped = hhFilter === "ALL" ? enriched : enriched.filter((h) => h.code === hhFilter);
+
+        const totals = scoped.reduce((acc, h) => {
+          const ps = h.periodStats;
+          acc.households += 1;
+          acc.sessions += ps.sessions || 0;
+          acc.planning += ps.tabViews.planning || 0;
+          acc.recipes += ps.tabViews.recipes || 0;
+          acc.shopping += ps.tabViews.shopping || 0;
+          acc.recipeViews += ps.recipeViews || 0;
+          acc.cookStarts += ps.cookStarts || 0;
+          acc.storeModeOpens += ps.storeModeOpens || 0;
+          acc.shoppingGenerations += ps.shoppingGenerations || 0;
+          acc.autofillRuns += ps.autofillRuns || 0;
+          acc.pdfExports += ps.pdfExports || 0;
+          acc.totalEvents += ps.totalEvents || 0;
+          acc.plansCount += h.plansCount || 0;
+          return acc;
+        }, {
+          households: 0, sessions: 0, planning: 0, recipes: 0, shopping: 0,
+          recipeViews: 0, cookStarts: 0, storeModeOpens: 0, shoppingGenerations: 0,
+          autofillRuns: 0, pdfExports: 0, totalEvents: 0, plansCount: 0
+        });
+
+        const tabTotal = Math.max(1, totals.planning + totals.recipes + totals.shopping);
+        const maxHouseholdEvents = Math.max(1, ...scoped.map((h) => h.periodStats.totalEvents || 0));
+        const seriesPeriod = period === "day" || period === "7d" || period === "30d" ? "day" : period === "month" ? "month" : "week";
+        const timeline = aggregateTimelineSeries(enriched, seriesPeriod, hhFilter);
+        const maxTimelineEvents = Math.max(1, ...timeline.map((t) => t.totalEvents || 0));
+
+        return `
+          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+            <div class="landscape-modal-box bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-indigo-100">
+              <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xl">📊</span>
+                  <div>
+                    <h3 class="font-extrabold text-base sm:text-lg text-slate-900 leading-tight">Statistiques des foyers</h3>
+                    <p class="text-[11px] text-slate-500">Consultation & utilisation · ${escapeHtml(periodLabels[period] || "Tout l'historique")} · Exclusif ${ADMIN_HOUSEHOLD_CODE}</p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button data-action="export-admin-stats-csv" type="button" class="h-9 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold">📥 CSV</button>
+                  <button data-action="admin-refresh-households" type="button" class="h-9 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold">🔄 Actualiser</button>
+                  <button data-action="close-modal" type="button" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
+                </div>
+              </div>
+
+              <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-sm">
+                <!-- Filtres Période + Foyer + Vue -->
+                <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-3 flex flex-wrap items-center justify-between gap-2.5">
+                  <div class="flex flex-wrap items-center gap-1">
+                    ${[
+                      ["all", "Tout"],
+                      ["day", "Aujourd'hui"],
+                      ["7d", "7j"],
+                      ["30d", "30j"],
+                      ["week", "Semaine"],
+                      ["month", "Mois"]
+                    ].map(([key, lbl]) => `
+                      <button type="button" data-action="set-stats-period" data-period="${key}" class="h-8 px-2.5 rounded-xl text-xs font-bold transition ${period === key ? "bg-indigo-600 text-white shadow-xs" : "bg-white border border-slate-200 text-slate-600 hover:border-indigo-300"}">${lbl}</button>
+                    `).join("")}
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <select id="stats-household-select" onchange="state.statsHouseholdFilter = this.value; render();" class="h-8 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-800">
+                      <option value="ALL" ${hhFilter === "ALL" ? "selected" : ""}>Tous les foyers (${enriched.length})</option>
+                      ${enriched.map((h) => `<option value="${escapeHtml(h.code)}" ${hhFilter === h.code ? "selected" : ""}>${escapeHtml(h.code)}</option>`).join("")}
+                    </select>
+                    <div class="inline-flex rounded-xl bg-white border border-slate-200 p-0.5">
+                      <button type="button" data-action="set-stats-view-mode" data-mode="overview" class="h-7 px-2.5 rounded-lg text-[11px] font-bold ${viewMode === "overview" ? "bg-violet-600 text-white" : "text-slate-600"}">Synthèse</button>
+                      <button type="button" data-action="set-stats-view-mode" data-mode="timeline" class="h-7 px-2.5 rounded-lg text-[11px] font-bold ${viewMode === "timeline" ? "bg-violet-600 text-white" : "text-slate-600"}">Évolution</button>
+                    </div>
+                  </div>
+                </div>
+
+                ${state.adminLoading ? `<div class="p-8 text-center text-xs font-semibold text-slate-500">Chargement des statistiques...</div>` : ""}
+
+                <!-- KPIs -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div class="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-3">
+                    <div class="text-[11px] font-bold text-indigo-700 uppercase">Sessions</div>
+                    <div class="text-2xl font-extrabold text-slate-900 mt-0.5">${totals.sessions}</div>
+                    <div class="text-[11px] text-slate-500">${totals.households} foyer(s) suivi(s)</div>
+                  </div>
+                  <div class="rounded-2xl border border-violet-100 bg-violet-50/50 p-3">
+                    <div class="text-[11px] font-bold text-violet-700 uppercase">Consultations</div>
+                    <div class="text-2xl font-extrabold text-slate-900 mt-0.5">${totals.planning + totals.recipes + totals.shopping}</div>
+                    <div class="text-[11px] text-slate-500">${totals.recipeViews} fiche(s) ouverte(s)</div>
+                  </div>
+                  <div class="rounded-2xl border border-amber-100 bg-amber-50/60 p-3">
+                    <div class="text-[11px] font-bold text-amber-800 uppercase">Mode Cuisine</div>
+                    <div class="text-2xl font-extrabold text-slate-900 mt-0.5">${totals.cookStarts}</div>
+                    <div class="text-[11px] text-slate-500">${totals.storeModeOpens} Mode Magasin</div>
+                  </div>
+                  <div class="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-3">
+                    <div class="text-[11px] font-bold text-emerald-800 uppercase">Actions totales</div>
+                    <div class="text-2xl font-extrabold text-slate-900 mt-0.5">${totals.totalEvents}</div>
+                    <div class="text-[11px] text-slate-500">${totals.shoppingGenerations} listes · ${totals.pdfExports} PDF</div>
+                  </div>
+                </div>
+
+                ${viewMode === "timeline" ? `
+                  <div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                      <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-800">Évolution par ${seriesPeriod === "month" ? "mois" : seriesPeriod === "day" ? "jour" : "semaine"}</div>
+                      <div class="text-[11px] text-slate-500">${hhFilter === "ALL" ? "Tous foyers" : hhFilter}</div>
+                    </div>
+                    ${timeline.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6">Aucune donnée temporelle enregistrée sur cette période.</p>` : `
+                      <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2 items-end h-40 pt-4">
+                        ${timeline.map((row) => {
+                          const pct = Math.max(8, Math.round((row.totalEvents / maxTimelineEvents) * 100));
+                          return `
+                            <div class="flex flex-col items-center gap-1.5 h-full justify-end">
+                              <span class="text-[10px] font-extrabold text-indigo-700">${row.totalEvents}</span>
+                              <div class="w-full max-w-[36px] rounded-t-xl bg-gradient-to-t from-indigo-600 to-violet-500 transition-all" style="height:${pct}%"></div>
+                              <span class="text-[10px] font-bold text-slate-600 truncate w-full text-center">${escapeHtml(row.label)}</span>
+                            </div>
+                          `;
+                        }).join("")}
+                      </div>
+                    `}
+                  </div>
+                ` : `
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
+                      <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Répartition des consultations par onglet</div>
+                      ${[
+                        ["📅 Planning", totals.planning, "bg-indigo-600"],
+                        ["📖 Recettes", totals.recipes, "bg-violet-600"],
+                        ["🛒 Courses", totals.shopping, "bg-emerald-600"]
+                      ].map(([lbl, val, cls]) => {
+                        const pct = Math.round((val / tabTotal) * 100);
+                        return `
+                          <div class="space-y-1">
+                            <div class="flex justify-between text-xs font-semibold"><span class="text-slate-700">${lbl}</span><span class="text-slate-900 font-bold">${val} (${pct}%)</span></div>
+                            <div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full ${cls}" style="width:${pct}%"></div></div>
+                          </div>
+                        `;
+                      }).join("")}
+                    </div>
+                    <div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
+                      <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Activité relative par foyer</div>
+                      ${scoped.map((h) => {
+                        const ev = h.periodStats.totalEvents || 0;
+                        const pct = Math.round((ev / maxHouseholdEvents) * 100);
+                        return `
+                          <div class="space-y-1">
+                            <div class="flex justify-between text-xs font-semibold"><span class="text-slate-800 font-bold truncate">${escapeHtml(h.code)}</span><span class="text-indigo-700 font-bold">${ev} act.</span></div>
+                            <div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-gradient-to-r from-indigo-600 to-fuchsia-500" style="width:${pct}%"></div></div>
+                          </div>
+                        `;
+                      }).join("")}
+                    </div>
+                  </div>
+                `}
+
+                <!-- Tableau détaillé par foyer -->
+                <div class="rounded-2xl border border-slate-200 bg-white overflow-x-auto">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 font-extrabold">
+                        <th class="py-2.5 px-3">Foyer</th>
+                        <th class="py-2.5 px-2 text-right">Sessions</th>
+                        <th class="py-2.5 px-2 text-right">Planning</th>
+                        <th class="py-2.5 px-2 text-right">Recettes</th>
+                        <th class="py-2.5 px-2 text-right">Courses</th>
+                        <th class="py-2.5 px-2 text-right">Fiches</th>
+                        <th class="py-2.5 px-2 text-right">Cuisine</th>
+                        <th class="py-2.5 px-2 text-right">Magasin</th>
+                        <th class="py-2.5 px-2 text-right">Listes</th>
+                        <th class="py-2.5 px-2 text-right">PDF</th>
+                        <th class="py-2.5 px-3 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      ${scoped.map((h) => {
+                        const ps = h.periodStats;
+                        return `
+                          <tr class="hover:bg-indigo-50/30">
+                            <td class="py-2 px-3 font-extrabold text-slate-900 whitespace-nowrap">${escapeHtml(h.code)}</td>
+                            <td class="py-2 px-2 text-right font-semibold">${ps.sessions}</td>
+                            <td class="py-2 px-2 text-right">${ps.tabViews.planning}</td>
+                            <td class="py-2 px-2 text-right">${ps.tabViews.recipes}</td>
+                            <td class="py-2 px-2 text-right">${ps.tabViews.shopping}</td>
+                            <td class="py-2 px-2 text-right">${ps.recipeViews}</td>
+                            <td class="py-2 px-2 text-right font-bold text-amber-700">${ps.cookStarts}</td>
+                            <td class="py-2 px-2 text-right font-bold text-indigo-700">${ps.storeModeOpens}</td>
+                            <td class="py-2 px-2 text-right">${ps.shoppingGenerations}</td>
+                            <td class="py-2 px-2 text-right">${ps.pdfExports}</td>
+                            <td class="py-2 px-3 text-right font-extrabold text-emerald-700">${ps.totalEvents}</td>
+                          </tr>
+                        `;
+                      }).join("")}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
@@ -3559,7 +4107,7 @@
         return;
       }
       if (action === "close-modal" || action === "close-modal-bg") { state.modal = null; render(); return; }
-      if (action === "nav-tab") { state.activeTab = btn.dataset.tab; state.confirmRemoveMeal = null; render(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+      if (action === "nav-tab") { state.activeTab = btn.dataset.tab; state.confirmRemoveMeal = null; trackUsageEvent("tab_view", { tab: btn.dataset.tab }); render(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
       if (action === "prev-week") { state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, -7)); render(); return; }
       if (action === "next-week") { state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, 7)); render(); return; }
       if (action === "today-week") { state.selectedWeekMonday = CURRENT_MONDAY_ISO; render(); return; }
@@ -3574,15 +4122,15 @@
         }
         return;
       }
-      if (action === "print-week-menu") { await generateWeekMenuPdf(state.selectedWeekMonday); return; }
+      if (action === "print-week-menu") { await generateWeekMenuPdf(state.selectedWeekMonday); trackUsageEvent("pdf_export", { kind: "week" }); return; }
       if (action === "export-recipe-pdf") {
         const rec = state.recipes.find((r) => r.id === btn.dataset.id);
-        if (rec) await generateRecipePdf(rec);
+        if (rec) { await generateRecipePdf(rec); trackUsageEvent("pdf_export", { kind: "recipe" }); }
         return;
       }
       if (action === "autofill-dinners") { openAutofillConfirmation(["dinner"]); return; }
       if (action === "autofill-all") { openAutofillConfirmation(["lunch", "dinner"]); return; }
-      if (action === "confirm-autofill") { const slots = (btn.dataset.slots || "dinner").split(",").filter(Boolean); state.modal = null; autofillWeek(slots); render(); return; }
+      if (action === "confirm-autofill") { const slots = (btn.dataset.slots || "dinner").split(",").filter(Boolean); state.modal = null; autofillWeek(slots); trackUsageEvent("autofill", { slotsCount: slots.length }); render(); return; }
       if (action === "open-pick-meal") { openPickMealModal(Number(btn.dataset.day), btn.dataset.slot); return; }
       if (action === "open-today-cook-picker") { state.selectedWeekMonday = CURRENT_MONDAY_ISO; openPickMealModal(Number(btn.dataset.day), btn.dataset.slot); return; }
       if (action === "reroll-single-meal") {
@@ -3639,7 +4187,7 @@
       if (action === "filter-cat") { state.recipeCategoryFilter = btn.dataset.cat; state.recipeVisibleLimit = 50; render(); return; }
       if (action === "clear-recipe-search") { state.recipeSearchFilter = ""; state.recipeVisibleLimit = 50; render(); const next = document.getElementById("recipe-library-search"); if (next) next.focus(); return; }
       if (action === "load-more-recipes") { state.recipeVisibleLimit = (Number(state.recipeVisibleLimit) || 50) + 50; render(); return; }
-      if (action === "open-detail") { state.modal = { type: "detail", recipeId: btn.dataset.id, guests: Number(btn.dataset.guests) || 4, editing: false }; render(); return; }
+      if (action === "open-detail") { state.modal = { type: "detail", recipeId: btn.dataset.id, guests: Number(btn.dataset.guests) || 4, editing: false }; trackUsageEvent("recipe_view", { recipeId: btn.dataset.id }); render(); return; }
       if (action === "toggle-edit-recipe" && state.modal?.type === "detail" && canManageRecipes()) { state.modal.editing = !state.modal.editing; render(); return; }
       if (action === "save-full-recipe-edit" && canManageRecipes()) {
         const rec = state.recipes.find((r) => r.id === btn.dataset.id);
@@ -3660,7 +4208,7 @@
         await persistRecipesCatalog();
         state.modal = null; render(); return;
       }
-      if (action === "start-cook") { state.cookOverlay = { recipeId: btn.dataset.id, guests: Number(btn.dataset.guests) || 4, keepScreenAwake: true, viewMode: "liste", stepIndex: 0 }; render(); acquireScreenWakeLock(false); return; }
+      if (action === "start-cook") { state.cookOverlay = { recipeId: btn.dataset.id, guests: Number(btn.dataset.guests) || 4, keepScreenAwake: true, viewMode: "liste", stepIndex: 0 }; trackUsageEvent("cook_start", { recipeId: btn.dataset.id }); render(); acquireScreenWakeLock(false); return; }
       if (action === "set-cook-view-mode" && state.cookOverlay) { state.cookOverlay.viewMode = btn.dataset.mode === "fiche" ? "fiche" : "liste"; render(); return; }
       if (action === "cook-prev-step" && state.cookOverlay) { state.cookOverlay.stepIndex = Math.max(0, (Number(state.cookOverlay.stepIndex) || 0) - 1); render(); return; }
       if (action === "cook-next-step" && state.cookOverlay) {
@@ -3691,7 +4239,7 @@
       if (action === "shop-preset-wed") { state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().filter((m) => m.isWedToWedDefault).map((m) => m.key)); render(); return; }
       if (action === "shop-preset-all") { state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().map((m) => m.key)); render(); return; }
       if (action === "shop-preset-none") { state.selectedShoppingMealKeys = new Set(); render(); return; }
-      if (action === "generate-shopping") { generateShoppingFromSelectedKeys(); state.shoppingMealSelectorExpanded = false; render(); return; }
+      if (action === "generate-shopping") { generateShoppingFromSelectedKeys(); state.shoppingMealSelectorExpanded = false; trackUsageEvent("shopping_generate"); render(); return; }
       if (action === "quick-add-shop-btn") { handleQuickAddShoppingItem(); return; }
       if (action === "toggle-shop-item") { const item = state.shoppingList.find((i) => i.id === btn.dataset.id); if (item) { item.checked = !item.checked; persistState(true); render(); } return; }
       if (action === "step-shop-item-qty") {
@@ -3703,7 +4251,7 @@
       if (action === "ask-clear-shopping") { state.confirmClearShopping = true; render(); return; }
       if (action === "cancel-clear-shopping") { state.confirmClearShopping = false; render(); return; }
       if (action === "confirm-clear-shopping") { state.shoppingList = []; state.confirmClearShopping = false; persistState(true); render(); return; }
-      if (action === "open-store-mode") { state.storeOverlay = { keepScreenAwake: true }; render(); acquireScreenWakeLock(false); return; }
+      if (action === "open-store-mode") { state.storeOverlay = { keepScreenAwake: true }; trackUsageEvent("store_open"); render(); acquireScreenWakeLock(false); return; }
       if (action === "close-store-mode") { state.storeOverlay = null; releaseScreenWakeLock(); render(); return; }
       if (action === "open-sync") { state.modal = { type: "sync" }; render(); return; }
       if (action === "copy-share-link") { navigator.clipboard?.writeText(btn.dataset.link).catch(() => {}); showToast("Lien copié !"); return; }
@@ -3749,6 +4297,31 @@
         }
         return;
       }
+      
+      if (action === "open-admin-stats" && canManageRecipes()) {
+        state.modal = { type: "adminStats" };
+        if (!state.adminHouseholds?.length) await fetchAdminHouseholds();
+        else render();
+        return;
+      }
+      if (action === "set-stats-period" && canManageRecipes()) {
+        state.statsPeriod = btn.dataset.period || "all";
+        render(); return;
+      }
+      if (action === "set-stats-household" && canManageRecipes()) {
+        state.statsHouseholdFilter = btn.dataset.code || "ALL";
+        render(); return;
+      }
+      if (action === "set-stats-view-mode" && canManageRecipes()) {
+        state.statsViewMode = btn.dataset.mode || "overview";
+        render(); return;
+      }
+      if (action === "export-admin-stats-csv" && canManageRecipes()) {
+        const list = Array.isArray(state.adminHouseholds) ? state.adminHouseholds : [];
+        exportAdminStatsCsv(list, state.statsPeriod || "all");
+        return;
+      }
+
       if (action === "open-admin-households" && canManageRecipes()) { state.modal = { type: "adminHouseholds" }; await fetchAdminHouseholds(); return; }
       if (action === "admin-refresh-households" && canManageRecipes()) { await fetchAdminHouseholds(); return; }
       if (action === "admin-create-household" && canManageRecipes()) {
