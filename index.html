@@ -3686,29 +3686,73 @@
                             <th class="py-2.5 px-2 font-extrabold text-right">Plan.</th>
                             <th class="py-2.5 px-2 font-extrabold text-right">Rec.</th>
                             <th class="py-2.5 px-2 font-extrabold text-right">Cours.</th>
+                            <th class="py-2.5 px-2 font-extrabold text-right">Fiches</th>
                             <th class="py-2.5 px-2 font-extrabold text-right">Cuis.</th>
                             <th class="py-2.5 px-2 font-extrabold text-right">Mag.</th>
+                            <th class="py-2.5 px-2 font-extrabold text-right">Listes</th>
+                            <th class="py-2.5 px-2 font-extrabold text-right">Auto</th>
                             <th class="py-2.5 px-2 font-extrabold text-right">PDF</th>
-                            <th class="py-2.5 px-3 font-extrabold text-right">Total</th>
+                            <th class="py-2.5 px-2 font-extrabold text-right">Repas</th>
+                            <th class="py-2.5 px-2 font-extrabold text-right">Fav.</th>
+                            <th class="py-2.5 px-2 font-extrabold text-right">Total</th>
+                            <th class="py-2.5 px-3 font-extrabold text-right">Dernière activité</th>
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
-                          ${rows.map((r) => `
-                            <tr class="hover:bg-slate-50/70">
-                              <td class="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">${escapeHtml(r.code)}</td>
-                              <td class="py-2.5 px-2 text-right font-semibold text-indigo-700">${r.s.sessions}</td>
-                              <td class="py-2.5 px-2 text-right text-slate-600">${r.s.tabViews.planning}</td>
-                              <td class="py-2.5 px-2 text-right text-slate-600">${r.s.tabViews.recipes}</td>
-                              <td class="py-2.5 px-2 text-right text-slate-600">${r.s.tabViews.shopping}</td>
-                              <td class="py-2.5 px-2 text-right font-semibold text-amber-700">${r.s.cookStarts}</td>
-                              <td class="py-2.5 px-2 text-right font-semibold text-emerald-700">${r.s.storeModeOpens}</td>
-                              <td class="py-2.5 px-2 text-right text-slate-600">${r.s.pdfExports}</td>
-                              <td class="py-2.5 px-3 text-right font-extrabold text-violet-800">${r.s.totalEvents}</td>
-                            </tr>
-                          `).join("")}
+                          ${rows.map((r) => {
+                            const lastSeenIso = r.s.lastSeenAt || r.updatedAt;
+                            const lastSeenLabel = lastSeenIso
+                              ? new Date(lastSeenIso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+                              : "—";
+                            return `
+                              <tr class="hover:bg-slate-50/70">
+                                <td class="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">
+                                  <button type="button" data-action="stats-select-household" data-code="${escapeHtml(r.code)}" class="hover:text-violet-700 underline decoration-dotted underline-offset-2">${escapeHtml(r.code)}</button>
+                                </td>
+                                <td class="py-2.5 px-2 text-right font-semibold text-indigo-700">${r.s.sessions}</td>
+                                <td class="py-2.5 px-2 text-right text-slate-600">${r.s.tabViews.planning}</td>
+                                <td class="py-2.5 px-2 text-right text-slate-600">${r.s.tabViews.recipes}</td>
+                                <td class="py-2.5 px-2 text-right text-slate-600">${r.s.tabViews.shopping}</td>
+                                <td class="py-2.5 px-2 text-right text-slate-600">${r.s.recipeViews}</td>
+                                <td class="py-2.5 px-2 text-right font-semibold text-amber-700">${r.s.cookStarts}</td>
+                                <td class="py-2.5 px-2 text-right font-semibold text-emerald-700">${r.s.storeModeOpens}</td>
+                                <td class="py-2.5 px-2 text-right text-slate-600">${r.s.shoppingGenerations}</td>
+                                <td class="py-2.5 px-2 text-right text-fuchsia-700 font-semibold">${r.s.autofillRuns}</td>
+                                <td class="py-2.5 px-2 text-right text-slate-600">${r.s.pdfExports}</td>
+                                <td class="py-2.5 px-2 text-right text-slate-700 font-semibold">${r.plansCount}</td>
+                                <td class="py-2.5 px-2 text-right text-amber-600 font-semibold">${r.favCount}</td>
+                                <td class="py-2.5 px-2 text-right font-extrabold text-violet-800">${r.s.totalEvents}</td>
+                                <td class="py-2.5 px-3 text-right text-[11px] text-slate-500 whitespace-nowrap">${escapeHtml(lastSeenLabel)}</td>
+                              </tr>
+                            `;
+                          }).join("")}
                         </tbody>
                       </table>
                     </div>
+
+                    ${hhFilter !== "ALL" && rows[0] ? (() => {
+                      const target = rows[0];
+                      const dayEntries = Object.entries(target.s.byDay || {}).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 10);
+                      return `
+                        <div class="rounded-2xl border border-violet-200 bg-violet-50/35 p-4 space-y-2.5">
+                          <div class="flex items-center justify-between">
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-violet-900">Historique journalier — ${escapeHtml(target.code)}</h4>
+                            <button type="button" data-action="stats-select-household" data-code="ALL" class="text-xs font-bold text-violet-700 hover:underline">Voir tous les foyers</button>
+                          </div>
+                          ${dayEntries.length === 0 ? `<div class="text-xs text-slate-500">Aucun historique journalier enregistré pour ce foyer.</div>` : `
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              ${dayEntries.map(([dayKey, b]) => `
+                                <div class="rounded-xl bg-white border border-slate-200 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                                  <span class="font-bold text-slate-800">${escapeHtml(dayKey)}</span>
+                                  <span class="text-slate-500">${b.sessions} sess. · ${b.cookStarts} cuis. · ${b.storeModeOpens} mag. · ${b.pdfExports} PDF</span>
+                                  <span class="font-extrabold text-violet-700">${b.totalEvents}</span>
+                                </div>
+                              `).join("")}
+                            </div>
+                          `}
+                        </div>
+                      `;
+                    })() : ""}
                   `}
                 `}
               </div>
@@ -4226,6 +4270,7 @@
       else if (action === "open-admin-stats") { state.modal = { type: "adminStats" }; fetchAdminHouseholds(); }
       else if (action === "stats-set-period") { state.statsPeriod = el.dataset.period || "all"; render(); }
       else if (action === "stats-set-view") { state.statsViewMode = el.dataset.view || "overview"; render(); }
+      else if (action === "stats-select-household") { state.statsHouseholdFilter = el.dataset.code || "ALL"; render(); }
       else if (action === "admin-export-stats-csv") { exportAdminStatsCsv(state.adminHouseholds || [], state.statsPeriod || "all"); }
       else if (action === "reset-special-event-seen") {
         try {
