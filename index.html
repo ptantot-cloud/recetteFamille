@@ -2348,20 +2348,20 @@
       return `
         <header class="no-print sticky top-0 z-30 border-b border-indigo-100/80 bg-white/85 backdrop-blur-xl shadow-sm">
           <div class="h-1 w-full bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-500"></div>
-          <div class="landscape-header-bar max-w-7xl mx-auto px-2.5 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-4">
-            <div class="flex items-center gap-2 sm:gap-5 min-w-0">
-              <div class="flex items-center gap-2.5 shrink-0">
+          <div class="landscape-header-bar max-w-7xl mx-auto px-2.5 sm:px-4 lg:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3">
+            <div class="flex items-center gap-2 sm:gap-3 lg:gap-5 min-w-0 flex-1 overflow-x-auto no-scrollbar">
+              <div class="flex items-center gap-2 shrink-0">
                 <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center text-lg sm:text-xl shadow-md shadow-indigo-200">🍲</div>
-                <div class="${isLandscape ? "block" : "hidden sm:block"}">
+                <div class="${isLandscape ? "block" : "hidden md:block"}">
                   <div class="font-extrabold text-base sm:text-lg tracking-tight bg-gradient-to-r from-indigo-700 to-violet-700 bg-clip-text text-transparent leading-none">Popote</div>
-                  ${isLandscape ? "" : `<div class="text-[11px] font-medium text-slate-400 mt-0.5">Menus & courses</div>`}
+                  ${isLandscape ? "" : `<div class="text-[11px] font-medium text-slate-400 mt-0.5 hidden lg:block">Menus & courses</div>`}
                 </div>
               </div>
-              <nav role="tablist" class="flex items-center p-1 rounded-xl sm:rounded-2xl bg-slate-100/90 border border-slate-200/70 gap-1">
+              <nav role="tablist" class="flex items-center p-1 rounded-xl sm:rounded-2xl bg-slate-100/90 border border-slate-200/70 gap-1 shrink-0">
                 ${tabs.map((t) => {
                   const active = state.activeTab === t.id;
                   return `
-                    <button role="tab" aria-selected="${active}" data-action="nav-tab" data-tab="${t.id}" class="h-8 sm:h-9 px-2.5 sm:px-4 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all shrink-0 ${active ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-200 ring-2 ring-indigo-300/60" : "text-slate-600 hover:text-indigo-700 hover:bg-white/70"}">
+                    <button role="tab" aria-selected="${active}" data-action="nav-tab" data-tab="${t.id}" class="h-8 sm:h-9 px-2.5 sm:px-3 lg:px-4 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all shrink-0 whitespace-nowrap ${active ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-200 ring-2 ring-indigo-300/60" : "text-slate-600 hover:text-indigo-700 hover:bg-white/70"}">
                       <span class="text-base sm:text-sm">${t.icon}</span>
                       <span class="${isLandscape ? "inline" : "hidden sm:inline"}">${t.label}</span>
                       ${t.badge !== null && t.badge !== undefined ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] sm:text-[11px] font-bold ${active ? "bg-white text-indigo-700" : "bg-indigo-100 text-indigo-700"}">${t.badge}</span>` : ""}
@@ -2370,20 +2370,20 @@
                 }).join("")}
               </nav>
             </div>
-            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-1">
               ${activeEvent ? `
-                <button data-action="preview-special-event" title="${escapeHtml(activeEvent.title)}" aria-label="${escapeHtml(activeEvent.title)}" class="relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-br ${activeEvent.theme} text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition">
+                <button data-action="preview-special-event" title="${escapeHtml(activeEvent.title)}" aria-label="${escapeHtml(activeEvent.title)}" class="relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-br ${activeEvent.theme} text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition shrink-0">
                   <span>${escapeHtml(activeEvent.emoji || "🎉")}</span>
                 </button>
               ` : ""}
-              <button data-action="${todayCook.recipe ? "start-cook" : "open-today-cook-picker"}" ${todayCook.recipe ? `data-id="${todayCook.recipe.id}" data-guests="${todayCook.guests}"` : `data-day="${todayCook.dayIndex}" data-slot="${todayCook.slotKey}"`} title="${escapeHtml(cookTooltip)}" class="relative h-9 ${isLandscape ? "px-2.5 gap-1.5" : "w-9"} sm:h-10 sm:w-10 sm:px-0 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition">
+              <button data-action="${todayCook.recipe ? "start-cook" : "open-today-cook-picker"}" ${todayCook.recipe ? `data-id="${todayCook.recipe.id}" data-guests="${todayCook.guests}"` : `data-day="${todayCook.dayIndex}" data-slot="${todayCook.slotKey}"`} title="${escapeHtml(cookTooltip)}" class="relative h-9 ${isLandscape ? "px-2.5 gap-1.5" : "w-9"} sm:h-10 sm:w-10 sm:px-0 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition shrink-0">
                 <span>👨‍🍳</span>
                 ${todayCook.recipe ? `<span class="absolute -top-1 -right-1 w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-400 ring-2 ring-white"></span>` : ""}
               </button>
-              <button data-action="open-sync" title="Synchronisation Foyer & Paramètres" class="h-9 w-9 sm:w-auto sm:h-10 sm:px-3 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
-                <span class="hidden sm:inline-block w-2 h-2 rounded-full ${state.syncStatus === "connected" ? "bg-emerald-500" : state.syncStatus === "error" ? "bg-rose-500" : "bg-indigo-400"}"></span>
-                <span class="hidden md:inline">${escapeHtml(state.householdCode)}</span>
-                <span class="md:hidden text-base sm:text-xs">⚙️</span>
+              <button data-action="open-sync" title="Synchronisation Foyer & Paramètres" class="h-9 w-9 lg:w-auto sm:h-10 lg:px-3 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition shrink-0">
+                <span class="hidden lg:inline-block w-2 h-2 rounded-full ${state.syncStatus === "connected" ? "bg-emerald-500" : state.syncStatus === "error" ? "bg-rose-500" : "bg-indigo-400"}"></span>
+                <span class="hidden lg:inline">${escapeHtml(state.householdCode)}</span>
+                <span class="lg:hidden text-base sm:text-sm">⚙️</span>
               </button>
             </div>
           </div>
@@ -3232,106 +3232,103 @@
               <div role="group" aria-label="Mode d'affichage en cuisine" class="inline-flex items-center p-0.5 rounded-xl bg-slate-800 border border-slate-700">
                 <button type="button" data-action="set-cook-view-mode" data-mode="liste" title="Vue Liste" aria-label="Vue Liste" class="h-8 px-2.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition ${viewMode === "liste" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-300 hover:text-white"}">
                   <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <line x1="9" y1="6" x2="20" y2="6" /><line x1="9" y1="12" x2="20" y2="12" /><line x1="9" y1="18" x2="20" y2="18" />
-                    <circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none" /><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none" /><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none" />
+                    <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" />
+                    <circle cx="4" cy="6" r="1" fill="currentColor" /><circle cx="4" cy="12" r="1" fill="currentColor" /><circle cx="4" cy="18" r="1" fill="currentColor" />
                   </svg>
                   <span class="hidden sm:inline">Liste</span>
                 </button>
-                <button type="button" data-action="set-cook-view-mode" data-mode="fiche" title="Vue Fiche" aria-label="Vue Fiche" class="h-8 px-2.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition ${viewMode === "fiche" ? "bg-violet-600 text-white shadow-xs" : "text-slate-300 hover:text-white"}">
+                <button type="button" data-action="set-cook-view-mode" data-mode="fiche" title="Vue Fiche (étape par étape)" aria-label="Vue Fiche (étape par étape)" class="h-8 px-2.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition ${viewMode === "fiche" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-300 hover:text-white"}">
                   <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
-                    <line x1="7.5" y1="9.5" x2="16.5" y2="9.5" /><line x1="7.5" y1="14" x2="13.5" y2="14" />
+                    <rect x="3" y="4" width="18" height="16" rx="3" />
+                    <line x1="7" y1="10" x2="17" y2="10" />
+                    <line x1="7" y1="14" x2="13" y2="14" />
                   </svg>
                   <span class="hidden sm:inline">Fiche</span>
                 </button>
               </div>
-              ${renderWakeLockPushButton(state.cookOverlay)}
-              <select id="cook-guests-select" class="h-9 sm:h-10 rounded-xl bg-slate-800 border border-slate-700 px-2 text-xs sm:text-sm font-bold text-white">
+              <select id="cook-guests-select" title="Nombre de personnes" class="h-8 sm:h-9 rounded-xl bg-slate-800 border border-slate-700 text-white text-xs sm:text-sm font-bold px-2">
                 ${[1, 2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}" ${n === guests ? "selected" : ""}>${n}p</option>`).join("")}
               </select>
-              <button type="button" data-action="close-cook" class="h-9 w-9 sm:w-auto sm:px-3.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs sm:text-sm font-bold flex items-center justify-center shrink-0">✕</button>
+              ${renderWakeLockPushButton(state.cookOverlay)}
+              <button data-action="close-cook" title="Fermer le mode cuisine" class="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white text-xs sm:text-sm font-bold">✕</button>
             </div>
           </div>
 
-          ${viewMode === "fiche" ? `
-            <!-- VUE FICHE : ingrédients en haut, texte calé en haut, tient sur une seule page sans scroll -->
-            <div id="cook-fiche-stage" class="cook-fiche-stage flex-1 flex flex-col justify-between overflow-hidden px-3 sm:px-6 py-2.5 sm:py-4 gap-2 sm:gap-3">
-              <!-- Barre de progression des étapes -->
-              <div class="w-full max-w-3xl mx-auto shrink-0 flex items-center gap-2">
-                <div class="flex-1 flex items-center gap-1">
-                  ${steps.map((_, i) => `
-                    <button type="button" data-action="cook-goto-step" data-idx="${i}" aria-label="Étape ${i + 1}" class="h-2 flex-1 rounded-full transition-all ${
-                      i === stepIdx ? "bg-indigo-400 scale-y-125" : "bg-slate-700 hover:bg-slate-600"
-                    }"></button>
-                  `).join("")}
-                </div>
-                <span class="text-[11px] sm:text-xs font-extrabold text-indigo-300 whitespace-nowrap">Étape ${stepIdx + 1}/${steps.length}</span>
-              </div>
-
-              <!-- Carte étape centrale compacte sans scroll -->
-              <div class="flex-1 min-h-0 flex items-stretch justify-center overflow-hidden">
-                <div class="w-full max-w-3xl rounded-2xl sm:rounded-3xl border-2 border-indigo-500/45 bg-slate-900 shadow-2xl flex flex-col overflow-hidden">
-                  <!-- En-tête compact -->
-                  <div class="px-3.5 sm:px-5 py-2 sm:py-3 border-b border-slate-800/90 bg-slate-900/95 flex items-center justify-between gap-2 shrink-0">
-                    <div class="flex items-center gap-2">
-                      <span class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white text-sm sm:text-base font-extrabold flex items-center justify-center shadow-md">${stepIdx + 1}</span>
-                      <span class="text-xs sm:text-sm font-extrabold text-indigo-200 uppercase tracking-wider">Étape ${stepIdx + 1} / ${steps.length}</span>
-                    </div>
-                    ${Number(currentStep.timerMinutes) > 0 ? `<span class="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">⏱️ ${currentStep.timerMinutes} min</span>` : ""}
-                  </div>
-
-                  <!-- Ingrédients positionnés en HAUT de la fiche -->
-                  ${stepIngredients.length ? `
-                    <div class="px-3.5 sm:px-5 py-2 sm:py-2.5 border-b border-slate-800 bg-indigo-950/35 shrink-0">
-                      <div class="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-indigo-300 mb-1.5">🧂 Ingrédients (${guests} pers.)</div>
-                      <div class="flex flex-wrap gap-1.5">
-                        ${stepIngredients.map((item) => `
-                          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/80 border border-indigo-500/30 text-[11px] sm:text-xs">
-                            <span class="text-slate-100 font-semibold">${escapeHtml(item.name)}</span>
-                            <span class="font-extrabold text-indigo-300">${escapeHtml(item.qtyLabel)}</span>
-                          </span>
-                        `).join("")}
-                      </div>
-                    </div>
-                  ` : ""}
-
-                  <!-- Texte de l'étape calé en haut -->
-                  <div class="px-4 sm:px-6 py-3 sm:py-5 flex-1 min-h-0 flex items-start justify-start overflow-hidden">
-                    <div class="w-full text-sm sm:text-lg text-slate-50 leading-snug sm:leading-relaxed">
-                      ${formatStepBulletsHtml(currentStep.text, "fiche")}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Contrôles de navigation bas -->
-              <div class="w-full max-w-3xl mx-auto shrink-0 flex items-center justify-between gap-2">
-                <button type="button" data-action="cook-prev-step" ${!hasPrevStep ? "disabled" : ""} class="h-10 sm:h-11 px-3.5 sm:px-4 rounded-xl border font-bold text-xs sm:text-sm flex items-center gap-1.5 transition ${hasPrevStep ? "bg-slate-800 hover:bg-slate-700 border-slate-600 text-white" : "bg-slate-900/50 border-slate-800 text-slate-600 cursor-not-allowed"}">← Étape préc.</button>
-                <span class="hidden sm:inline text-[11px] text-slate-400">Glissez ← / → pour changer d'étape</span>
-                <button type="button" data-action="cook-next-step" ${!hasNextStep ? "disabled" : ""} class="h-10 sm:h-11 px-3.5 sm:px-4 rounded-xl border font-bold text-xs sm:text-sm flex items-center gap-1.5 transition ${hasNextStep ? "bg-indigo-600 hover:bg-indigo-500 border-indigo-400 text-white shadow-md" : "bg-slate-900/50 border-slate-800 text-slate-600 cursor-not-allowed"}">Étape suiv. →</button>
-              </div>
-            </div>
-          ` : `
-            <!-- VUE LISTE PAR DÉFAUT -->
-            <div class="landscape-cook-grid flex-1 overflow-y-auto p-4 sm:p-6 max-w-5xl mx-auto w-full grid grid-cols-1 md:grid-cols-12 gap-5">
-              <div class="landscape-cook-ingredients md:col-span-4 rounded-2xl bg-slate-900 border border-slate-800 p-4 h-fit">
-                <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-300 mb-3">Ingrédients (${guests} pers.)</h3>
+          ${viewMode === "liste" ? `
+            <div class="landscape-cook-grid flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-4 sm:space-y-5 lg:grid lg:grid-cols-12 lg:gap-6 lg:space-y-0">
+              <div class="landscape-cook-ingredients lg:col-span-4 rounded-2xl bg-slate-900 border border-slate-800 p-4">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-3">Ingrédients (${guests} pers.)</h3>
                 <ul class="space-y-2.5 text-sm">
                   ${(rec.ingredients || []).map((ing) => {
                     const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio);
-                    return `<li class="flex items-start justify-between gap-2 pb-2 border-b border-slate-800/80 last:border-b-0"><span class="text-slate-200">${escapeHtml(ing.name)}</span><span class="font-bold text-indigo-300 whitespace-nowrap">${formatQty(scaled.quantity)} ${escapeHtml(scaled.unit)}</span></li>`;
+                    return `<li class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80"><span class="text-slate-200">${escapeHtml(ing.name)}</span><span class="font-bold text-indigo-300">${formatQty(scaled.quantity)} ${escapeHtml(scaled.unit)}</span></li>`;
                   }).join("")}
                 </ul>
               </div>
-              <div class="landscape-cook-steps md:col-span-8 space-y-3">
-                <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-300">Étapes de préparation</h3>
-                ${steps.map((st, idx) => {
-                  const done = !!state.cookOverlay.checkedSteps[idx];
-                  return `<button type="button" data-action="cook-toggle-step" data-idx="${idx}" class="w-full text-left p-4 sm:p-5 rounded-2xl border transition flex items-start gap-3.5 ${done ? "bg-emerald-950/40 border-emerald-700/60 opacity-70" : "bg-slate-900 border-slate-800 hover:border-indigo-500"}">
-                    <span class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${done ? "bg-emerald-500 text-slate-950" : "bg-indigo-600 text-white"}">${done ? "✓" : idx + 1}</span>
-                    <div class="text-sm sm:text-base leading-relaxed flex-1 min-w-0 ${done ? "line-through text-slate-400" : "text-slate-100"}">${formatStepBulletsHtml(st.text)}</div>
-                  </button>`;
-                }).join("")}
+              <div class="landscape-cook-steps lg:col-span-8 space-y-3 sm:space-y-4">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400">Étapes (${steps.length})</h3>
+                ${steps.map((st, idx) => `<div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 flex items-start gap-3.5"><span class="w-8 h-8 rounded-full bg-indigo-600 text-white text-sm font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span><div class="flex-1 min-w-0 text-sm text-slate-100">${formatStepBulletsHtml(st.text)}</div></div>`).join("")}
+              </div>
+            </div>
+          ` : `
+            <!-- VUE FICHE : 1 seule étape plein écran, sans scroll, swipe gauche/droite entre les étapes -->
+            <div class="cook-fiche-stage flex-1 min-h-0 flex flex-col justify-between p-3 sm:p-5 gap-2.5 overflow-hidden">
+              <!-- Barre de progression fine par étapes -->
+              <div class="flex items-center justify-between gap-3 shrink-0">
+                <span class="px-2.5 py-1 rounded-full bg-indigo-600/25 border border-indigo-400/40 text-indigo-200 text-xs font-extrabold whitespace-nowrap">
+                  Étape ${stepIdx + 1} / ${Math.max(1, steps.length)}
+                </span>
+                <div class="flex-1 flex items-center gap-1.5">
+                  ${steps.map((_, idx) => `
+                    <button type="button" data-action="cook-goto-step" data-step="${idx}" title="Aller à l'étape ${idx + 1}" class="h-2 flex-1 rounded-full transition ${idx === stepIdx ? "bg-indigo-500" : idx < stepIdx ? "bg-emerald-500/80" : "bg-slate-800 hover:bg-slate-700"}"></button>
+                  `).join("")}
+                </div>
+              </div>
+
+              <!-- Fiche centrale de l'étape (hauteur strictement bornée pour zéro scroll) -->
+              <div class="flex-1 min-h-0 rounded-3xl bg-slate-900 border border-slate-800 p-4 sm:p-6 flex flex-col justify-center gap-3 overflow-hidden shadow-xl">
+                <div class="flex items-center justify-between gap-2 shrink-0">
+                  <div class="inline-flex items-center gap-2.5">
+                    <span class="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white text-base sm:text-xl font-extrabold flex items-center justify-center shadow-md">${stepIdx + 1}</span>
+                    <span class="text-xs sm:text-sm font-bold uppercase tracking-wider text-indigo-300">À faire maintenant</span>
+                  </div>
+                  ${Number(currentStep.timerMinutes) > 0 ? `
+                    <span class="px-3 py-1 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs sm:text-sm font-extrabold whitespace-nowrap">
+                      ⏱️ ${currentStep.timerMinutes} min
+                    </span>
+                  ` : ""}
+                </div>
+
+                <!-- Texte de l'étape : centré, lisible à distance -->
+                <div class="text-slate-100 leading-snug max-h-full overflow-hidden">
+                  ${formatStepBulletsHtml(currentStep.text, "fiche")}
+                </div>
+
+                <!-- Ingrédients utiles pour cette étape (compacts en capsules) -->
+                ${stepIngredients.length ? `
+                  <div class="pt-2.5 mt-1 border-t border-slate-800/90 shrink-0">
+                    <div class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Ingrédients de l'étape (${guests} pers.)</div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${stepIngredients.slice(0, 6).map((item) => `
+                        <span class="px-2.5 py-1 rounded-xl bg-slate-800/90 border border-slate-700 text-xs sm:text-sm font-semibold text-slate-100 inline-flex items-center gap-1.5">
+                          <span class="text-indigo-300 font-extrabold">${escapeHtml(item.qtyLabel)}</span>
+                          <span>${escapeHtml(item.name)}</span>
+                        </span>
+                      `).join("")}
+                    </div>
+                  </div>
+                ` : ""}
+              </div>
+
+              <!-- Navigation étape précédente / suivante -->
+              <div class="flex items-center justify-between gap-3 shrink-0">
+                <button type="button" data-action="cook-prev-step" ${hasPrevStep ? "" : "disabled"} class="h-11 px-4 rounded-2xl border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-35 text-sm font-bold text-slate-200 flex items-center gap-2 transition">
+                  <span>←</span><span class="hidden sm:inline">Précédente</span>
+                </button>
+                <span class="text-[11px] font-semibold text-slate-500 text-center">Glisser ↔ pour changer d'étape</span>
+                <button type="button" data-action="cook-next-step" ${hasNextStep ? "" : "disabled"} class="h-11 px-5 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 disabled:opacity-35 text-sm font-extrabold text-white flex items-center gap-2 shadow-md transition">
+                  <span class="hidden sm:inline">Suivante</span><span>→</span>
+                </button>
               </div>
             </div>
           `}
@@ -3341,8 +3338,7 @@
 
     function renderStoreOverlay() {
       if (!state.storeOverlay) return "";
-      const total = state.shoppingList.length;
-      const done = state.shoppingList.filter((i) => i.checked).length;
+      const total = state.shoppingList.length, checked = state.shoppingList.filter((i) => i.checked).length;
       const grouped = {};
       AISLE_ORDER.forEach((a) => { grouped[a] = []; });
       state.shoppingList.forEach((item) => {
@@ -3351,349 +3347,338 @@
         grouped[a].push(item);
       });
       AISLE_ORDER.forEach((a) => { grouped[a] = sortAisleItems(a, grouped[a]); });
-      const orderedAisles = AISLE_ORDER.filter((a) => grouped[a].length > 0);
 
       return `
         <div class="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col">
-          <div class="landscape-store-header px-3 sm:px-5 py-2.5 sm:py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2">
-            <div><div class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">🛍️ Mode Magasin</div><div class="font-extrabold text-sm sm:text-base">${done} / ${total} dans le panier</div></div>
-            <div class="flex items-center gap-2">${renderWakeLockPushButton(state.storeOverlay)}<button type="button" data-action="close-store-mode" class="h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-rose-600 text-white text-xs sm:text-sm font-bold">✕</button></div>
+          <div class="landscape-store-header px-3 sm:px-5 py-2.5 sm:py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+            <div><h2 class="font-extrabold text-sm sm:text-base">🛍️ Mode Magasin</h2><p class="text-[11px] text-emerald-300 font-semibold">${checked}/${total} dans le caddie</p></div>
+            <div class="flex items-center gap-2">${renderWakeLockPushButton(state.storeOverlay)}<button data-action="close-store-mode" class="h-9 sm:h-10 px-3.5 rounded-xl bg-rose-600/90 text-white text-xs sm:text-sm font-bold">✕ Quitter</button></div>
           </div>
-          <div class="flex-1 overflow-y-auto p-3.5 sm:p-5 max-w-4xl mx-auto w-full">
-            <div class="landscape-store-grid space-y-4">
-              ${orderedAisles.map((aisle) => `
-                <div class="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
-                  <div class="px-4 py-2 bg-indigo-950/70 border-b border-slate-800 flex items-center justify-between"><span class="font-extrabold text-xs uppercase tracking-wider text-indigo-300">${aisle}</span></div>
-                  <div class="divide-y divide-slate-800/80">
-                    ${grouped[aisle].map((item) => `
-                      <button type="button" data-action="toggle-shop-item" data-id="${item.id}" class="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left ${item.checked ? "opacity-45 bg-slate-950/60" : ""}">
-                        <div class="flex items-center gap-2.5 min-w-0">
-                          <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0 ${item.checked ? "bg-emerald-500 text-slate-950" : "border-2 border-indigo-400"}">${item.checked ? "✓" : ""}</span>
-                          <span class="text-sm font-semibold ${item.checked ? "line-through text-slate-400" : "text-white"}">${escapeHtml(item.name)}${Number(item.dishCount) > 0 ? ` <span class="text-indigo-300 font-bold">(${item.dishCount})</span>` : ""}</span>
-                        </div>
-                        <span class="px-2 py-0.5 rounded-lg bg-slate-800 text-indigo-200 text-xs font-bold shrink-0">${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}</span>
-                      </button>
-                    `).join("")}
-                  </div>
+          <div class="landscape-store-grid flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
+            ${AISLE_ORDER.filter((a) => grouped[a].length > 0).map((aisle) => `
+              <div class="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+                <div class="px-4 py-2.5 bg-slate-800/80 border-b border-slate-700/80 flex items-center justify-between"><span class="font-extrabold text-xs uppercase tracking-wider text-indigo-300">${aisle}</span><span class="text-xs font-bold text-slate-400">${grouped[aisle].filter((i) => !i.checked).length} restant(s)</span></div>
+                <div class="divide-y divide-slate-800">
+                  ${grouped[aisle].map((item) => `
+                    <button data-action="toggle-shop-item" data-id="${item.id}" class="w-full px-3.5 sm:px-4 py-3 flex items-center justify-between gap-3 text-left ${item.checked ? "opacity-45 bg-slate-950/60" : ""}">
+                      <div class="flex items-center gap-3 min-w-0 flex-1"><span class="w-6 h-6 rounded-lg flex items-center justify-center text-sm font-extrabold shrink-0 ${item.checked ? "bg-emerald-500 text-slate-950" : "border-2 border-indigo-400"}">${item.checked ? "✓" : ""}</span><span class="text-sm sm:text-base font-semibold ${item.checked ? "line-through text-slate-400" : "text-white"}">${escapeHtml(item.name)}${Number(item.dishCount) > 0 ? ` <span class="text-xs font-bold text-indigo-300">(${item.dishCount})</span>` : ""}</span></div>
+                      <span class="px-2.5 py-1 rounded-xl text-xs sm:text-sm font-extrabold shrink-0 ${item.checked ? "bg-slate-800 text-slate-500" : "bg-indigo-500/25 text-indigo-200 border border-indigo-400/30"}">${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}</span>
+                    </button>
+                  `).join("")}
                 </div>
-              `).join("")}
-            </div>
+              </div>
+            `).join("")}
           </div>
         </div>
       `;
     }
 
-    function renderHouseholdNotFoundScreen() {
+    function renderHouseholdNotFoundView() {
       return `
-        <div class="min-h-screen flex items-center justify-center p-4">
-          <div class="max-w-md w-full rounded-3xl bg-white border border-rose-200 shadow-2xl p-6 sm:p-8 text-center space-y-4">
-            <div class="w-16 h-16 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-3xl">🔒</div>
-            <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">Ce foyer n'existe pas</h1>
-            <p class="text-sm text-slate-600">Le foyer <strong>« ${escapeHtml(state.householdNotFoundCode)} »</strong> n'est pas enregistré.</p>
-            <button data-action="back-to-admin-household" class="h-11 px-6 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm">← Revenir au foyer principal</button>
+        <div class="min-h-screen w-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-indigo-50 via-white to-violet-50">
+          <div class="max-w-md w-full bg-white rounded-3xl border border-amber-200 shadow-xl p-6 sm:p-8 text-center space-y-5">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-3xl shadow-xs">🔒</div>
+            <div class="space-y-2"><h1 class="text-2xl font-extrabold text-slate-900">Ce foyer n'existe pas</h1><p class="text-sm text-slate-600">Le code <span class="font-bold text-slate-900 px-1.5 py-0.5 rounded bg-slate-100">${escapeHtml(state.householdNotFoundCode || state.householdCode)}</span> ne correspond à aucun foyer.</p></div>
+            <div class="pt-3 border-t border-slate-100 space-y-2.5 text-left">
+              <input id="gate-household-code" type="text" value="${escapeHtml(state.householdNotFoundCode || "")}" placeholder="Ex: FAMILLE-TANTOT" class="w-full h-11 rounded-xl border border-slate-200 px-3.5 text-sm font-bold uppercase" />
+              <button data-action="gate-connect-household" type="button" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm">Accéder à ce foyer</button>
+            </div>
           </div>
         </div>
       `;
     }
 
-    function renderPinRequiredScreen() {
+    function renderPinRequiredView() {
+      const targetCode = state.pinRequiredCode || state.householdCode;
       return `
-        <div class="min-h-screen flex items-center justify-center p-4">
-          <div class="max-w-md w-full rounded-3xl bg-white border border-indigo-200 shadow-2xl p-6 sm:p-8 text-center space-y-5">
-            <div class="w-16 h-16 mx-auto rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-3xl">🔑</div>
-            <div class="space-y-1.5">
-              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">Accès protégé par code PIN</h1>
-              <p class="text-sm text-slate-600">Saisissez le code PIN du foyer <strong>« ${escapeHtml(state.pinRequiredCode)} »</strong> pour y accéder.</p>
-            </div>
-            ${state.pinRequiredMessage ? `<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">${escapeHtml(state.pinRequiredMessage)}</div>` : ""}
-            <div class="space-y-3">
-              <input id="pin-gate-input" type="password" inputmode="numeric" placeholder="Code PIN" autofocus class="w-full h-12 rounded-2xl border-2 border-indigo-200 focus:border-indigo-500 focus:outline-none px-4 text-center text-lg font-extrabold tracking-widest" />
-              <button data-action="submit-pin-gate" type="button" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm">Déverrouiller ce foyer</button>
+        <div class="min-h-screen w-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-indigo-50 via-white to-violet-50">
+          <div class="max-w-md w-full bg-white rounded-3xl border border-indigo-200 shadow-xl p-6 sm:p-8 text-center space-y-5">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-3xl shadow-xs">🔑</div>
+            <div class="space-y-2"><h1 class="text-2xl font-extrabold text-slate-900">Code PIN requis</h1><p class="text-sm text-slate-600">Saisissez le code PIN du foyer <span class="font-bold text-slate-900 px-1.5 py-0.5 rounded bg-slate-100">${escapeHtml(targetCode)}</span>.</p></div>
+            <div class="pt-3 border-t border-slate-100 space-y-2.5 text-left">
+              <input id="pin-gate-input" type="password" inputmode="numeric" autofocus placeholder="••••" class="w-full h-12 rounded-xl border border-slate-200 px-4 text-center text-lg font-extrabold tracking-[0.35em]" />
+              <button data-action="pin-gate-submit" type="button" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm">Déverrouiller le foyer</button>
             </div>
           </div>
         </div>
       `;
-    }
-
-    function renderToast() {
-      if (!state.toast) return "";
-      const color = state.toast.tone === "amber" ? "bg-amber-600 text-white" : "bg-slate-900 text-white";
-      return `<div class="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl shadow-xl text-xs sm:text-sm font-semibold ${color} animate-fade max-w-[92vw] text-center">${escapeHtml(state.toast.message)}</div>`;
     }
 
     function render() {
-      const app = document.getElementById("app");
-      if (!app) return;
-      if (state.householdNotFound) { app.innerHTML = `${renderHouseholdNotFoundScreen()}${renderToast()}`; return; }
-      if (state.pinRequired) { app.innerHTML = `${renderPinRequiredScreen()}${renderToast()}`; return; }
+      const root = document.getElementById("app");
+      if (!root) return;
+      state.isMobileLandscape = detectMobileLandscape();
 
-      const activeId = document.activeElement?.id;
-      const selStart = document.activeElement?.selectionStart;
-      let mainHtml = "";
-      if (state.activeTab === "planning") mainHtml = renderPlanningView();
-      else if (state.activeTab === "recipes") mainHtml = renderRecipesView();
-      else if (state.activeTab === "shopping") mainHtml = renderShoppingView();
+      if (state.householdNotFound) { root.innerHTML = renderHouseholdNotFoundView(); return; }
+      if (state.pinRequired) { root.innerHTML = renderPinRequiredView(); return; }
 
-      app.innerHTML = `${renderHeader()}<main class="flex-1 pb-6">${mainHtml}</main>${renderModal()}${renderSpecialEventPopup()}${renderCookOverlay()}${renderStoreOverlay()}${renderToast()}`;
+      const mainView = state.activeTab === "planning" ? renderPlanningView() : state.activeTab === "recipes" ? renderRecipesView() : renderShoppingView();
+      const toastHtml = state.toast ? `<div class="no-print fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl shadow-xl text-xs sm:text-sm font-bold text-white animate-fade ${state.toast.tone === "amber" ? "bg-amber-600" : "bg-slate-900"}">${escapeHtml(state.toast.message)}</div>` : "";
+      root.innerHTML = `${renderHeader()}<main class="flex-1">${mainView}</main>${renderModal()}${renderSpecialEventPopup()}${renderCookOverlay()}${renderStoreOverlay()}${toastHtml}`;
+      bindDynamicInputs();
+    }
 
-      if (activeId) {
-        const el = document.getElementById(activeId);
-        if (el) { el.focus(); try { if (typeof selStart === "number") el.setSelectionRange(selStart, selStart); } catch {} }
+    function bindDynamicInputs() {
+      const weekSel = document.getElementById("week-selector");
+      if (weekSel) weekSel.onchange = (e) => { state.selectedWeekMonday = e.target.value; state.confirmRemoveMeal = null; render(); };
+      const jumpDate = document.getElementById("jump-date-input");
+      if (jumpDate) jumpDate.onchange = (e) => { if (e.target.value) { state.selectedWeekMonday = toIsoDate(getMondayOfDate(new Date(e.target.value + "T12:00:00"))); render(); } };
+      const pickSearch = document.getElementById("pick-meal-search");
+      if (pickSearch) pickSearch.oninput = (e) => { const v = e.target.value; if (state.modal?.type === "pickMeal") { state.modal.search = v; render(); const next = document.getElementById("pick-meal-search"); if (next) { next.focus(); next.setSelectionRange(v.length, v.length); } } };
+      const pickGuests = document.getElementById("pick-meal-guests");
+      if (pickGuests) pickGuests.onchange = (e) => { if (state.modal?.type === "pickMeal") state.modal.guests = Number(e.target.value) || 4; };
+      const detailGuestsSel = document.getElementById("detail-guests-select");
+      if (detailGuestsSel) detailGuestsSel.onchange = (e) => { if (state.modal?.type === "detail") { state.modal.guests = Number(e.target.value) || 4; render(); } };
+      const recipeSearch = document.getElementById("recipe-library-search");
+      if (recipeSearch) recipeSearch.oninput = (e) => { const v = e.target.value; state.recipeSearchFilter = v; state.recipeVisibleLimit = 50; render(); const next = document.getElementById("recipe-library-search"); if (next) { next.focus(); next.setSelectionRange(v.length, v.length); } };
+      const cookGuests = document.getElementById("cook-guests-select");
+      if (cookGuests) cookGuests.onchange = (e) => { if (state.cookOverlay) { state.cookOverlay.guests = Number(e.target.value) || 4; render(); } };
+      const shopW1 = document.getElementById("shop-week1-selector");
+      if (shopW1) shopW1.onchange = (e) => { state.shoppingWeek1Monday = e.target.value; state.selectedShoppingMealKeys = null; render(); };
+      const shopW2 = document.getElementById("shop-week2-selector");
+      if (shopW2) shopW2.onchange = (e) => { state.shoppingWeek2Monday = e.target.value; state.selectedShoppingMealKeys = null; render(); };
+      const adminDraftCodeEl = document.getElementById("admin-new-household-code");
+      if (adminDraftCodeEl) adminDraftCodeEl.oninput = (e) => { state.adminDraftHouseholdCode = e.target.value; };
+      const adminDraftPinEl = document.getElementById("admin-new-household-pin");
+      if (adminDraftPinEl) adminDraftPinEl.oninput = (e) => { state.adminDraftHouseholdPin = e.target.value; };
+      const adminEditPinEl = document.getElementById("admin-edit-pin-input");
+      if (adminEditPinEl) {
+        adminEditPinEl.onkeydown = (e) => {
+          if (e.key === "Enter" && state.adminEditingPinCode) {
+            e.preventDefault();
+            adminUpdateHouseholdPin(state.adminEditingPinCode, adminEditPinEl.value);
+          }
+        };
+      }
+      const pinGateInput = document.getElementById("pin-gate-input");
+      if (pinGateInput) pinGateInput.onkeydown = async (e) => { if (e.key === "Enter") { e.preventDefault(); await connectCloudSync(state.firebaseConfigJson, state.pinRequiredCode || state.householdCode, pinGateInput.value.trim()); render(); } };
+
+      // Chargement progressif automatique au défilement dans le catalogue de recettes
+      const loadMoreSentinel = document.getElementById("recipes-load-more-sentinel");
+      if (loadMoreSentinel && typeof IntersectionObserver !== "undefined") {
+        if (window.__recipesObserver) window.__recipesObserver.disconnect();
+        window.__recipesObserver = new IntersectionObserver((entries) => {
+          if (entries.some((en) => en.isIntersecting)) {
+            window.__recipesObserver.disconnect();
+            state.recipeVisibleLimit = (Number(state.recipeVisibleLimit) || 50) + 50;
+            render();
+          }
+        }, { rootMargin: "240px" });
+        window.__recipesObserver.observe(loadMoreSentinel);
       }
     }
 
     // =========================================================================
-    // 6. ACTIONS & ÉVÉNEMENTS (CLIC, CLAVIER, SWIPE)
+    // 6. ACTIONS & GESTIONNAIRE GLOBAL DE CLICS
     // =========================================================================
-    function handleAction(action, el) {
-      if (action === "nav-tab") { state.activeTab = el.dataset.tab; render(); return; }
-      if (action === "prev-week") { state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, -7)); render(); return; }
-      if (action === "next-week") { state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, 7)); render(); return; }
-      if (action === "today-week") { state.selectedWeekMonday = CURRENT_MONDAY_ISO; render(); return; }
-      if (action === "scroll-to-today") {
-        const card = document.getElementById("today-day-card");
-        if (card) {
-          card.scrollIntoView({ behavior: "smooth", block: "center" });
-          card.classList.add("ring-4", "ring-violet-400/70");
-          setTimeout(() => card.classList.remove("ring-4", "ring-violet-400/70"), 1400);
+    let isAutofillRunning = false;
+    function assignRecipeToSlot(dayIndex, slotKey, recipeId, guests = 4) {
+      if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
+      state.weeklyPlans[state.selectedWeekMonday][`${dayIndex}-${slotKey}`] = { recipeId, guests };
+      persistState(true);
+    }
+    function openAutofillConfirmation(slotsToFill) {
+      const curPlan = state.weeklyPlans[state.selectedWeekMonday] || {};
+      let emptyCount = 0, existingCount = 0;
+      for (let d = 0; d < 7; d++) {
+        for (const sKey of slotsToFill) {
+          if (curPlan[`${d}-${sKey}`]?.recipeId) existingCount++; else emptyCount++;
         }
-        return;
       }
-      if (action === "print-week-menu") { generateWeekMenuPdf(state.selectedWeekMonday); return; }
-      if (action === "export-recipe-pdf") {
-        const rec = state.recipes.find((r) => r.id === el.dataset.id);
-        if (rec) generateRecipePdf(rec);
-        return;
-      }
+      if (emptyCount === 0) { showToast("Tous les créneaux sont déjà remplis !"); return; }
+      state.modal = { type: "confirmAutofill", slots: slotsToFill, emptyCount, existingCount, label: slotsToFill.length === 1 ? "Soirs uniquement" : "Midis & Soirs" };
+      render();
+    }
+    function autofillWeek(slotsToFill) {
+      if (!state.recipes.length || isAutofillRunning) return;
+      isAutofillRunning = true;
+      try {
+        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
+        const curPlan = state.weeklyPlans[state.selectedWeekMonday];
+        const usedInWeek = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
+        const cookCounts = getRecipeCookWindowCounts();
+        let addedCount = 0;
+        for (let d = 0; d < 7; d++) {
+          for (const sKey of slotsToFill) {
+            if (curPlan[`${d}-${sKey}`]?.recipeId) continue;
+            const adjacent = new Set();
+            const other = sKey === "lunch" ? "dinner" : "lunch";
+            if (curPlan[`${d}-${other}`]?.recipeId) { const r = state.recipes.find((x) => x.id === curPlan[`${d}-${other}`].recipeId); if (r) adjacent.add(detectRecipePrimaryProtein(r)); }
+            let pool = state.recipes.filter((r) => !usedInWeek.has(r.id));
+            if (!pool.length) pool = state.recipes;
+            const ranked = pool.map((r) => ({ r, score: scoreRecipeForContext(r, state.selectedWeekMonday, d, sKey, usedInWeek, adjacent, cookCounts).score })).sort((a, b) => b.score - a.score);
+            const chosen = ranked[0]?.r;
+            if (chosen) { curPlan[`${d}-${sKey}`] = { recipeId: chosen.id, guests: 4 }; usedInWeek.add(chosen.id); addedCount++; }
+          }
+        }
+        persistState(true);
+        showToast(`✨ ${addedCount} créneau(x) complété(s) !`);
+      } finally { isAutofillRunning = false; }
+    }
 
+    function openPickMealModal(dayIndex, slotKey) {
+      const existing = state.weeklyPlans[state.selectedWeekMonday]?.[`${dayIndex}-${slotKey}`];
+      state.modal = {
+        type: "pickMeal", dayIndex, slotKey, guests: existing?.guests || 4, search: "",
+        favoritesOnly: false, categoryFilter: "Toutes",
+        suggestions: buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey), shownSuggestionIds: []
+      };
+      render();
+    }
+
+    function handleQuickAddShoppingItem() {
+      const nameEl = document.getElementById("quick-add-shop-name");
+      const qtyEl = document.getElementById("quick-add-shop-qty");
+      const aisleEl = document.getElementById("quick-add-shop-aisle");
+      const rawName = (nameEl?.value || "").trim();
+      if (!rawName) return;
+      const rawQty = (qtyEl?.value || "").trim();
+      let qty = 1, unit = "pièce(s)";
+      if (rawQty) {
+        const m = rawQty.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+        if (m) { qty = parseFloat(m[1].replace(",", ".")) || 1; unit = m[2].trim() || "pièce(s)"; } else unit = rawQty;
+      }
+      mergeShoppingItemIntoList(state.shoppingList, { name: rawName, quantity: qty, unit, aisle: aisleEl?.value === "auto" ? guessAisle(rawName) : aisleEl?.value, isManual: true, checked: false });
+      persistState(true);
+      render();
+    }
+
+    document.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
+
+      if (action === "close-modal-bg" && e.target !== btn) return;
       if (action === "close-special-event") {
-        state.specialEventPopup = null;
-        render();
-        return;
+        if (e.target.closest("[data-special-event-card]") && !e.target.closest("button[data-action='close-special-event']")) return;
+        state.specialEventPopup = null; render(); return;
       }
       if (action === "preview-special-event") {
         const ev = getActiveSpecialEventForToday();
         if (ev) { state.specialEventPopup = ev; render(); }
         return;
       }
-
-      if (action === "autofill-dinners" || action === "autofill-all") {
-        const slots = action === "autofill-dinners" ? ["dinner"] : ["lunch", "dinner"];
-        const curPlan = state.weeklyPlans[state.selectedWeekMonday] || {};
-        let emptyCount = 0, existingCount = 0;
-        for (let d = 0; d < 7; d++) {
-          for (const slot of slots) {
-            if (curPlan[`${d}-${slot}`]?.recipeId) existingCount++;
-            else emptyCount++;
-          }
+      if (action === "close-modal" || action === "close-modal-bg") { state.modal = null; render(); return; }
+      if (action === "nav-tab") { state.activeTab = btn.dataset.tab; state.confirmRemoveMeal = null; render(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+      if (action === "prev-week") { state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, -7)); render(); return; }
+      if (action === "next-week") { state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, 7)); render(); return; }
+      if (action === "today-week") { state.selectedWeekMonday = CURRENT_MONDAY_ISO; render(); return; }
+      if (action === "scroll-to-today") {
+        const todayCard = document.getElementById("today-day-card");
+        if (todayCard) {
+          todayCard.scrollIntoView({ behavior: "smooth", block: "center" });
+          todayCard.classList.add("ring-4", "ring-violet-400/70");
+          setTimeout(() => todayCard.classList.remove("ring-4", "ring-violet-400/70"), 900);
+        } else {
+          showToast("Le jour en cours est affiché sur la semaine actuelle.");
         }
-        if (emptyCount === 0) { showToast("Tous les créneaux demandés sont déjà remplis !"); return; }
-        state.modal = { type: "confirmAutofill", slots, emptyCount, existingCount, label: action === "autofill-dinners" ? "Soirs de la semaine" : "Midis & soirs de la semaine" };
-        render();
         return;
       }
-
-      if (action === "confirm-autofill") {
-        const slots = String(el.dataset.slots || "").split(",").filter(Boolean);
-        state.modal = null;
-        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
-        const curPlan = state.weeklyPlans[state.selectedWeekMonday];
-        const usedIds = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
-        let added = 0;
-        for (let d = 0; d < 7; d++) {
-          for (const slot of slots) {
-            const key = `${d}-${slot}`;
-            if (curPlan[key]?.recipeId) continue;
-            const suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, d, slot, usedIds);
-            const chosen = suggestions[0]?.recipe || state.recipes[0];
-            if (chosen) { curPlan[key] = { recipeId: chosen.id, guests: 4 }; usedIds.add(chosen.id); added++; }
-          }
-        }
-        persistState(true);
-        showToast(`${added} repas complété(s) intelligemment !`);
-        render();
+      if (action === "print-week-menu") { await generateWeekMenuPdf(state.selectedWeekMonday); return; }
+      if (action === "export-recipe-pdf") {
+        const rec = state.recipes.find((r) => r.id === btn.dataset.id);
+        if (rec) await generateRecipePdf(rec);
         return;
       }
-
-      if (action === "open-pick-meal" || action === "open-today-cook-picker") {
-        const dayIndex = Number(el.dataset.day);
-        const slotKey = el.dataset.slot;
-        const cur = (state.weeklyPlans[state.selectedWeekMonday] || {})[`${dayIndex}-${slotKey}`];
-        state.modal = {
-          type: "pickMeal", dayIndex, slotKey, guests: cur?.guests || 4, search: "",
-          favoritesOnly: false, categoryFilter: "Toutes",
-          suggestions: buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey)
-        };
-        render();
-        return;
-      }
-
+      if (action === "autofill-dinners") { openAutofillConfirmation(["dinner"]); return; }
+      if (action === "autofill-all") { openAutofillConfirmation(["lunch", "dinner"]); return; }
+      if (action === "confirm-autofill") { const slots = (btn.dataset.slots || "dinner").split(",").filter(Boolean); state.modal = null; autofillWeek(slots); render(); return; }
+      if (action === "open-pick-meal") { openPickMealModal(Number(btn.dataset.day), btn.dataset.slot); return; }
+      if (action === "open-today-cook-picker") { state.selectedWeekMonday = CURRENT_MONDAY_ISO; openPickMealModal(Number(btn.dataset.day), btn.dataset.slot); return; }
       if (action === "reroll-single-meal") {
-        const dayIndex = Number(el.dataset.day);
-        const slotKey = el.dataset.slot;
-        const weekIso = state.selectedWeekMonday;
-        if (!state.weeklyPlans[weekIso]) state.weeklyPlans[weekIso] = {};
-        const curPlan = state.weeklyPlans[weekIso];
-        const key = `${dayIndex}-${slotKey}`;
-        const prevEntry = curPlan[key];
-        const excludeIds = new Set();
-        if (prevEntry?.recipeId) excludeIds.add(prevEntry.recipeId);
-        const suggestions = buildSmartMealSuggestions(weekIso, dayIndex, slotKey, excludeIds);
-        const chosen = suggestions[0]?.recipe || state.recipes.find((r) => !excludeIds.has(r.id)) || state.recipes[0];
-        if (!chosen) return;
-        curPlan[key] = { recipeId: chosen.id, guests: prevEntry?.guests || 4 };
-        persistState(true);
-        showToast(`🎲 ${chosen.title}`);
-        render();
+        const dayIndex = Number(btn.dataset.day), slotKey = btn.dataset.slot;
+        const curPlan = state.weeklyPlans[state.selectedWeekMonday] || {};
+        const currentEntry = curPlan[`${dayIndex}-${slotKey}`];
+        const excludeIds = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
+        const suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey, excludeIds);
+        const picked = suggestions[0]?.recipe || state.recipes.find((r) => r.id !== currentEntry?.recipeId) || state.recipes[0];
+        if (picked) { assignRecipeToSlot(dayIndex, slotKey, picked.id, currentEntry?.guests || 4); showToast(`🎲 ${picked.title}`); render(); }
         return;
       }
-
       if (action === "reroll-suggestions" && state.modal?.type === "pickMeal") {
-        const prevIds = new Set((state.modal.suggestions || []).map((s) => s.recipe.id));
-        state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, state.modal.dayIndex, state.modal.slotKey, prevIds);
-        render();
-        return;
+        const { dayIndex, slotKey, suggestions = [], shownSuggestionIds = [] } = state.modal;
+        const nextShown = Array.from(new Set([...shownSuggestionIds, ...suggestions.map((s) => s.recipe.id)]));
+        const nextSuggestions = buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey, new Set(nextShown));
+        state.modal.suggestions = nextSuggestions;
+        state.modal.shownSuggestionIds = nextShown.length >= state.recipes.length ? [] : nextShown;
+        render(); return;
       }
       if (action === "toggle-pick-meal-fav-switch" && state.modal?.type === "pickMeal") {
         state.modal.favoritesOnly = !state.modal.favoritesOnly;
-        state.modal.categoryFilter = "Toutes";
-        render();
-        return;
+        render(); return;
       }
       if (action === "filter-pick-meal-cat" && state.modal?.type === "pickMeal") {
-        state.modal.categoryFilter = el.dataset.cat;
-        render();
-        return;
+        state.modal.categoryFilter = btn.dataset.cat;
+        render(); return;
       }
       if (action === "clear-pick-meal-search" && state.modal?.type === "pickMeal") {
         state.modal.search = "";
         render();
+        const next = document.getElementById("pick-meal-search");
+        if (next) next.focus();
         return;
       }
-
       if (action === "assign-meal" && state.modal?.type === "pickMeal") {
-        const { dayIndex, slotKey, guests } = state.modal;
-        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
-        state.weeklyPlans[state.selectedWeekMonday][`${dayIndex}-${slotKey}`] = { recipeId: el.dataset.recipeId, guests };
-        state.modal = null;
-        persistState(true);
-        showToast("Repas ajouté au planning !");
-        render();
-        return;
+        assignRecipeToSlot(state.modal.dayIndex, state.modal.slotKey, btn.dataset.recipeId, state.modal.guests || 4);
+        state.modal = null; render(); return;
       }
-
-      if (action === "ask-remove-meal") { state.confirmRemoveMeal = { dayIndex: Number(el.dataset.day), slotKey: el.dataset.slot }; render(); return; }
+      if (action === "ask-remove-meal") { state.confirmRemoveMeal = { dayIndex: Number(btn.dataset.day), slotKey: btn.dataset.slot }; render(); return; }
       if (action === "cancel-remove-meal") { state.confirmRemoveMeal = null; render(); return; }
       if (action === "confirm-remove-meal") {
-        const key = `${Number(el.dataset.day)}-${el.dataset.slot}`;
-        if (state.weeklyPlans[state.selectedWeekMonday]) delete state.weeklyPlans[state.selectedWeekMonday][key];
-        state.confirmRemoveMeal = null;
-        persistState(true);
-        showToast("Repas retiré du planning.");
-        render();
-        return;
+        if (state.weeklyPlans[state.selectedWeekMonday]) { delete state.weeklyPlans[state.selectedWeekMonday][`${btn.dataset.day}-${btn.dataset.slot}`]; persistState(true); }
+        state.confirmRemoveMeal = null; render(); return;
       }
-
-      if (action === "toggle-recipe-fav-switch") { state.recipeFavoritesOnly = !state.recipeFavoritesOnly; state.recipeCategoryFilter = "Toutes"; state.recipeVisibleLimit = 50; render(); return; }
-      if (action === "clear-recipe-search") { state.recipeSearchFilter = ""; state.recipeVisibleLimit = 50; render(); return; }
-      if (action === "filter-cat") { state.recipeCategoryFilter = el.dataset.cat; state.recipeVisibleLimit = 50; render(); return; }
-      if (action === "load-more-recipes") { state.recipeVisibleLimit = (Number(state.recipeVisibleLimit) || 50) + 50; render(); return; }
-
       if (action === "toggle-favorite") {
-        const id = el.dataset.id;
+        const id = btn.dataset.id;
         if (!Array.isArray(state.favoriteRecipeIds)) state.favoriteRecipeIds = [];
         const idx = state.favoriteRecipeIds.indexOf(id);
-        if (idx >= 0) { state.favoriteRecipeIds.splice(idx, 1); showToast("Retirée des favoris."); }
-        else { state.favoriteRecipeIds.push(id); showToast("⭐ Ajoutée aux favoris !"); }
+        if (idx >= 0) state.favoriteRecipeIds.splice(idx, 1); else state.favoriteRecipeIds.push(id);
         persistState(true); render(); return;
       }
-
-      if (action === "open-detail") { state.modal = { type: "detail", recipeId: el.dataset.id, guests: Number(el.dataset.guests) || 4 }; render(); return; }
+      if (action === "toggle-recipe-fav-switch") { state.recipeFavoritesOnly = !state.recipeFavoritesOnly; state.recipeVisibleLimit = 50; render(); return; }
+      if (action === "filter-cat") { state.recipeCategoryFilter = btn.dataset.cat; state.recipeVisibleLimit = 50; render(); return; }
+      if (action === "clear-recipe-search") { state.recipeSearchFilter = ""; state.recipeVisibleLimit = 50; render(); const next = document.getElementById("recipe-library-search"); if (next) next.focus(); return; }
+      if (action === "load-more-recipes") { state.recipeVisibleLimit = (Number(state.recipeVisibleLimit) || 50) + 50; render(); return; }
+      if (action === "open-detail") { state.modal = { type: "detail", recipeId: btn.dataset.id, guests: Number(btn.dataset.guests) || 4, editing: false }; render(); return; }
       if (action === "toggle-edit-recipe" && state.modal?.type === "detail" && canManageRecipes()) { state.modal.editing = !state.modal.editing; render(); return; }
       if (action === "save-full-recipe-edit" && canManageRecipes()) {
-        const rec = state.recipes.find((r) => r.id === el.dataset.id);
-        if (rec) {
-          rec.title = document.getElementById("edit-recipe-title")?.value.trim() || rec.title;
-          rec.image = document.getElementById("edit-recipe-image")?.value.trim() || rec.image;
-          rec.categories = filterCulinaryCategories((document.getElementById("edit-recipe-cats")?.value || "").split(",").map((s) => s.trim()).filter(Boolean));
-          rec.ingredients = (document.getElementById("edit-recipe-ingredients")?.value || "").split("\n").map((l) => parseIngredientLine(l)).filter(Boolean);
-          rec.steps = (document.getElementById("edit-recipe-steps")?.value || "").split(/\n{2,}/).map((t) => t.trim()).filter(Boolean).map((text) => ({ text, timerMinutes: 0 }));
-          state.modal.editing = false;
-          persistRecipesCatalog();
-          showToast("Recette mise à jour !");
-          render();
-        }
-        return;
+        const rec = state.recipes.find((r) => r.id === btn.dataset.id);
+        if (!rec) return;
+        rec.title = (document.getElementById("edit-recipe-title")?.value || "").trim() || rec.title;
+        rec.image = (document.getElementById("edit-recipe-image")?.value || "").trim() || rec.image;
+        rec.categories = filterCulinaryCategories((document.getElementById("edit-recipe-cats")?.value || "").split(",").map((x) => x.trim()).filter(Boolean));
+        const rawIngs = (document.getElementById("edit-recipe-ingredients")?.value || "").split(/\r?\n/).map(parseIngredientLine).filter(Boolean);
+        if (rawIngs.length) rec.ingredients = rawIngs;
+        const rawSteps = (document.getElementById("edit-recipe-steps")?.value || "").split(/\n{2,}/).map((s) => s.trim()).filter(Boolean);
+        if (rawSteps.length) rec.steps = rawSteps.map((text) => ({ text, timerMinutes: 0 }));
+        await persistRecipesCatalog();
+        state.modal.editing = false;
+        showToast("Recette mise à jour !"); render(); return;
       }
-
       if (action === "delete-recipe" && canManageRecipes()) {
-        state.recipes = state.recipes.filter((r) => r.id !== el.dataset.id);
-        state.modal = null;
-        persistRecipesCatalog();
-        showToast("Recette supprimée.");
-        render();
-        return;
+        state.recipes = state.recipes.filter((r) => r.id !== btn.dataset.id);
+        await persistRecipesCatalog();
+        state.modal = null; render(); return;
       }
-
-      if (action === "start-cook") {
-        // Ouverture par défaut en vue Liste sur tous les appareils
-        state.cookOverlay = {
-          recipeId: el.dataset.id,
-          guests: Number(el.dataset.guests) || 4,
-          checkedSteps: {},
-          keepScreenAwake: true,
-          viewMode: "liste",
-          stepIndex: 0
-        };
-        state.modal = null;
-        acquireScreenWakeLock(false);
-        render();
-        return;
-      }
-      if (action === "set-cook-view-mode" && state.cookOverlay) {
-        state.cookOverlay.viewMode = el.dataset.mode === "fiche" ? "fiche" : "liste";
-        render();
-        return;
-      }
-      if (action === "cook-prev-step" && state.cookOverlay) {
-        state.cookOverlay.stepIndex = Math.max(0, (Number(state.cookOverlay.stepIndex) || 0) - 1);
-        render();
-        return;
-      }
+      if (action === "start-cook") { state.cookOverlay = { recipeId: btn.dataset.id, guests: Number(btn.dataset.guests) || 4, keepScreenAwake: true, viewMode: "liste", stepIndex: 0 }; render(); acquireScreenWakeLock(false); return; }
+      if (action === "set-cook-view-mode" && state.cookOverlay) { state.cookOverlay.viewMode = btn.dataset.mode === "fiche" ? "fiche" : "liste"; render(); return; }
+      if (action === "cook-prev-step" && state.cookOverlay) { state.cookOverlay.stepIndex = Math.max(0, (Number(state.cookOverlay.stepIndex) || 0) - 1); render(); return; }
       if (action === "cook-next-step" && state.cookOverlay) {
         const rec = state.recipes.find((r) => r.id === state.cookOverlay.recipeId);
-        const maxIdx = Math.max(0, ((rec?.steps || []).length || 1) - 1);
+        const maxIdx = Math.max(0, (rec?.steps?.length || 1) - 1);
         state.cookOverlay.stepIndex = Math.min(maxIdx, (Number(state.cookOverlay.stepIndex) || 0) + 1);
-        render();
-        return;
-      }
-      if (action === "cook-goto-step" && state.cookOverlay) {
-        state.cookOverlay.stepIndex = Number(el.dataset.idx) || 0;
-        render();
-        return;
-      }
-      if (action === "cook-toggle-step" && state.cookOverlay) {
-        const idx = Number(el.dataset.idx);
-        state.cookOverlay.checkedSteps[idx] = !state.cookOverlay.checkedSteps[idx];
-        render();
-        return;
-      }
-      if (action === "close-cook") { state.cookOverlay = null; releaseScreenWakeLock(); render(); return; }
-
-      if (action === "open-store-mode") { state.storeOverlay = { keepScreenAwake: true }; acquireScreenWakeLock(false); render(); return; }
-      if (action === "close-store-mode") { state.storeOverlay = null; releaseScreenWakeLock(); render(); return; }
-      if (action === "toggle-wake-lock-switch") {
-        const target = state.cookOverlay || state.storeOverlay;
-        if (!target) return;
-        target.keepScreenAwake = target.keepScreenAwake === false;
-        if (target.keepScreenAwake) acquireScreenWakeLock(true); else releaseScreenWakeLock();
         render(); return;
       }
-
+      if (action === "cook-goto-step" && state.cookOverlay) { state.cookOverlay.stepIndex = Math.max(0, Number(btn.dataset.step) || 0); render(); return; }
+      if (action === "close-cook") { state.cookOverlay = null; releaseScreenWakeLock(); render(); return; }
+      if (action === "toggle-wake-lock-switch") {
+        const target = state.cookOverlay || state.storeOverlay;
+        if (target) { target.keepScreenAwake = target.keepScreenAwake === false; if (target.keepScreenAwake) acquireScreenWakeLock(true); else releaseScreenWakeLock(); render(); }
+        return;
+      }
       if (action === "toggle-shop-meal-panel") { state.shoppingMealSelectorExpanded = !state.shoppingMealSelectorExpanded; render(); return; }
       if (action === "toggle-shop-meal") {
-        if (!state.selectedShoppingMealKeys) state.selectedShoppingMealKeys = new Set();
-        const k = el.dataset.key;
+        const k = btn.dataset.key;
         if (state.selectedShoppingMealKeys.has(k)) state.selectedShoppingMealKeys.delete(k); else state.selectedShoppingMealKeys.add(k);
         render(); return;
       }
@@ -3707,303 +3692,207 @@
       if (action === "shop-preset-all") { state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().map((m) => m.key)); render(); return; }
       if (action === "shop-preset-none") { state.selectedShoppingMealKeys = new Set(); render(); return; }
       if (action === "generate-shopping") { generateShoppingFromSelectedKeys(); state.shoppingMealSelectorExpanded = false; render(); return; }
-
-      if (action === "toggle-shop-item") {
-        const item = state.shoppingList.find((i) => i.id === el.dataset.id);
-        if (item) { item.checked = !item.checked; persistState(true); render(); }
+      if (action === "quick-add-shop-btn") { handleQuickAddShoppingItem(); return; }
+      if (action === "toggle-shop-item") { const item = state.shoppingList.find((i) => i.id === btn.dataset.id); if (item) { item.checked = !item.checked; persistState(true); render(); } return; }
+      if (action === "step-shop-item-qty") {
+        const item = state.shoppingList.find((i) => i.id === btn.dataset.id);
+        if (item) { item.quantity = Math.max(0.5, Math.round(((Number(item.quantity) || 1) + Number(btn.dataset.delta)) * 100) / 100); persistState(true); render(); }
         return;
       }
-      if (action === "step-shop-item-qty") {
-        const item = state.shoppingList.find((i) => i.id === el.dataset.id);
-        if (!item) return;
-        const delta = Number(el.dataset.delta) || 0;
-        const u = String(item.unit || "").toLowerCase();
-        const step = u === "g" || u === "ml" ? 50 : (u === "kg" || u === "l" ? 0.25 : 1);
-        const next = Math.round(((Number(item.quantity) || 1) + delta * step) * 100) / 100;
-        item.quantity = Math.max(u === "g" || u === "ml" ? 10 : 0.25, next);
-        persistState(true); render(); return;
-      }
-      if (action === "remove-shop-item") { state.shoppingList = state.shoppingList.filter((i) => i.id !== el.dataset.id); persistState(true); render(); return; }
+      if (action === "remove-shop-item") { state.shoppingList = state.shoppingList.filter((i) => i.id !== btn.dataset.id); persistState(true); render(); return; }
       if (action === "ask-clear-shopping") { state.confirmClearShopping = true; render(); return; }
       if (action === "cancel-clear-shopping") { state.confirmClearShopping = false; render(); return; }
-      if (action === "confirm-clear-shopping") { state.shoppingList = []; state.confirmClearShopping = false; persistState(true); showToast("Liste de courses vidée."); render(); return; }
-
-      if (action === "quick-add-shop-btn") {
-        const nameEl = document.getElementById("quick-add-shop-name");
-        const qtyEl = document.getElementById("quick-add-shop-qty");
-        const aisleEl = document.getElementById("quick-add-shop-aisle");
-        const rawName = (nameEl?.value || "").trim();
-        if (!rawName) return;
-        const aisleChoice = aisleEl?.value || "auto";
-        const parsedQty = String(qtyEl?.value || "1").trim().match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
-        const qty = parsedQty ? parseFloat(parsedQty[1].replace(",", ".")) : 1;
-        const unit = parsedQty && parsedQty[2].trim() ? parsedQty[2].trim() : "pièce(s)";
-        const aisle = aisleChoice === "auto" ? guessAisle(rawName) : aisleChoice;
-        mergeShoppingItemIntoList(state.shoppingList, { name: rawName.charAt(0).toUpperCase() + rawName.slice(1), quantity: qty, unit, aisle, checked: false, isManual: true });
-        if (nameEl) nameEl.value = ""; if (qtyEl) qtyEl.value = "";
-        persistState(true); showToast("Ajouté à la liste !"); render(); return;
-      }
-
-      if (action === "open-sync") { state.modal = { type: "sync", syncDiagnostic: "" }; render(); return; }
-      if (action === "copy-share-link") { navigator.clipboard?.writeText(el.dataset.link).then(() => showToast("Lien de partage copié !")).catch(() => showToast("Copiez l'URL depuis la barre d'adresse.")); return; }
+      if (action === "confirm-clear-shopping") { state.shoppingList = []; state.confirmClearShopping = false; persistState(true); render(); return; }
+      if (action === "open-store-mode") { state.storeOverlay = { keepScreenAwake: true }; render(); acquireScreenWakeLock(false); return; }
+      if (action === "close-store-mode") { state.storeOverlay = null; releaseScreenWakeLock(); render(); return; }
+      if (action === "open-sync") { state.modal = { type: "sync" }; render(); return; }
+      if (action === "copy-share-link") { navigator.clipboard?.writeText(btn.dataset.link).catch(() => {}); showToast("Lien copié !"); return; }
       if (action === "save-sync-settings") {
-        const code = normalizeHouseholdCode(document.getElementById("sync-household-code")?.value || ADMIN_HOUSEHOLD_CODE);
-        const pin = String(document.getElementById("sync-household-pin")?.value || "").trim();
-        state.householdPin = pin;
-        if (pin) {
-          if (!state.householdPins || typeof state.householdPins !== "object") state.householdPins = {};
-          state.householdPins[code] = pin;
-        }
-        persistConfig();
-        connectCloudSync(state.firebaseConfigJson, code, pin).then((ok) => { if (ok) showToast(`Connecté au foyer ${code} !`); render(); });
-        return;
+        const rawCode = normalizeHouseholdCode(document.getElementById("sync-household-code")?.value || ADMIN_HOUSEHOLD_CODE);
+        const rawPin = String(document.getElementById("sync-household-pin")?.value || "").trim();
+        await connectCloudSync(state.firebaseConfigJson, rawCode, rawPin);
+        render(); return;
       }
-      if (action === "reset-special-event-seen") {
+      if (action === "reset-special-event-seen" && canManageRecipes()) {
         try {
-          Object.keys(localStorage).forEach((k) => {
-            if (k.startsWith(EVENT_SEEN_KEY)) localStorage.removeItem(k);
-          });
-        } catch {}
-        const nowTs = Date.now();
-        state.specialEventResetAt = nowTs;
-        if (fbDb && window.__FB_SDK__) {
-          window.__FB_SDK__.setDoc(window.__FB_SDK__.doc(fbDb, "popote_global", "catalog"), { specialEventResetAt: nowTs }, { merge: true }).catch(() => {});
+          Object.keys(localStorage).forEach((k) => { if (k.startsWith(EVENT_SEEN_KEY)) localStorage.removeItem(k); });
+          const nowTs = Date.now();
+          state.specialEventResetAt = nowTs;
+          if (fbDb && window.__FB_SDK__) {
+            const { doc, setDoc } = window.__FB_SDK__;
+            await setDoc(doc(fbDb, "popote_global", "catalog"), { specialEventResetAt: nowTs }, { merge: true });
+          }
+          state.modal = null;
+          const ev = getActiveSpecialEventForToday();
+          if (ev) { state.specialEventPopup = ev; showToast("Popup d'événement réinitialisée et affichée."); }
+          else { showToast("État réinitialisé : aucun événement actif aujourd'hui ni demain.", "amber"); }
+          render();
+        } catch (err) {
+          showToast(sanitizeErrorMessage(err?.message, "Erreur lors de la réinitialisation."), "amber");
         }
-        state.modal = null;
-        showToast("Popup réinitialisée sur tous les foyers !");
-        render();
-        maybeShowSpecialEventPopup();
         return;
       }
-      if (action === "force-reload-all-devices") {
-        const nowTs = Date.now();
-        state.forceReloadAt = nowTs;
-        try { sessionStorage.setItem("popote_last_force_reload_at", String(nowTs)); } catch {}
-        if (fbDb && window.__FB_SDK__) {
-          window.__FB_SDK__.setDoc(window.__FB_SDK__.doc(fbDb, "popote_global", "catalog"), { forceReloadAt: nowTs }, { merge: true }).catch(() => {});
+      if (action === "force-reload-all-devices" && canManageRecipes()) {
+        try {
+          const nowTs = Date.now();
+          state.forceReloadAt = nowTs;
+          try { sessionStorage.setItem("popote_last_force_reload_at", String(nowTs)); } catch {}
+          if (fbDb && window.__FB_SDK__) {
+            const { doc, setDoc } = window.__FB_SDK__;
+            await setDoc(doc(fbDb, "popote_global", "catalog"), { forceReloadAt: nowTs }, { merge: true });
+            showToast("⚡ Mise à jour envoyée à tous les appareils connectés !");
+          } else {
+            showToast("Connexion cloud requise pour notifier les autres appareils.", "amber");
+          }
+        } catch (err) {
+          showToast(sanitizeErrorMessage(err?.message, "Erreur lors de l'envoi de la mise à jour."), "amber");
         }
-        state.modal = null;
-        showToast("⚡ Signal de rechargement envoyé à tous les appareils !");
-        render();
         return;
       }
-      if (action === "open-admin-households" && canManageRecipes()) { state.modal = { type: "adminHouseholds" }; state.adminEditingPinCode = null; state.confirmDeleteHousehold = null; fetchAdminHouseholds(); return; }
-      if (action === "admin-refresh-households" && canManageRecipes()) { fetchAdminHouseholds(); return; }
+      if (action === "open-admin-households" && canManageRecipes()) { state.modal = { type: "adminHouseholds" }; await fetchAdminHouseholds(); return; }
+      if (action === "admin-refresh-households" && canManageRecipes()) { await fetchAdminHouseholds(); return; }
       if (action === "admin-create-household" && canManageRecipes()) {
-        const code = document.getElementById("admin-new-household-code")?.value || "";
-        const pin = document.getElementById("admin-new-household-pin")?.value || "";
-        adminCreateHousehold(code, pin); return;
+        await adminCreateHousehold(document.getElementById("admin-new-household-code")?.value || "", document.getElementById("admin-new-household-pin")?.value || "");
+        return;
       }
       if (action === "admin-toggle-reveal-pin" && canManageRecipes()) {
-        const code = el.dataset.code;
+        const c = btn.dataset.code;
         if (!Array.isArray(state.adminRevealedPinCodes)) state.adminRevealedPinCodes = [];
-        const idx = state.adminRevealedPinCodes.indexOf(code);
+        const idx = state.adminRevealedPinCodes.indexOf(c);
         if (idx >= 0) state.adminRevealedPinCodes.splice(idx, 1);
-        else state.adminRevealedPinCodes.push(code);
+        else state.adminRevealedPinCodes.push(c);
+        render(); return;
+      }
+      if (action === "admin-start-edit-pin" && canManageRecipes()) {
+        state.adminEditingPinCode = btn.dataset.code;
+        state.confirmDeleteHousehold = null;
         render();
+        setTimeout(() => document.getElementById("admin-edit-pin-input")?.focus(), 40);
         return;
       }
-      if (action === "admin-start-edit-pin" && canManageRecipes()) { state.adminEditingPinCode = el.dataset.code; state.confirmDeleteHousehold = null; render(); return; }
-      if (action === "admin-cancel-edit-pin" && canManageRecipes()) { state.adminEditingPinCode = null; render(); return; }
+      if (action === "admin-cancel-edit-pin" && canManageRecipes()) {
+        state.adminEditingPinCode = null;
+        render(); return;
+      }
       if (action === "admin-save-pin" && canManageRecipes()) {
-        const pin = document.getElementById("admin-edit-pin-input")?.value || "";
-        adminUpdateHouseholdPin(el.dataset.code, pin);
+        await adminUpdateHouseholdPin(btn.dataset.code, document.getElementById("admin-edit-pin-input")?.value || "");
+        return;
+      }
+      if (action === "admin-confirm-delete-household" && canManageRecipes()) {
+        state.confirmDeleteHousehold = btn.dataset.code;
+        state.adminEditingPinCode = null;
+        render(); return;
+      }
+      if (action === "admin-cancel-delete-household" && canManageRecipes()) {
+        state.confirmDeleteHousehold = null;
+        render(); return;
+      }
+      if (action === "admin-execute-delete-household" && canManageRecipes()) {
+        await adminDeleteHousehold(btn.dataset.code);
         return;
       }
       if (action === "admin-switch-household" && canManageRecipes()) {
-        const code = el.dataset.code;
-        const found = (state.adminHouseholds || []).find((h) => h.code === code);
-        const targetPin = found?.pin || (state.householdPins && state.householdPins[code]) || "";
-        state.modal = null;
-        if (targetPin) {
-          if (!state.householdPins || typeof state.householdPins !== "object") state.householdPins = {};
-          state.householdPins[code] = targetPin;
-          state.householdPin = targetPin;
-          persistConfig();
-        }
-        connectCloudSync(state.firebaseConfigJson, code, targetPin).then((ok) => {
-          if (ok) showToast(`Foyer « ${code} » ouvert.`);
-          render();
-        });
-        return;
+        const target = btn.dataset.code;
+        const ok = await connectCloudSync(state.firebaseConfigJson, target, "");
+        if (ok) { state.modal = null; showToast(`Foyer « ${target} » ouvert.`); }
+        render(); return;
       }
-      if (action === "admin-confirm-delete-household" && canManageRecipes()) { state.confirmDeleteHousehold = el.dataset.code; state.adminEditingPinCode = null; render(); return; }
-      if (action === "admin-cancel-delete-household" && canManageRecipes()) { state.confirmDeleteHousehold = null; render(); return; }
-      if (action === "admin-execute-delete-household" && canManageRecipes()) { adminDeleteHousehold(el.dataset.code); return; }
+      if (action === "gate-connect-household") {
+        await connectCloudSync(state.firebaseConfigJson, normalizeHouseholdCode(document.getElementById("gate-household-code")?.value || ADMIN_HOUSEHOLD_CODE), "");
+        render(); return;
+      }
+      if (action === "pin-gate-submit") {
+        await connectCloudSync(state.firebaseConfigJson, state.pinRequiredCode || state.householdCode, (document.getElementById("pin-gate-input")?.value || "").trim());
+        render(); return;
+      }
+    });
 
-      if (action === "submit-pin-gate") {
-        const pin = String(document.getElementById("pin-gate-input")?.value || "").trim();
-        if (!pin) { state.pinRequiredMessage = "Veuillez saisir un code PIN."; render(); return; }
-        const code = state.pinRequiredCode || state.householdCode;
-        connectCloudSync(state.firebaseConfigJson, code, pin).then((ok) => {
-          if (ok) showToast(`Foyer « ${code} » déverrouillé !`);
-          render();
-        });
-        return;
-      }
-      if (action === "back-to-admin-household") {
-        state.householdNotFound = false;
-        state.householdNotFoundCode = "";
-        state.pinRequired = false;
-        state.pinRequiredCode = "";
-        state.pinRequiredMessage = "";
-        state.householdCode = ADMIN_HOUSEHOLD_CODE;
-        persistConfig();
-        connectCloudSync(state.firebaseConfigJson, ADMIN_HOUSEHOLD_CODE, (state.householdPins && state.householdPins[ADMIN_HOUSEHOLD_CODE]) || "").then(() => render());
-        return;
-      }
-      if (action === "close-modal" || action === "close-modal-bg") {
-        state.modal = null;
-        render();
-        return;
-      }
-    }
-
-    // Gestion du swipe tactile :
-    // 1) En mode Cuisine (vue Fiche) : gauche→droite = étape précédente, droite→gauche = étape suivante
-    // 2) Sur le Planning (sans modale/overlay) : gauche→droite = sem. suivante, droite→gauche = sem. précédente
-    let swipeStartX = 0;
-    let swipeStartY = 0;
-    let swipeMode = null;
+    // Swipe horizontal entre les semaines du planning ET entre les étapes en mode Cuisine (vue Fiche)
+    let planningSwipeStartX = 0, planningSwipeStartY = 0, planningSwipeActive = false;
+    let cookSwipeStartX = 0, cookSwipeStartY = 0, cookSwipeActive = false;
 
     document.addEventListener("touchstart", (e) => {
-      if (!e.touches || e.touches.length !== 1) { swipeMode = null; return; }
-      const target = e.target;
-      if (target && target.closest("input, select, textarea, button, a")) { swipeMode = null; return; }
-
-      if (state.cookOverlay && state.cookOverlay.viewMode === "fiche") {
-        swipeMode = "cook-fiche";
-      } else if (!state.cookOverlay && !state.storeOverlay && !state.modal && !state.specialEventPopup && state.activeTab === "planning") {
-        swipeMode = "planning";
-      } else {
-        swipeMode = null;
+      if (e.touches.length !== 1) {
+        planningSwipeActive = false;
+        cookSwipeActive = false;
         return;
       }
-      swipeStartX = e.touches[0].clientX;
-      swipeStartY = e.touches[0].clientY;
+      const touch = e.touches[0];
+
+      // 1. Mode Cuisine (vue Fiche) : swipe gauche/droite entre les étapes
+      if (state.cookOverlay && state.cookOverlay.viewMode === "fiche" && e.target.closest(".cook-fiche-stage")) {
+        cookSwipeStartX = touch.clientX;
+        cookSwipeStartY = touch.clientY;
+        cookSwipeActive = true;
+        planningSwipeActive = false;
+        return;
+      }
+
+      // 2. Planning : swipe gauche/droite entre les semaines
+      if (state.activeTab !== "planning" || state.modal || state.cookOverlay || state.storeOverlay || state.specialEventPopup) {
+        planningSwipeActive = false;
+        return;
+      }
+      if (e.target.closest("input, select, textarea, button, a, label")) {
+        planningSwipeActive = false;
+        return;
+      }
+      planningSwipeStartX = touch.clientX;
+      planningSwipeStartY = touch.clientY;
+      planningSwipeActive = true;
     }, { passive: true });
 
     document.addEventListener("touchend", (e) => {
-      if (!swipeMode || !e.changedTouches || !e.changedTouches.length) return;
-      const mode = swipeMode;
-      swipeMode = null;
+      const touch = e.changedTouches[0];
+      if (!touch) return;
 
-      const dx = e.changedTouches[0].clientX - swipeStartX;
-      const dy = e.changedTouches[0].clientY - swipeStartY;
-      const absX = Math.abs(dx);
-      const absY = Math.abs(dy);
-
-      if (absX < 55 || absX < absY * 1.25) return;
-
-      if (mode === "cook-fiche" && state.cookOverlay && state.cookOverlay.viewMode === "fiche") {
-        const rec = state.recipes.find((r) => r.id === state.cookOverlay.recipeId);
-        const stepsCount = (rec?.steps || []).length;
-        if (stepsCount <= 1) return;
-        const curStep = Number(state.cookOverlay.stepIndex) || 0;
-        if (dx > 0) {
-          // Gauche → Droite : étape précédente
-          if (curStep > 0) {
-            state.cookOverlay.stepIndex = curStep - 1;
+      if (cookSwipeActive && state.cookOverlay && state.cookOverlay.viewMode === "fiche") {
+        cookSwipeActive = false;
+        const dx = touch.clientX - cookSwipeStartX;
+        const dy = touch.clientY - cookSwipeStartY;
+        if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          const rec = state.recipes.find((r) => r.id === state.cookOverlay.recipeId);
+          const maxIdx = Math.max(0, (rec?.steps?.length || 1) - 1);
+          const curIdx = Number(state.cookOverlay.stepIndex) || 0;
+          if (dx < 0 && curIdx < maxIdx) {
+            state.cookOverlay.stepIndex = curIdx + 1;
             render();
-          }
-        } else {
-          // Droite → Gauche : étape suivante
-          if (curStep < stepsCount - 1) {
-            state.cookOverlay.stepIndex = curStep + 1;
+          } else if (dx > 0 && curIdx > 0) {
+            state.cookOverlay.stepIndex = curIdx - 1;
             render();
           }
         }
         return;
       }
 
-      if (mode === "planning" && state.activeTab === "planning") {
+      if (!planningSwipeActive) return;
+      planningSwipeActive = false;
+      const dx = touch.clientX - planningSwipeStartX;
+      const dy = touch.clientY - planningSwipeStartY;
+      if (Math.abs(dx) >= 70 && Math.abs(dx) > Math.abs(dy) * 1.6) {
         if (dx > 0) {
-          // Gauche → Droite : semaine suivante
-          state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, 7));
-          showToast(`Semaine suivante : ${formatWeekLabel(state.selectedWeekMonday)}`);
-          render();
-        } else {
-          // Droite → Gauche : semaine précédente
           state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, -7));
-          showToast(`Semaine précédente : ${formatWeekLabel(state.selectedWeekMonday)}`);
-          render();
+        } else {
+          state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, 7));
         }
-      }
-    }, { passive: true });
-
-    document.addEventListener("click", (e) => {
-      const target = e.target.closest("[data-action]");
-      if (!target) return;
-      const action = target.dataset.action;
-      if (action === "close-modal-bg" && e.target !== target) return;
-      if (action === "close-special-event" && e.target.closest("[data-special-event-card]") && !e.target.closest("button[data-action='close-special-event']")) return;
-      handleAction(action, target);
-    });
-
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        if (state.specialEventPopup) { state.specialEventPopup = null; render(); return; }
-        if (state.modal) { state.modal = null; render(); return; }
-        if (state.cookOverlay) { state.cookOverlay = null; releaseScreenWakeLock(); render(); return; }
-        if (state.storeOverlay) { state.storeOverlay = null; releaseScreenWakeLock(); render(); return; }
-      }
-      if (e.key === "Enter" && e.target.id === "pin-gate-input") {
-        handleAction("submit-pin-gate", e.target);
-      }
-      if (e.key === "Enter" && (e.target.id === "quick-add-shop-name" || e.target.id === "quick-add-shop-qty")) {
-        handleAction("quick-add-shop-btn", e.target);
-      }
-    });
-
-    document.addEventListener("change", (e) => {
-      if (e.target.id === "week-selector") { state.selectedWeekMonday = e.target.value; render(); }
-      if (e.target.id === "jump-date-input" && e.target.value) { state.selectedWeekMonday = toIsoDate(getMondayOfDate(e.target.value)); render(); }
-      if (e.target.id === "shop-week1-selector") { state.shoppingWeek1Monday = e.target.value; state.selectedShoppingMealKeys = null; render(); }
-      if (e.target.id === "shop-week2-selector") { state.shoppingWeek2Monday = e.target.value; state.selectedShoppingMealKeys = null; render(); }
-      if (e.target.id === "pick-meal-guests" && state.modal?.type === "pickMeal") { state.modal.guests = Number(e.target.value) || 4; render(); }
-      if (e.target.id === "detail-guests-select" && state.modal?.type === "detail") { state.modal.guests = Number(e.target.value) || 4; render(); }
-      if (e.target.id === "cook-guests-select" && state.cookOverlay) { state.cookOverlay.guests = Number(e.target.value) || 4; render(); }
-    });
-
-    document.addEventListener("input", (e) => {
-      if (e.target.id === "recipe-library-search") { state.recipeSearchFilter = e.target.value; state.recipeVisibleLimit = 50; render(); }
-      if (e.target.id === "pick-meal-search" && state.modal?.type === "pickMeal") { state.modal.search = e.target.value; render(); }
-      if (e.target.id === "admin-new-household-code") { state.adminDraftHouseholdCode = e.target.value; }
-      if (e.target.id === "admin-new-household-pin") { state.adminDraftHouseholdPin = e.target.value; }
-    });
-
-    window.addEventListener("resize", () => {
-      const nextLandscape = detectMobileLandscape();
-      if (nextLandscape !== state.isMobileLandscape) { state.isMobileLandscape = nextLandscape; render(); }
-    });
-
-    // Chargement automatique par lots de 50 en bas de la liste Recettes
-    let recipesAutoLoadLock = false;
-    window.addEventListener("scroll", () => {
-      if (recipesAutoLoadLock || state.activeTab !== "recipes" || state.modal || state.cookOverlay || state.storeOverlay) return;
-      const sentinel = document.getElementById("recipes-load-more-sentinel");
-      if (!sentinel) return;
-      const rect = sentinel.getBoundingClientRect();
-      if (rect.top <= window.innerHeight + 250) {
-        recipesAutoLoadLock = true;
-        state.recipeVisibleLimit = (Number(state.recipeVisibleLimit) || 50) + 50;
+        state.confirmRemoveMeal = null;
         render();
-        setTimeout(() => { recipesAutoLoadLock = false; }, 120);
       }
     }, { passive: true });
 
-    const normInit = normalizeExistingShoppingList(state.shoppingList);
-    if (normInit.changed) state.shoppingList = normInit.list;
-    try {
-      render();
-    } catch (err) {
-      const appEl = document.getElementById("app");
-      if (appEl) {
-        appEl.innerHTML = `<div style="padding:2rem;font-family:sans-serif;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;border-radius:1rem;margin:1rem;"><strong>Erreur au démarrage :</strong> ${String(err && err.message || err)}</div>`;
+    window.addEventListener("resize", () => { const now = detectMobileLandscape(); if (now !== state.isMobileLandscape) { state.isMobileLandscape = now; render(); } });
+
+    render();
+    (async () => {
+      const norm = normalizeExistingShoppingList(state.shoppingList);
+      if (norm.changed) { state.shoppingList = norm.list; persistState(false); render(); }
+      if (state.firebaseConfigJson && state.firebaseConfigJson.trim()) {
+        await connectCloudSync();
+        render();
+      } else {
+        maybeShowSpecialEventPopup();
       }
-      console.error(err);
-    }
-    connectCloudSync().then(() => { render(); maybeShowSpecialEventPopup(); });
+    })();
   </script>
 </body>
 </html>
