@@ -908,6 +908,7 @@
       recipeCategoryFilter: "Toutes",
       recipeSearchFilter: "",
       householdCode: normalizeHouseholdCode(urlParams.get("foyer") || savedCfg.householdCode || ADMIN_HOUSEHOLD_CODE),
+      householdPins: (savedCfg.householdPins && typeof savedCfg.householdPins === "object") ? { ...savedCfg.householdPins } : {},
       householdPin: String(savedCfg.householdPin || "").trim(),
       firebaseConfigJson: savedCfg.firebaseConfigJson || DEFAULT_FIREBASE_CONFIG_JSON,
       tavilyApiKey: savedCfg.tavilyApiKey || "",
@@ -924,6 +925,11 @@
       cookOverlay: null,
       storeOverlay: null,
       confirmRemoveMeal: null,
+      householdNotFound: false,
+      householdNotFoundCode: "",
+      pinRequired: false,
+      pinRequiredCode: "",
+      pinRequiredMessage: "",
       toast: null
     };
 
@@ -1020,6 +1026,7 @@
         localStorage.setItem(CONFIG_KEY, JSON.stringify({
           householdCode: state.householdCode,
           householdPin: String(state.householdPin || "").trim(),
+          householdPins: state.householdPins || {},
           firebaseConfigJson: state.firebaseConfigJson,
           tavilyApiKey: state.tavilyApiKey,
           geminiApiKey: cleanGeminiApiKeyValue(state.geminiApiKey),
@@ -1284,6 +1291,9 @@
         }, { merge: true });
         if (code === state.householdCode) {
           state.householdPin = pin;
+          if (!state.householdPins || typeof state.householdPins !== "object") state.householdPins = {};
+          if (pin) state.householdPins[code] = pin;
+          else delete state.householdPins[code];
           persistConfig();
         }
         state.adminEditingPinCode = null;
@@ -1320,7 +1330,12 @@
       const previousHousehold = state.householdCode;
       const previousPin = state.householdPin;
       const hCode = normalizeHouseholdCode(overrideHousehold !== null ? overrideHousehold : state.householdCode);
-      const enteredPin = String(overridePin !== null ? overridePin : state.householdPin || "").trim();
+      const savedPinForHousehold = String((state.householdPins && state.householdPins[hCode]) || "").trim();
+      const enteredPin = String(
+        overridePin !== null
+          ? overridePin
+          : (savedPinForHousehold || state.householdPin || "")
+      ).trim();
       const isSwitchingHousehold = Boolean(activeConnectedHousehold && activeConnectedHousehold !== hCode);
 
       if (!cfgJson || !cfgJson.trim()) {
@@ -1370,6 +1385,9 @@
           if (state.modal?.type === "sync") {
             state.modal.syncDiagnostic = `⚠️ ${warnMsg}`;
             state.modal.syncDiagnosticTone = "amber";
+          } else {
+            state.householdNotFound = true;
+            state.householdNotFoundCode = hCode;
           }
           state.householdCode = previousHousehold;
           state.householdPin = previousPin;
@@ -1377,31 +1395,45 @@
           render();
           return false;
         }
-
+        state.householdNotFound = false;
+        state.householdNotFoundCode = "";
         const householdData = householdSnap.exists() ? (householdSnap.data() || {}) : {};
-        const requiredPin = String(householdData.pin || (hCode === ADMIN_HOUSEHOLD_CODE ? DEFAULT_ADMIN_PIN : "")).trim();
-
-        // Vérification du code PIN (sauf si l'administrateur ouvre un foyer depuis son panneau)
+        const requiredPin = householdSnap.exists()
+          ? String(householdData.pin || "").trim()
+          : (hCode === ADMIN_HOUSEHOLD_CODE ? DEFAULT_ADMIN_PIN : "");
         const bypassPin = overridePin === "__ADMIN_BYPASS__" && canManageRecipes();
         if (requiredPin && !bypassPin && enteredPin !== requiredPin) {
           const pinMsg = enteredPin
             ? "Code PIN incorrect pour ce foyer. Veuillez le ressaisir."
             : "Un code PIN est requis pour accéder à ce foyer.";
           if (state.modal?.type !== "sync") {
-            state.modal = { type: "sync", syncDiagnostic: `🔒 ${pinMsg}`, syncDiagnosticTone: "amber", pendingHouseholdCode: hCode };
+            state.pinRequired = true;
+            state.pinRequiredCode = hCode;
+            state.pinRequiredMessage = pinMsg;
           } else {
             state.modal.syncDiagnostic = `🔒 ${pinMsg}`;
             state.modal.syncDiagnosticTone = "amber";
             state.modal.pendingHouseholdCode = hCode;
           }
+          if (state.householdPins && state.householdPins[hCode]) {
+            delete state.householdPins[hCode];
+          }
           state.householdPin = "";
+          persistConfig();
           showToast(pinMsg, "amber");
           render();
           return false;
         }
 
+        state.pinRequired = false;
+        state.pinRequiredCode = "";
+        state.pinRequiredMessage = "";
         state.householdCode = hCode;
-        state.householdPin = bypassPin ? requiredPin : enteredPin;
+        const pinToSave = bypassPin ? requiredPin : enteredPin;
+        state.householdPin = pinToSave;
+        if (!state.householdPins || typeof state.householdPins !== "object") state.householdPins = {};
+        if (pinToSave) state.householdPins[hCode] = pinToSave;
+        else delete state.householdPins[hCode];
         persistConfig();
 
         if (fbUnsubscribeHousehold) { fbUnsubscribeHousehold(); fbUnsubscribeHousehold = null; }
@@ -2630,6 +2662,52 @@
     function render() {
       const root = document.getElementById("app");
       if (!root) return;
+      if (state.householdNotFound) {
+        root.innerHTML = `
+          <div class="min-h-screen w-full flex flex-col items-center justify-center p-6 text-center bg-slate-50">
+            <div class="max-w-md w-full bg-white rounded-3xl border border-slate-200 shadow-sm p-8 space-y-5">
+              <div class="text-4xl">🚫</div>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">Ce foyer n'existe pas.</h1>
+              <div class="pt-2 space-y-2">
+                <input id="not-found-household-input" type="text" value="${escapeHtml(state.householdNotFoundCode)}" placeholder="Code du foyer" class="w-full h-11 rounded-xl border border-slate-200 px-3 text-center text-sm font-bold uppercase focus:outline-none focus:border-indigo-500" />
+                <button data-action="retry-household-from-not-found" type="button" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm hover:brightness-105 transition">Accéder au foyer</button>
+              </div>
+            </div>
+          </div>
+        `;
+        bindEvents();
+        return;
+      }
+      if (state.pinRequired) {
+        root.innerHTML = `
+          <div class="min-h-screen w-full flex flex-col items-center justify-center p-6 text-center bg-slate-50">
+            <div class="max-w-md w-full bg-white rounded-3xl border border-slate-200 shadow-sm p-8 space-y-5">
+              <div class="text-4xl">🔒</div>
+              <div class="space-y-1">
+                <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">Foyer ${escapeHtml(state.pinRequiredCode)}</h1>
+                <p class="text-xs sm:text-sm font-semibold text-amber-700">${escapeHtml(state.pinRequiredMessage || "Un code PIN est requis pour accéder à ce foyer.")}</p>
+              </div>
+              <div class="pt-2 space-y-2.5">
+                <input id="pin-gate-input" type="password" inputmode="numeric" placeholder="••••" class="w-full h-12 rounded-xl border border-slate-200 px-3 text-center text-lg font-extrabold tracking-[0.4em] focus:outline-none focus:border-indigo-500" />
+                <button data-action="submit-pin-gate" type="button" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm hover:brightness-105 transition">Valider le code PIN</button>
+                <button data-action="change-household-from-pin-gate" type="button" class="w-full h-9 rounded-xl text-xs font-semibold text-slate-500 hover:text-indigo-700 hover:bg-slate-100 transition">Changer de foyer</button>
+              </div>
+            </div>
+          </div>
+        `;
+        bindEvents();
+        const pinInput = document.getElementById("pin-gate-input");
+        if (pinInput) {
+          pinInput.focus();
+          pinInput.onkeydown = (e) => {
+            if (e.key === "Enter") {
+              const btn = document.querySelector('[data-action="submit-pin-gate"]');
+              if (btn) btn.click();
+            }
+          };
+        }
+        return;
+      }
       let mainHtml = state.activeTab === "planning" ? renderPlanningView() : state.activeTab === "recipes" ? renderRecipesView() : renderShoppingView();
       const toastHtml = state.toast ? `<div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl shadow-xl text-xs sm:text-sm font-bold text-white ${state.toast.tone === "amber" ? "bg-amber-600" : "bg-indigo-700"} animate-fade">${escapeHtml(state.toast.message)}</div>` : "";
       root.innerHTML = `${renderHeader()}<main class="flex-1">${mainHtml}</main>${renderModal()}${renderCookOverlay()}${renderStoreOverlay()}${toastHtml}`;
@@ -2990,6 +3068,24 @@
             render();
           } else if (action === "close-modal" || action === "close-modal-bg") {
             state.modal = null; render();
+          } else if (action === "retry-household-from-not-found") {
+            const input = document.getElementById("not-found-household-input");
+            const targetCode = normalizeHouseholdCode(input?.value || "");
+            if (!targetCode) return;
+            state.householdNotFound = false;
+            await connectCloudSync(state.firebaseConfigJson, targetCode, state.householdPin);
+            render();
+          } else if (action === "submit-pin-gate") {
+            const pinEl = document.getElementById("pin-gate-input");
+            const enteredPin = String(pinEl?.value || "").trim();
+            const targetCode = state.pinRequiredCode || state.householdCode;
+            await connectCloudSync(state.firebaseConfigJson, targetCode, enteredPin);
+            render();
+          } else if (action === "change-household-from-pin-gate") {
+            state.pinRequired = false;
+            state.householdNotFound = true;
+            state.householdNotFoundCode = state.pinRequiredCode || state.householdCode;
+            render();
           }
         };
       });
