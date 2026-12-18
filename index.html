@@ -2248,6 +2248,7 @@
         state.syncStatus = "connected";
         activeConnectedHousehold = hCode;
         if (state.modal?.type === "sync") state.modal.syncDiagnostic = `✅ Connecté au foyer « ${hCode} » (recettes partagées actives).`;
+        maybeShowSpecialEventPopup();
         return true;
       } catch (err) {
         state.syncStatus = "error";
@@ -4077,6 +4078,7 @@
             const ok = await connectCloudSync(state.firebaseConfigJson, targetCode, enteredPin);
             if (ok) showToast(`Foyer « ${state.householdCode} » déverrouillé !`);
             render();
+            if (ok) maybeShowSpecialEventPopup();
           } else if (action === "switch-household-from-pin-screen") {
             const inp = document.getElementById("pin-screen-household-input");
             const nextCode = inp?.value.trim() ? normalizeHouseholdCode(inp.value) : "";
