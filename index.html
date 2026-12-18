@@ -298,6 +298,49 @@
       return String(Math.round(n * 100) / 100).replace(".", ",");
     }
 
+    // Recalcule et arrondit intelligemment une quantité sans modifier la recette originale
+    function scaleIngredientQuantity(baseQty, unit, ratio) {
+      const q = Number(baseQty);
+      if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(ratio) || ratio === 1) {
+        return { quantity: baseQty, unit: unit || "" };
+      }
+      const scaled = q * ratio;
+      const u = String(unit || "").trim().toLowerCase();
+
+      // Unités discrètes (pièce, gousse, œuf, sachet...) : arrondi au demi ou à l'entier supérieur si très petit
+      if (/^(pi[èe]ce|gousse|tige|sachet|paquet|tranche|bouquet|bo[îi]te|pot|bocal|brin)/.test(u)) {
+        const rounded = scaled < 0.75 ? 0.5 : (scaled < 3 ? Math.round(scaled * 2) / 2 : Math.round(scaled));
+        return { quantity: Math.max(0.5, rounded), unit: unit || "" };
+      }
+      // Cuillères : arrondi au demi
+      if (/^(c\.\s*à|cuill[èe]re|cs|cc)/.test(u)) {
+        return { quantity: Math.max(0.5, Math.round(scaled * 2) / 2), unit: unit || "" };
+      }
+      // Masses (g / kg) : conversion et arrondi pratique
+      if (/^(g|gr|gramme)/.test(u)) {
+        const rounded = scaled >= 100 ? Math.round(scaled / 5) * 5 : Math.round(scaled);
+        if (rounded >= 1000) return { quantity: Math.round((rounded / 1000) * 100) / 100, unit: "kg" };
+        return { quantity: Math.max(1, rounded), unit: "g" };
+      }
+      if (/^(kg|kilogramme)/.test(u)) {
+        const grams = scaled * 1000;
+        if (grams < 1000) return { quantity: Math.max(10, Math.round(grams / 10) * 10), unit: "g" };
+        return { quantity: Math.round((grams / 1000) * 20) / 20, unit: "kg" };
+      }
+      // Volumes (ml / cl / L) : conversion et arrondi pratique
+      if (/^(ml|millilitre)/.test(u)) {
+        const rounded = scaled >= 100 ? Math.round(scaled / 10) * 10 : Math.round(scaled / 5) * 5;
+        if (rounded >= 1000) return { quantity: Math.round((rounded / 1000) * 100) / 100, unit: "L" };
+        return { quantity: Math.max(5, rounded), unit: "ml" };
+      }
+      if (/^(l|litre)/.test(u)) {
+        const ml = scaled * 1000;
+        if (ml < 1000) return { quantity: Math.max(50, Math.round(ml / 10) * 10), unit: "ml" };
+        return { quantity: Math.round((ml / 1000) * 20) / 20, unit: "L" };
+      }
+      return { quantity: Math.round(scaled * 10) / 10, unit: unit || "" };
+    }
+
     function normalizeUnitToBase(unit, qty) {
       const u = String(unit || "").trim().toLowerCase().replace(/\s+/g, " ");
       const q = Number(qty) || 0;
@@ -1179,14 +1222,17 @@
         try {
           const { doc, setDoc } = window.__FB_SDK__;
           lastLocalMutationAt = Date.now();
-          await setDoc(doc(fbDb, "popote_households", state.householdCode), {
+          const householdPayload = {
             householdCode: state.householdCode,
+            pin: String(state.householdPin || "").trim(),
             weeklyPlans: JSON.parse(JSON.stringify(state.weeklyPlans || {})),
             shoppingList: state.shoppingList,
             savedShoppingLists: state.savedShoppingLists || [],
             favoriteRecipeIds: state.favoriteRecipeIds || [],
             updatedAt: new Date().toISOString()
-          }, { merge: true });
+          };
+          // Sans merge: true afin que les suppressions de repas dans weeklyPlans soient réellement persistées
+          await setDoc(doc(fbDb, "popote_households", state.householdCode), householdPayload);
           if (options.saveRecipes === true) {
             lastLocalCatalogMutationAt = Date.now();
             await setDoc(doc(fbDb, "popote_global", "catalog"), { recipes: state.recipes, updatedAt: new Date().toISOString() });
@@ -1661,10 +1707,11 @@
         const seenInMeal = new Set();
         (m.recipe.ingredients || []).forEach((ing) => {
           const canon = canonicalizeIngredientForShopping(ing.name, ing.quantity, ing.unit, ing.aisle);
+          const scaled = scaleIngredientQuantity(canon.quantity, canon.unit, ratio);
           const normKey = canon.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
           const isFirst = normKey && !seenInMeal.has(normKey);
           if (normKey) seenInMeal.add(normKey);
-          mergeShoppingItemIntoList(aggregated, { name: canon.name, quantity: (Number(canon.quantity) || 0) * ratio, unit: canon.unit, aisle: canon.aisle, checked: false, dishCount: isFirst ? 1 : 0 });
+          mergeShoppingItemIntoList(aggregated, { name: canon.name, quantity: Number(scaled.quantity) || 0, unit: scaled.unit, aisle: canon.aisle, checked: false, dishCount: isFirst ? 1 : 0 });
         });
       });
       const manualExtras = state.shoppingList.filter((i) => i.isManual);
@@ -1806,7 +1853,7 @@
                     }
                     return `
                       <div class="landscape-meal-card h-[158px] sm:h-[196px] w-full rounded-xl border border-slate-200/80 bg-white shadow-xs overflow-hidden flex flex-col shrink-0">
-                        <div class="landscape-meal-card-img relative h-20 bg-slate-100 cursor-pointer shrink-0" data-action="open-detail" data-id="${rec.id}">
+                        <div class="landscape-meal-card-img relative h-20 bg-slate-100 cursor-pointer shrink-0" data-action="open-detail" data-id="${rec.id}" data-guests="${entry.guests || 4}">
                           <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/400x240/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
                           <div class="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent"></div>
                           <span class="absolute top-1 left-1.5 px-1.5 py-0.5 rounded-lg bg-white/90 text-[10px] sm:text-[11px] font-bold text-slate-800 shadow-xs">${slot.icon} ${slot.label} · ${entry.guests || 4}p</span>
@@ -1829,7 +1876,7 @@
                           ` : ""}
                         </div>
                         <div class="px-2 py-1.5 sm:p-2 flex-1 min-h-0 flex flex-col justify-between gap-1">
-                          <div data-action="open-detail" data-id="${rec.id}" class="text-xs font-bold text-slate-800 hover:text-indigo-700 line-clamp-1 sm:line-clamp-3 cursor-pointer leading-tight sm:leading-snug">${escapeHtml(rec.title)}</div>
+                          <div data-action="open-detail" data-id="${rec.id}" data-guests="${entry.guests || 4}" class="text-xs font-bold text-slate-800 hover:text-indigo-700 line-clamp-1 sm:line-clamp-3 cursor-pointer leading-tight sm:leading-snug">${escapeHtml(rec.title)}</div>
                           <div class="flex items-center justify-between gap-1 pt-1 border-t border-slate-100 shrink-0">
                             <button data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="text-[11px] font-semibold text-slate-400 hover:text-indigo-600 whitespace-nowrap">Changer</button>
                             <button data-action="start-cook" data-id="${rec.id}" data-guests="${entry.guests || 4}" title="Cuisiner" aria-label="Cuisiner" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold whitespace-nowrap flex items-center gap-1"><span>👨‍🍳</span><span class="hidden sm:inline">Cuisiner</span></button>
@@ -2250,6 +2297,8 @@
         const isEditing = !!state.modal.editing && canManageRecipes();
         const isFav = isFavoriteRecipe(rec.id);
         const timesCooked = getRecipeCookWindowCounts()[rec.id] || 0;
+        const detailGuests = Number(state.modal.guests) || (rec.servings || TARGET_HOUSEHOLD_SERVINGS);
+        const detailRatio = detailGuests / (rec.servings || TARGET_HOUSEHOLD_SERVINGS);
 
         if (isEditing) {
           const ingLines = (rec.ingredients || []).map((i) => `${formatQty(i.quantity)} ${i.unit || ""} ${i.name}`.replace(/\s+/g, " ").trim()).join("\n");
@@ -2299,9 +2348,17 @@
                   <p class="text-xs sm:text-sm text-slate-500 mt-1">${escapeHtml(rec.subtitle || "")}</p>
                 </div>
                 <div>
-                  <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-700 mb-2">Ingrédients (4 personnes)</h3>
+                  <div class="flex items-center justify-between gap-2 mb-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-700">Ingrédients (${detailGuests} personne${detailGuests > 1 ? "s" : ""})</h3>
+                    <select id="detail-guests-select" class="h-7 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2 text-xs font-bold text-indigo-800">
+                      ${[1, 2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}" ${n === detailGuests ? "selected" : ""}>${n} pers.</option>`).join("")}
+                    </select>
+                  </div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    ${(rec.ingredients || []).map((ing) => `<div class="px-3 py-2 rounded-xl bg-slate-50 flex items-center justify-between text-xs"><span class="font-medium text-slate-700">${escapeHtml(ing.name)}</span><span class="font-bold text-indigo-700">${formatQty(ing.quantity)} ${escapeHtml(ing.unit)}</span></div>`).join("")}
+                    ${(rec.ingredients || []).map((ing) => {
+                      const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, detailRatio);
+                      return `<div class="px-3 py-2 rounded-xl bg-slate-50 flex items-center justify-between text-xs"><span class="font-medium text-slate-700">${escapeHtml(ing.name)}</span><span class="font-bold text-indigo-700">${formatQty(scaled.quantity)} ${escapeHtml(scaled.unit)}</span></div>`;
+                    }).join("")}
                   </div>
                 </div>
                 <div>
@@ -2319,7 +2376,7 @@
                   ` : `
                     <div></div>
                   `}
-                  <button data-action="start-cook" data-id="${rec.id}" data-guests="4" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm">👨‍🍳 Lancer le Mode Cuisine</button>
+                  <button data-action="start-cook" data-id="${rec.id}" data-guests="${detailGuests}" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm">👨‍🍳 Lancer le Mode Cuisine</button>
                 </div>
               </div>
             </div>
@@ -2482,10 +2539,13 @@
         return words.some((w) => hay.includes(w));
       });
       const list = matched.length ? matched : ingredients.slice(0, 4);
-      return list.map((ing) => ({
-        name: ing.name,
-        qtyLabel: `${formatQty((Number(ing.quantity) || 0) * ratio)} ${ing.unit || ""}`.trim()
-      }));
+      return list.map((ing) => {
+        const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio);
+        return {
+          name: ing.name,
+          qtyLabel: `${formatQty(scaled.quantity)} ${scaled.unit || ""}`.trim()
+        };
+      });
     }
 
     function renderCookOverlay() {
@@ -2592,7 +2652,7 @@
             <div id="cook-scroll-root" class="landscape-cook-grid flex-1 min-h-0 overflow-y-auto md:overflow-hidden p-4 sm:p-6 max-w-6xl mx-auto w-full grid ${isLandscape ? "grid-cols-[44%_1fr] gap-3 p-3" : "grid-cols-1 md:grid-cols-3 gap-6"}">
               <div class="landscape-cook-ingredients rounded-2xl bg-slate-900 border border-slate-800 p-4 h-fit md:max-h-full md:overflow-y-auto">
                 <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-400 mb-2.5">Ingrédients (${guests} pers.)</h3>
-                <ul class="space-y-1.5 text-xs sm:text-sm">${(rec.ingredients || []).map((ing) => `<li class="flex items-baseline justify-between gap-1.5 pb-1.5 border-b border-slate-800/80"><span>${escapeHtml(ing.name)}</span><span class="font-bold text-indigo-300 shrink-0">${formatQty((Number(ing.quantity) || 0) * ratio)} ${escapeHtml(ing.unit)}</span></li>`).join("")}</ul>
+                <ul class="space-y-1.5 text-xs sm:text-sm">${(rec.ingredients || []).map((ing) => { const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio); return `<li class="flex items-baseline justify-between gap-1.5 pb-1.5 border-b border-slate-800/80"><span>${escapeHtml(ing.name)}</span><span class="font-bold text-indigo-300 shrink-0">${formatQty(scaled.quantity)} ${escapeHtml(scaled.unit)}</span></li>`; }).join("")}</ul>
               </div>
               <div id="cook-steps-pane" class="landscape-cook-steps md:col-span-2 md:h-full md:overflow-y-auto md:pr-2 space-y-2.5 pb-6">
                 ${steps.map((st, idx) => {
@@ -2872,7 +2932,7 @@
             state.favoriteRecipeIds = current;
             await persistState(true); render();
           } else if (action === "open-detail") {
-            state.modal = { type: "detail", recipeId: el.getAttribute("data-id"), editing: false };
+            state.modal = { type: "detail", recipeId: el.getAttribute("data-id"), editing: false, guests: Number(el.getAttribute("data-guests")) || TARGET_HOUSEHOLD_SERVINGS };
             render();
           } else if (action === "toggle-edit-recipe" && state.modal?.type === "detail") {
             if (!canManageRecipes()) { showToast(`Modification réservée à ${ADMIN_HOUSEHOLD_CODE}.`, "amber"); return; }
@@ -3111,6 +3171,8 @@
       }
       const pickGuests = document.getElementById("pick-meal-guests");
       if (pickGuests && state.modal?.type === "pickMeal") pickGuests.onchange = (e) => { state.modal.guests = Number(e.target.value) || 4; };
+      const detailGuestsSel = document.getElementById("detail-guests-select");
+      if (detailGuestsSel && state.modal?.type === "detail") detailGuestsSel.onchange = (e) => { state.modal.guests = Number(e.target.value) || 4; render(); };
       const recSearch = document.getElementById("recipe-library-search");
       if (recSearch) {
         recSearch.oninput = (e) => { const pos = e.target.selectionStart; state.recipeSearchFilter = e.target.value; render(); const el = document.getElementById("recipe-library-search"); if (el) { el.focus(); el.setSelectionRange(pos, pos); } };
