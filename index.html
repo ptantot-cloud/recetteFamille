@@ -4344,8 +4344,18 @@
       else if (e.target.id === "jump-date-input" && e.target.value) { state.selectedWeekMonday = toIsoDate(getMondayOfDate(e.target.value)); render(); }
       else if (e.target.id === "pick-meal-guests" && state.modal?.type === "pickMeal") { state.modal.guests = Number(e.target.value) || 4; }
       else if (e.target.id === "detail-guests-select" && state.modal?.type === "detail") { state.modal.guests = Number(e.target.value) || 4; render(); }
-      else if (e.target.id === "shop-week1-selector") { state.shoppingWeek1Monday = e.target.value; state.selectedShoppingMealKeys = null; render(); }
-      else if (e.target.id === "shop-week2-selector") { state.shoppingWeek2Monday = e.target.value; state.selectedShoppingMealKeys = null; render(); }
+      else if (e.target.id === "shop-week1-selector") {
+        state.shoppingWeek1Monday = e.target.value;
+        state.shoppingWeek2Monday = toIsoDate(addDaysToIso(e.target.value, 7));
+        state.selectedShoppingMealKeys = null;
+        render();
+      }
+      else if (e.target.id === "shop-week2-selector") {
+        state.shoppingWeek2Monday = e.target.value;
+        state.shoppingWeek1Monday = toIsoDate(addDaysToIso(e.target.value, -7));
+        state.selectedShoppingMealKeys = null;
+        render();
+      }
       else if (e.target.id === "stats-household-filter") { state.statsHouseholdFilter = e.target.value || "ALL"; render(); }
     });
 
