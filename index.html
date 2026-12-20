@@ -1020,7 +1020,7 @@
       const usableW = pageW - margin * 2;
 
       const curPlan = state.weeklyPlans[mondayIso] || {};
-      const plannedCount = Object.values(curPlan).filter((x) => x?.recipeId).length;
+      const plannedCount = Object.values(curPlan).filter((x) => x?.recipeId || x?.customTitle).length;
       const weekLabel = formatWeekLabel(mondayIso);
       const season = getSeasonForWeek(mondayIso);
       const weekEvents = getSpecialEventsForWeek(mondayIso);
@@ -1169,6 +1169,7 @@
           const y = tableTopY + dayHeaderH + 2 + sIdx * (slotH + slotGap);
           const entry = curPlan[`${dIdx}-${slot.key}`];
           const rec = entry?.recipeId ? state.recipes.find((r) => r.id === entry.recipeId) : null;
+          const customTitle = entry?.customTitle ? String(entry.customTitle).trim() : "";
 
           doc.setFillColor(255, 255, 255);
           doc.setDrawColor(203, 213, 225);
@@ -1202,6 +1203,17 @@
               const ingLines = doc.splitTextToSize(toPdfSafeText(ingPreview), colW - 5).slice(0, 3);
               doc.text(ingLines, x + 2.5, y + slotH - 12);
             }
+          } else if (customTitle) {
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(6.6);
+            doc.setTextColor(100, 116, 139);
+            doc.text(toPdfSafeText(`${entry.guests || 4}p · Libre`), x + colW - 2.5, y + 5.3, { align: "right" });
+
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(8.8);
+            doc.setTextColor(headerColor[0], headerColor[1], headerColor[2]);
+            const titleLines = doc.splitTextToSize(toPdfSafeText(customTitle), colW - 5).slice(0, 4);
+            doc.text(titleLines, x + 2.5, y + 14);
           } else {
             doc.setFont("helvetica", "italic");
             doc.setFontSize(7.8);
@@ -2762,7 +2774,7 @@
       const season = getSeasonForWeek(state.selectedWeekMonday);
       const seasonIcons = { Hiver: "❄️", Printemps: "🌸", Été: "☀️", Automne: "🍂" };
       const curPlan = state.weeklyPlans[state.selectedWeekMonday] || {};
-      const plannedCount = Object.values(curPlan).filter((x) => x?.recipeId).length;
+      const plannedCount = Object.values(curPlan).filter((x) => x?.recipeId || x?.customTitle).length;
       const cookCounts = getRecipeCookWindowCounts();
       const isCurrentWeek = state.selectedWeekMonday === CURRENT_MONDAY_ISO;
       const todayIso = toIsoDate(new Date());
@@ -2811,6 +2823,39 @@
                   ${MEAL_SLOTS.map((slot) => {
                     const entry = curPlan[`${dIdx}-${slot.key}`];
                     const rec = entry?.recipeId ? state.recipes.find((r) => r.id === entry.recipeId) : null;
+                    const customTitle = !rec && entry?.customTitle ? String(entry.customTitle).trim() : "";
+                    if (!rec && customTitle) {
+                      const customEmoji = entry?.customEmoji || "🍽️";
+                      return `
+                        <div class="landscape-meal-card h-[158px] sm:h-[196px] w-full rounded-xl border-2 border-amber-200/90 hover:border-amber-400 bg-gradient-to-br from-amber-50/90 via-white to-orange-50/60 shadow-sm overflow-hidden flex flex-col shrink-0 transition">
+                          <div class="landscape-meal-card-img h-20 relative flex items-center justify-center bg-amber-100/60 shrink-0">
+                            ${getCustomMealIconSvg(customTitle, customEmoji, "w-10 h-10 text-amber-600")}
+                            <span class="absolute top-1 left-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-950/60 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${slot.icon} ${slot.label}</span>
+                            <span class="absolute bottom-1 left-1.5 px-1.5 h-5 rounded-md text-[10px] font-bold leading-none border bg-amber-500/90 text-white border-amber-400/50 inline-flex items-center justify-center">Libre</span>
+                            <button type="button" data-action="ask-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" class="absolute top-1 right-1.5 w-6 h-6 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition">✕</button>
+                            ${state.confirmRemoveMeal?.dayIndex === dIdx && state.confirmRemoveMeal?.slotKey === slot.key ? `
+                              <div data-stop-card="1" class="absolute inset-0 bg-slate-950/85 backdrop-blur-2xs flex flex-col items-center justify-center p-2 text-center gap-1.5 z-10 animate-fade">
+                                <span class="text-[11px] font-bold text-white leading-tight">Retirer ce repas ?</span>
+                                <div class="flex items-center gap-1.5">
+                                  <button type="button" data-action="confirm-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold">Retirer</button>
+                                  <button type="button" data-action="cancel-remove-meal" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 text-[11px] font-semibold">Non</button>
+                                </div>
+                              </div>
+                            ` : ""}
+                          </div>
+                          <div class="px-2 py-1.5 sm:p-2 flex-1 min-h-0 flex flex-col justify-between gap-1">
+                            <div class="text-xs sm:text-sm font-extrabold text-amber-950 line-clamp-2 sm:line-clamp-3 leading-tight sm:leading-snug">${escapeHtml(customTitle)}</div>
+                            <div class="flex items-center justify-between gap-1 pt-1 border-t border-amber-100 shrink-0">
+                              <div class="flex items-center gap-1.5">
+                                <button type="button" data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="h-7 px-2 rounded-lg bg-white hover:bg-amber-50 border border-amber-200 hover:border-amber-300 text-[11px] font-semibold text-amber-800 whitespace-nowrap transition">Changer</button>
+                                <button type="button" data-action="reroll-single-meal" data-day="${dIdx}" data-slot="${slot.key}" title="Remplacer par une idée recette" aria-label="Remplacer par une idée recette" class="h-7 w-7 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs flex items-center justify-center hover:scale-105 active:scale-95 transition shrink-0">🎲</button>
+                              </div>
+                              <span class="text-[10px] font-bold text-amber-700/80">${entry.guests || 4}p</span>
+                            </div>
+                          </div>
+                        </div>
+                      `;
+                    }
                     if (!rec) {
                       return `
                         <div class="landscape-meal-card group h-[158px] sm:h-[196px] w-full rounded-xl border border-dashed border-indigo-300/90 hover:border-indigo-500 bg-white/85 hover:bg-indigo-50/70 p-2 sm:p-2.5 text-left shadow-2xs transition flex flex-col justify-between shrink-0">
@@ -3152,7 +3197,7 @@
       if (!state.modal) return "";
 
       if (state.modal.type === "pickMeal") {
-        const { dayIndex, slotKey, search, guests, suggestions, favoritesOnly = false, categoryFilter = "Toutes" } = state.modal;
+        const { dayIndex, slotKey, search, guests, suggestions, favoritesOnly = false, categoryFilter = "Toutes", showCustomMeal = false } = state.modal;
         const slotObj = MEAL_SLOTS.find((s) => s.key === slotKey) || MEAL_SLOTS[0];
         const cookCounts = getRecipeCookWindowCounts();
 
@@ -3201,7 +3246,39 @@
                 <p class="text-xs text-slate-500">8 suggestions (dont jusqu'à 4 favoris) · ≤ 30 min en semaine · saison · variété</p>
               </div>
               <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
-                ${!q && !favoritesOnly && activeCat === "Toutes" && suggestions?.length ? `
+                <div class="rounded-2xl border-2 border-amber-200 bg-gradient-to-br from-amber-50/85 via-orange-50/40 to-white overflow-hidden shadow-xs">
+                  <button type="button" data-action="toggle-custom-meal-panel" class="w-full px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-amber-100/50 transition">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-amber-900">🍽️ Repas sans recette (libre)</span>
+                    <span class="flex items-center gap-2 shrink-0">
+                      <span class="text-[10px] font-semibold text-amber-700 hidden sm:inline">Non ajouté aux courses</span>
+                      <span class="text-xs font-bold text-amber-800">${showCustomMeal ? "▲" : "▼"}</span>
+                    </span>
+                  </button>
+                  ${showCustomMeal ? `
+                    <div class="px-3.5 sm:px-4 pb-3.5 sm:pb-4 pt-1 space-y-2.5 border-t border-amber-200/70">
+                      <div class="flex flex-wrap gap-1.5">
+                        ${[
+                          { label: "Pizza", emoji: "🍕" },
+                          { label: "Gnocchis", emoji: "🥟" },
+                          { label: "Pâtes", emoji: "🍝" },
+                          { label: "Restes", emoji: "♻️" },
+                          { label: "Restaurant", emoji: "🍷" },
+                          { label: "Pique-nique", emoji: "🧺" }
+                        ].map((preset) => `
+                          <button type="button" data-action="assign-custom-meal" data-title="${escapeHtml(preset.label)}" data-emoji="${escapeHtml(preset.emoji)}" class="px-2.5 py-1 rounded-full bg-white hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-bold flex items-center gap-1.5 transition shadow-2xs">
+                            ${getCustomMealIconSvg(preset.label, preset.emoji, "w-3.5 h-3.5 text-amber-600 shrink-0")}<span>${escapeHtml(preset.label)}</span>
+                          </button>
+                        `).join("")}
+                      </div>
+                      <div class="flex items-center gap-2 pt-0.5">
+                        <input id="pick-custom-meal-input" type="text" placeholder="Autre repas libre (ex. Crêpes, Sushi...)" class="flex-1 min-w-0 h-9 rounded-xl border border-amber-200 bg-white px-3 text-xs sm:text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-amber-400" />
+                        <button type="button" data-action="assign-custom-meal-input" class="h-9 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shrink-0 transition">Ajouter</button>
+                      </div>
+                    </div>
+                  ` : ""}
+                </div>
+
+                ${!q && activeCat === "Toutes" && suggestions?.length ? `
                   <div class="rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-violet-50/45 to-white p-3.5 sm:p-4 shadow-xs">
                     <div class="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-indigo-200/70">
                       <div class="flex items-center gap-2">
@@ -3950,6 +4027,95 @@
     // =========================================================================
     // 6. INTERACTIONS & ÉVÉNEMENTS
     // =========================================================================
+    function getCustomMealIconSvg(title, fallbackEmoji = "", cls = "w-5 h-5") {
+      const key = `${String(title || "")} ${String(fallbackEmoji || "")}`.toLowerCase();
+      // Illustrations vectorielles colorées (style Fluent Emoji / UI Fabric) pour les repas sans recette
+      if (/pizza|🍕/.test(key)) {
+        return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M5.5 9.5C11.2 5.2 24.8 5.2 30.5 9.5L28.7 13C23.8 9.4 12.2 9.4 7.3 13L5.5 9.5Z" fill="#D97706" stroke="#92400E" stroke-width="1.2" stroke-linejoin="round"/>
+          <path d="M7.3 13C12.2 9.4 23.8 9.4 28.7 13L18 32.5L7.3 13Z" fill="#FCD34D" stroke="#D97706" stroke-width="1.2" stroke-linejoin="round"/>
+          <circle cx="15" cy="15.5" r="2.6" fill="#DC2626"/>
+          <circle cx="22" cy="16.2" r="2.4" fill="#DC2626"/>
+          <circle cx="18.2" cy="23" r="2.5" fill="#DC2626"/>
+          <circle cx="13.2" cy="20.5" r="1.2" fill="#16A34A"/>
+          <circle cx="21.5" cy="21" r="1.1" fill="#16A34A"/>
+          <circle cx="17.8" cy="12.8" r="1" fill="#FEF3C7"/>
+        </svg>`;
+      }
+      if (/gnocch?i|🥟|🥔/.test(key)) {
+        return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <ellipse cx="18" cy="26.5" rx="13" ry="4.5" fill="#E2E8F0" stroke="#94A3B8" stroke-width="1.2"/>
+          <path d="M6 19.5H30C30 25.5 24.6 29 18 29C11.4 29 6 25.5 6 19.5Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+          <ellipse cx="13" cy="18" rx="4.4" ry="3" fill="#FDE68A" stroke="#D97706" stroke-width="1.1"/>
+          <path d="M11 16.8L15 16.8M10.5 18.2L15.5 18.2M11.2 19.4L14.8 19.4" stroke="#B45309" stroke-width="0.9" stroke-linecap="round"/>
+          <ellipse cx="22.5" cy="17.8" rx="4.6" ry="3.1" fill="#FCD34D" stroke="#D97706" stroke-width="1.1"/>
+          <path d="M20.3 16.6L24.7 16.6M19.8 18L25.2 18M20.5 19.3L24.5 19.3" stroke="#B45309" stroke-width="0.9" stroke-linecap="round"/>
+          <ellipse cx="17.8" cy="14" rx="4.5" ry="3" fill="#FEF08A" stroke="#D97706" stroke-width="1.1"/>
+          <path d="M15.6 12.8L20 12.8M15.1 14.1L20.5 14.1M15.8 15.3L19.8 15.3" stroke="#B45309" stroke-width="0.9" stroke-linecap="round"/>
+          <ellipse cx="18" cy="10.2" rx="1.6" ry="1" fill="#16A34A" transform="rotate(-25 18 10.2)"/>
+          <ellipse cx="21" cy="11.2" rx="1.4" ry="0.9" fill="#22C55E" transform="rotate(20 21 11.2)"/>
+        </svg>`;
+      }
+      if (/p[âa]te|spaghetti|tagliatelle|penne|carbonara|bolognaise|🍝|🍜/.test(key)) {
+        return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M4.5 21.5H31.5C31.5 27.5 25.5 31.5 18 31.5C10.5 31.5 4.5 27.5 4.5 21.5Z" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+          <path d="M7.5 21.5C7.5 15.5 12.2 12.5 18 12.5C23.8 12.5 28.5 15.5 28.5 21.5H7.5Z" fill="#FBBF24" stroke="#D97706" stroke-width="1.1"/>
+          <path d="M9.5 19.5C12.5 16.5 23.5 16.5 26.5 19.5" stroke="#FEF3C7" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M11 16.8C14 14.5 22 14.5 25 16.8" stroke="#B45309" stroke-width="1.2" stroke-linecap="round"/>
+          <ellipse cx="18" cy="16.2" rx="6.5" ry="2.6" fill="#DC2626"/>
+          <circle cx="15.5" cy="16" r="1.4" fill="#991B1B"/>
+          <circle cx="20.4" cy="16.4" r="1.2" fill="#991B1B"/>
+          <ellipse cx="18" cy="13.5" rx="2" ry="1.1" fill="#16A34A" transform="rotate(-18 18 13.5)"/>
+          <path d="M23.5 14L30.5 6.5" stroke="#64748B" stroke-width="2" stroke-linecap="round"/>
+          <path d="M21.8 12.8L24.8 15.5" stroke="#64748B" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>`;
+      }
+      if (/reste|♻/.test(key)) {
+        return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect x="6" y="13.5" width="24" height="14.5" rx="4" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.3"/>
+          <rect x="5" y="11" width="26" height="4.5" rx="2.2" fill="#0EA5E9" stroke="#0369A1" stroke-width="1.2"/>
+          <circle cx="14.5" cy="21" r="2.6" fill="#FB923C"/>
+          <circle cx="21" cy="20.2" r="2.8" fill="#22C55E"/>
+          <circle cx="18" cy="23.2" r="2.2" fill="#FACC15"/>
+        </svg>`;
+      }
+      if (/resto|restaurant|🍷/.test(key)) {
+        return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <circle cx="18" cy="19" r="11" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.4"/>
+          <circle cx="18" cy="19" r="7.5" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+          <path d="M5.5 8V15C5.5 16.7 6.8 18 8.5 18C10.2 18 11.5 16.7 11.5 15V8" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M8.5 8V29" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M27.5 8C25.2 8 23.5 10.5 23.5 14C23.5 16.4 24.6 18.2 26.2 18.7V29" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>`;
+      }
+      if (/pique[- ]?nique|🧺/.test(key)) {
+        return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M10.5 15.5L18 6.5L25.5 15.5" stroke="#92400E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M5.5 15.5H30.5L27.8 27.5C27.5 28.9 26.2 29.8 24.8 29.8H11.2C9.8 29.8 8.5 28.9 8.2 27.5L5.5 15.5Z" fill="#D97706" stroke="#92400E" stroke-width="1.3"/>
+          <path d="M5.5 15.5H30.5V19H5.5V15.5Z" fill="#EF4444" opacity="0.9"/>
+          <path d="M12.5 19V29.5M18 19V29.5M23.5 19V29.5" stroke="#92400E" stroke-width="1.2" opacity="0.6"/>
+        </svg>`;
+      }
+      return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <circle cx="18" cy="18" r="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/>
+        <circle cx="18" cy="18" r="8" fill="#FEF3C7" stroke="#F59E0B" stroke-width="1.2"/>
+      </svg>`;
+    }
+
+    function getCustomMealImage(title) {
+      const lower = String(title || "").toLowerCase();
+      if (/pizza/.test(lower)) return "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=600&q=80";
+      if (/gnocch?i/.test(lower)) return "https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=600&q=80";
+      if (/p[âa]te|spaghetti|tagliatelle|penne|carbonara|bolognaise/.test(lower)) return "https://images.unsplash.com/photo-1621996346565-e3dbc646d9a9?auto=format&fit=crop&w=600&q=80";
+      if (/reste/.test(lower)) return "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80";
+      if (/resto|restaurant/.test(lower)) return "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=600&q=80";
+      if (/pique[- ]?nique/.test(lower)) return "https://images.unsplash.com/photo-1526318896980-cf78c088247c?auto=format&fit=crop&w=600&q=80";
+      if (/sushi|maki/.test(lower)) return "https://images.unsplash.com/photo-1579871494447-9811cf80d66c?auto=format&fit=crop&w=600&q=80";
+      if (/burger/.test(lower)) return "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=600&q=80";
+      if (/cr[êe]pe|galette/.test(lower)) return "https://images.unsplash.com/photo-1519676867240-f03562e64548?auto=format&fit=crop&w=600&q=80";
+      return "";
+    }
+
     function handleAction(action, el) {
       if (action === "nav-tab") {
         state.activeTab = el.dataset.tab;
@@ -4021,6 +4187,9 @@
         const { dayIndex, slotKey, suggestions } = state.modal;
         state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey, new Set((suggestions || []).map((s) => s.recipe.id)));
         render();
+      } else if (action === "toggle-custom-meal-panel" && state.modal?.type === "pickMeal") {
+        state.modal.showCustomMeal = !state.modal.showCustomMeal;
+        render();
       } else if (action === "toggle-pick-meal-fav-switch" && state.modal?.type === "pickMeal") {
         state.modal.favoritesOnly = !state.modal.favoritesOnly;
         render();
@@ -4036,6 +4205,38 @@
         state.modal = null;
         persistState(true);
         showToast("Repas ajouté au planning !");
+      } else if (action === "assign-custom-meal" && state.modal?.type === "pickMeal") {
+        const customTitle = String(el.dataset.title || "").trim();
+        const customEmoji = String(el.dataset.emoji || "🍽️").trim();
+        const customImage = String(el.dataset.image || getCustomMealImage(customTitle) || "").trim();
+        if (!customTitle) return;
+        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
+        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
+          customTitle,
+          customEmoji,
+          customImage,
+          guests: state.modal.guests || 4
+        };
+        state.modal = null;
+        persistState(true);
+        showToast(`${customTitle} ajouté au planning !`);
+      } else if (action === "assign-custom-meal-input" && state.modal?.type === "pickMeal") {
+        const inputEl = document.getElementById("pick-custom-meal-input");
+        const customTitle = String(inputEl?.value || "").trim();
+        if (!customTitle) { showToast("Saisissez un nom de repas libre.", "amber"); return; }
+        const lower = customTitle.toLowerCase();
+        const customEmoji = /pizza/.test(lower) ? "🍕" : /gnocch?i/.test(lower) ? "🥟" : /p[âa]te|spaghetti|tagliatelle|penne/.test(lower) ? "🍝" : /reste/.test(lower) ? "♻️" : /resto|restaurant/.test(lower) ? "🍷" : /sushi|maki/.test(lower) ? "🍣" : /burger/.test(lower) ? "🍔" : /cr[êe]pe|galette/.test(lower) ? "🥞" : "🍽️";
+        const customImage = getCustomMealImage(customTitle);
+        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
+        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
+          customTitle,
+          customEmoji,
+          customImage,
+          guests: state.modal.guests || 4
+        };
+        state.modal = null;
+        persistState(true);
+        showToast(`${customTitle} ajouté au planning !`);
       } else if (action === "ask-remove-meal") {
         state.confirmRemoveMeal = { dayIndex: Number(el.dataset.day), slotKey: el.dataset.slot };
         render();
