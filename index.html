@@ -4373,6 +4373,30 @@
       }
     }, { passive: true });
 
+    // Navigation tactile (swipe gauche/droite) sur le Planning (semaine précédente / suivante)
+    let planningSwipeStartX = null;
+    let planningSwipeStartY = null;
+    document.addEventListener("touchstart", (e) => {
+      if (state.activeTab !== "planning" || state.modal || state.cookOverlay || state.storeOverlay || state.specialEventPopup) return;
+      if (!e.target.closest("#planning-section")) return;
+      const t = e.touches && e.touches[0];
+      if (!t) return;
+      planningSwipeStartX = t.clientX;
+      planningSwipeStartY = t.clientY;
+    }, { passive: true });
+    document.addEventListener("touchend", (e) => {
+      if (planningSwipeStartX === null || state.activeTab !== "planning" || state.modal || state.cookOverlay || state.storeOverlay || state.specialEventPopup) return;
+      const t = e.changedTouches && e.changedTouches[0];
+      const dx = t ? t.clientX - planningSwipeStartX : 0;
+      const dy = t ? t.clientY - planningSwipeStartY : 0;
+      planningSwipeStartX = null;
+      planningSwipeStartY = null;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        if (dx < 0) handleAction("next-week", document.body);
+        else handleAction("prev-week", document.body);
+      }
+    }, { passive: true });
+
     window.addEventListener("resize", () => {
       const next = detectMobileLandscape();
       if (next !== state.isMobileLandscape) { state.isMobileLandscape = next; render(); }
