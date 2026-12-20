@@ -4173,6 +4173,9 @@
     function handleAction(action, el) {
       if (action === "nav-tab") {
         state.activeTab = el.dataset.tab;
+        if (state.activeTab === "planning") {
+          state.selectedWeekMonday = CURRENT_MONDAY_ISO;
+        }
         trackUsageEvent("tab_view", { tab: state.activeTab });
         render();
         if (state.activeTab === "planning") scrollToTodayCard("smooth");
