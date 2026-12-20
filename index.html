@@ -1429,8 +1429,8 @@
       const counts = {};
       const now = new Date();
       now.setHours(12, 0, 0, 0);
-      const minDate = new Date(now); minDate.setMonth(minDate.getMonth() - 1);
-      const maxDate = new Date(now); maxDate.setDate(maxDate.getDate() + 28);
+      const minDate = new Date(now); minDate.setDate(minDate.getDate() - 28);
+      const maxDate = new Date(now); maxDate.setDate(maxDate.getDate() + 14);
 
       Object.entries(state.weeklyPlans || {}).forEach(([mondayIso, plan]) => {
         if (!plan || typeof plan !== "object") return;
@@ -1445,6 +1445,31 @@
         });
       });
       return counts;
+    }
+
+    function getRecipeRecentAndUpcomingSets() {
+      const past4Weeks = new Set();
+      const next2Weeks = new Set();
+      const now = new Date();
+      now.setHours(12, 0, 0, 0);
+      const pastCutoff = new Date(now); pastCutoff.setDate(pastCutoff.getDate() - 28);
+      const futureCutoff = new Date(now); futureCutoff.setDate(futureCutoff.getDate() + 14);
+
+      Object.entries(state.weeklyPlans || {}).forEach(([mondayIso, plan]) => {
+        if (!plan || typeof plan !== "object") return;
+        Object.entries(plan).forEach(([slotKey, entry]) => {
+          if (!entry?.recipeId) return;
+          const dayIdx = Number(slotKey.split("-")[0]);
+          if (Number.isNaN(dayIdx)) return;
+          const mealDate = addDaysToIso(mondayIso, dayIdx);
+          if (mealDate >= pastCutoff && mealDate <= now) {
+            past4Weeks.add(entry.recipeId);
+          } else if (mealDate > now && mealDate <= futureCutoff) {
+            next2Weeks.add(entry.recipeId);
+          }
+        });
+      });
+      return { past4Weeks, next2Weeks };
     }
 
     const CURRENT_MONDAY_ISO = toIsoDate(getMondayOfDate(new Date()));
@@ -1584,6 +1609,7 @@
       const isFav = isFavoriteRecipe(recipe.id);
       const counts = cookCountsMap || getRecipeCookWindowCounts();
       const timesCooked = counts[recipe.id] || 0;
+      const { past4Weeks, next2Weeks } = getRecipeRecentAndUpcomingSets();
       const isWeekday = dayIndex >= 0 && dayIndex <= 4;
       const prep = Number(recipe.prepTime) || 30;
 
@@ -1592,6 +1618,8 @@
 
       if (isFav) { score += 24; reasons.push("⭐ Favori"); }
       if (timesCooked === 0) score += 18;
+      if (past4Weeks.has(recipe.id)) score -= 45;
+      if (next2Weeks.has(recipe.id)) score -= 50;
       if (cats.includes(season.toLowerCase())) { score += 32; reasons.push(`Saison (${season})`); }
       const matchedVeggies = idf.veggies.filter((v) => fullText.includes(v));
       if (matchedVeggies.length > 0) score += Math.min(36, matchedVeggies.length * 18);
@@ -4050,6 +4078,9 @@
     // =========================================================================
     // 6. INTERACTIONS & ÉVÉNEMENTS
     // =========================================================================
+    const recentRerollHistory = [];
+    const MAX_REROLL_HISTORY = 20;
+
     function getCustomMealIconSvg(title, fallbackEmoji = "", cls = "w-5 h-5") {
       const key = `${String(title || "")} ${String(fallbackEmoji || "")}`.toLowerCase();
       // Illustrations vectorielles colorées (style Fluent Emoji / UI Fabric) pour les repas sans recette
@@ -4185,13 +4216,35 @@
         const existingEntry = curPlan[`${dayIndex}-${slotKey}`];
         const currentId = existingEntry?.recipeId;
         const guests = existingEntry?.guests || TARGET_HOUSEHOLD_SERVINGS;
-        const exclude = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
-        if (currentId) exclude.add(currentId);
-        const sugg = buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey, exclude);
-        const candidates = sugg.map((s) => s.recipe).filter((r) => r && r.id !== currentId);
-        const pickPool = candidates.length ? candidates : state.recipes.filter((r) => r.id !== currentId);
+        const plannedInWeek = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
+        if (currentId) plannedInWeek.add(currentId);
+        const recentSet = new Set(recentRerollHistory);
+        const { past4Weeks, next2Weeks } = getRecipeRecentAndUpcomingSets();
+
+        // 1. On privilégie les recettes ni planifiées cette semaine, ni tirées récemment, ni faites/prévues (-4 sem / +2 sem)
+        let pickPool = state.recipes.filter(
+          (r) => r && !plannedInWeek.has(r.id) && !recentSet.has(r.id) && !past4Weeks.has(r.id) && !next2Weeks.has(r.id)
+        );
+        // 2. Si vide, on relâche l'historique de tirage récent
+        if (!pickPool.length) {
+          recentRerollHistory.length = 0;
+          pickPool = state.recipes.filter(
+            (r) => r && !plannedInWeek.has(r.id) && !past4Weeks.has(r.id) && !next2Weeks.has(r.id)
+          );
+        }
+        // 3. Si encore vide, on évite seulement la semaine en cours (tirage pondéré négativement)
+        if (!pickPool.length) {
+          pickPool = state.recipes.filter((r) => r && !plannedInWeek.has(r.id));
+        }
+        // 4. Ultime repli
+        if (!pickPool.length) {
+          pickPool = state.recipes.filter((r) => r && r.id !== currentId);
+        }
+
         const pick = pickPool.length ? pickPool[Math.floor(Math.random() * pickPool.length)] : state.recipes[0];
         if (pick) {
+          recentRerollHistory.push(pick.id);
+          if (recentRerollHistory.length > MAX_REROLL_HISTORY) recentRerollHistory.shift();
           curPlan[`${dayIndex}-${slotKey}`] = { recipeId: pick.id, guests };
           persistState(true);
           showToast(`🎲 ${pick.title}`);
