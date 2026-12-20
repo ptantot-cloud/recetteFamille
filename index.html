@@ -46,7 +46,6 @@
       backdrop-filter: blur(10px);
     }
 
-    /* Vue fiche cuisine : chaque étape tient dans l'écran sans scroll */
     .cook-fiche-stage {
       touch-action: pan-y;
     }
@@ -122,6 +121,14 @@
     const MEAL_SLOTS = [
       { key: "lunch", label: "Midi", icon: "☀️" },
       { key: "dinner", label: "Soir", icon: "🌙" }
+    ];
+    const FREE_MEAL_PRESETS = [
+      { key: "pizza", label: "Pizza", icon: "🍕" },
+      { key: "gnocchis", label: "Gnocchis", icon: "🥔" },
+      { key: "pates", label: "Pâtes", icon: "🍝" },
+      { key: "restes", label: "Restes", icon: "🥡" },
+      { key: "restaurant", label: "Restaurant", icon: "🍽️" },
+      { key: "pique-nique", label: "Pique-nique", icon: "🧺" }
     ];
     const AISLE_ORDER = [
       "Fruits & Légumes", "Boucherie & Poissonnerie", "Crèmerie & Œufs",
@@ -1020,7 +1027,7 @@
       const usableW = pageW - margin * 2;
 
       const curPlan = state.weeklyPlans[mondayIso] || {};
-      const plannedCount = Object.values(curPlan).filter((x) => x?.recipeId).length;
+      const plannedCount = Object.values(curPlan).filter((x) => x?.recipeId || x?.freeMeal).length;
       const weekLabel = formatWeekLabel(mondayIso);
       const season = getSeasonForWeek(mondayIso);
       const weekEvents = getSpecialEventsForWeek(mondayIso);
@@ -1168,7 +1175,6 @@
         MEAL_SLOTS.forEach((slot, sIdx) => {
           const y = tableTopY + dayHeaderH + 2 + sIdx * (slotH + slotGap);
           const entry = curPlan[`${dIdx}-${slot.key}`];
-          const rec = entry?.recipeId ? state.recipes.find((r) => r.id === entry.recipeId) : null;
 
           doc.setFillColor(255, 255, 255);
           doc.setDrawColor(203, 213, 225);
@@ -1182,31 +1188,43 @@
           doc.setTextColor(255, 255, 255);
           doc.text(toPdfSafeText(slot.label.toUpperCase()), x + 10, y + 5.3, { align: "center" });
 
-          if (rec) {
+          if (entry?.freeMeal) {
             doc.setFont("helvetica", "bold");
-            doc.setFontSize(6.6);
-            doc.setTextColor(100, 116, 139);
-            doc.text(toPdfSafeText(`${entry.guests || 4}p · ${rec.prepTime || 30}m`), x + colW - 2.5, y + 5.3, { align: "right" });
-
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(8.2);
-            doc.setTextColor(15, 23, 42);
-            const titleLines = doc.splitTextToSize(toPdfSafeText(rec.title), colW - 5).slice(0, 4);
-            doc.text(titleLines, x + 2.5, y + 12.2);
-
-            const ingPreview = (rec.ingredients || []).slice(0, 4).map((i) => i.name).join(", ");
-            if (ingPreview) {
-              doc.setFont("helvetica", "normal");
-              doc.setFontSize(6.5);
-              doc.setTextColor(100, 116, 139);
-              const ingLines = doc.splitTextToSize(toPdfSafeText(ingPreview), colW - 5).slice(0, 3);
-              doc.text(ingLines, x + 2.5, y + slotH - 12);
-            }
+            doc.setFontSize(6.4);
+            doc.setTextColor(79, 70, 229);
+            doc.text("REPAS LIBRE", x + colW - 2.5, y + 5.3, { align: "right" });
+            doc.setFontSize(8.8);
+            doc.setTextColor(49, 46, 129);
+            const freeLines = doc.splitTextToSize(toPdfSafeText(entry.freeMeal.label), colW - 5).slice(0, 4);
+            doc.text(freeLines, x + 2.5, y + 14);
           } else {
-            doc.setFont("helvetica", "italic");
-            doc.setFontSize(7.8);
-            doc.setTextColor(148, 163, 184);
-            doc.text("Libre", x + colW / 2, y + slotH / 2 + 1.5, { align: "center" });
+            const rec = entry?.recipeId ? state.recipes.find((r) => r.id === entry.recipeId) : null;
+            if (rec) {
+              doc.setFont("helvetica", "bold");
+              doc.setFontSize(6.6);
+              doc.setTextColor(100, 116, 139);
+              doc.text(toPdfSafeText(`${entry.guests || 4}p · ${rec.prepTime || 30}m`), x + colW - 2.5, y + 5.3, { align: "right" });
+
+              doc.setFont("helvetica", "bold");
+              doc.setFontSize(8.2);
+              doc.setTextColor(15, 23, 42);
+              const titleLines = doc.splitTextToSize(toPdfSafeText(rec.title), colW - 5).slice(0, 4);
+              doc.text(titleLines, x + 2.5, y + 12.2);
+
+              const ingPreview = (rec.ingredients || []).slice(0, 4).map((i) => i.name).join(", ");
+              if (ingPreview) {
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(6.5);
+                doc.setTextColor(100, 116, 139);
+                const ingLines = doc.splitTextToSize(toPdfSafeText(ingPreview), colW - 5).slice(0, 3);
+                doc.text(ingLines, x + 2.5, y + slotH - 12);
+              }
+            } else {
+              doc.setFont("helvetica", "italic");
+              doc.setFontSize(7.8);
+              doc.setTextColor(148, 163, 184);
+              doc.text("Libre", x + colW / 2, y + slotH / 2 + 1.5, { align: "center" });
+            }
           }
 
           if (sIdx === 0 && dayEvents.length > 0) {
@@ -1506,6 +1524,7 @@
       statsPeriod: "all",
       statsHouseholdFilter: "ALL",
       statsViewMode: "overview",
+      statsDetailTab: "planning",
       usageStats: {
         sessions: 0,
         tabViews: { planning: 0, recipes: 0, shopping: 0 },
@@ -1514,6 +1533,8 @@
         storeModeOpens: 0,
         shoppingGenerations: 0,
         autofillRuns: 0,
+        rerollRuns: 0,
+        freeMealsAdded: 0,
         pdfExports: 0,
         totalEvents: 0,
         lastSeenAt: null,
@@ -1663,8 +1684,6 @@
     let activeConnectedHousehold = null, isApplyingRemoteSnapshot = false;
     let lastLocalMutationAt = 0, lastLocalCatalogMutationAt = 0;
 
-    // Découpage automatique du catalogue en lots (shards) Firestore
-    // pour supporter 1000+ recettes sans jamais atteindre la limite de 1 Mo/document.
     const CATALOG_SHARD_SIZE = 120;
 
     async function saveCatalogShardedToFirestore(recipesArray) {
@@ -1673,7 +1692,6 @@
       const safeRecipes = Array.isArray(recipesArray) ? recipesArray : [];
       const shardCount = Math.max(1, Math.ceil(safeRecipes.length / CATALOG_SHARD_SIZE));
 
-      // Lecture de l'ancien nombre de shards pour nettoyer les éventuels shards devenus inutiles
       const catalogRef = doc(fbDb, "popote_global", "catalog");
       let prevShardCount = 0;
       try {
@@ -1697,7 +1715,6 @@
       }
       await Promise.all(writes);
 
-      // Suppression des anciens shards excédentaires si le catalogue a rétréci
       if (prevShardCount > shardCount) {
         const deletes = [];
         for (let i = shardCount; i < prevShardCount; i++) {
@@ -1706,7 +1723,6 @@
         await Promise.all(deletes);
       }
 
-      // Mise à jour du document maître (sans le gros tableau recipes)
       await setDoc(catalogRef, {
         sharded: true,
         shardCount,
@@ -1721,7 +1737,6 @@
       const { doc, getDoc } = window.__FB_SDK__;
       const meta = catalogData || {};
 
-      // Mode sharded (nouveau format 1000+ recettes)
       if (meta.sharded && Number(meta.shardCount) > 0) {
         const count = Number(meta.shardCount);
         const snaps = await Promise.all(
@@ -1737,7 +1752,6 @@
         return merged;
       }
 
-      // Rétrocompatibilité avec l'ancien format mono-document
       return Array.isArray(meta.recipes) ? meta.recipes : [];
     }
 
@@ -1883,10 +1897,6 @@
     }
 
     // =========================================================================
-    // MODULE D'ADMINISTRATION DES FOYERS (RÉSERVÉ À FAMILLE-TANTOT)
-    // =========================================================================
-
-    // =========================================================================
     // MODULE STATISTIQUES PAR PÉRIODE (JOUR / SEMAINE / MOIS) & PAR FOYER
     // =========================================================================
     const STATS_STORAGE_KEY = "popote_usage_stats_v1";
@@ -1900,6 +1910,8 @@
         storeModeOpens: 0,
         shoppingGenerations: 0,
         autofillRuns: 0,
+        rerollRuns: 0,
+        freeMealsAdded: 0,
         pdfExports: 0,
         totalEvents: 0,
         lastSeenAt: null,
@@ -1918,6 +1930,8 @@
         storeModeOpens: 0,
         shoppingGenerations: 0,
         autofillRuns: 0,
+        rerollRuns: 0,
+        freeMealsAdded: 0,
         pdfExports: 0,
         totalEvents: 0,
         lastSeenAt: null
@@ -1938,6 +1952,8 @@
       base.storeModeOpens = Number(raw.storeModeOpens) || 0;
       base.shoppingGenerations = Number(raw.shoppingGenerations) || 0;
       base.autofillRuns = Number(raw.autofillRuns) || 0;
+      base.rerollRuns = Number(raw.rerollRuns) || 0;
+      base.freeMealsAdded = Number(raw.freeMealsAdded) || 0;
       base.pdfExports = Number(raw.pdfExports) || 0;
       base.totalEvents = Number(raw.totalEvents) || 0;
       base.lastSeenAt = raw.lastSeenAt || null;
@@ -1959,6 +1975,8 @@
           b.storeModeOpens = Number(v.storeModeOpens) || 0;
           b.shoppingGenerations = Number(v.shoppingGenerations) || 0;
           b.autofillRuns = Number(v.autofillRuns) || 0;
+          b.rerollRuns = Number(v.rerollRuns) || 0;
+          b.freeMealsAdded = Number(v.freeMealsAdded) || 0;
           b.pdfExports = Number(v.pdfExports) || 0;
           b.totalEvents = Number(v.totalEvents) || 0;
           b.lastSeenAt = v.lastSeenAt || null;
@@ -2002,6 +2020,8 @@
       else if (eventName === "store_open") bucket.storeModeOpens += 1;
       else if (eventName === "shopping_generate") bucket.shoppingGenerations += 1;
       else if (eventName === "autofill") bucket.autofillRuns += 1;
+      else if (eventName === "reroll") bucket.rerollRuns = (Number(bucket.rerollRuns) || 0) + 1;
+      else if (eventName === "free_meal") bucket.freeMealsAdded = (Number(bucket.freeMealsAdded) || 0) + 1;
       else if (eventName === "pdf_export") bucket.pdfExports += 1;
     }
 
@@ -2098,6 +2118,8 @@
         out.storeModeOpens += b.storeModeOpens || 0;
         out.shoppingGenerations += b.shoppingGenerations || 0;
         out.autofillRuns += b.autofillRuns || 0;
+        out.rerollRuns += b.rerollRuns || 0;
+        out.freeMealsAdded += b.freeMealsAdded || 0;
         out.pdfExports += b.pdfExports || 0;
         out.totalEvents += b.totalEvents || 0;
         if (b.lastSeenAt && (!out.lastSeenAt || b.lastSeenAt > out.lastSeenAt)) out.lastSeenAt = b.lastSeenAt;
@@ -2149,7 +2171,7 @@
 
     function exportAdminStatsCsv(householdsList, period) {
       const rows = [
-        ["Foyer", "Periode", "Sessions", "Vues Planning", "Vues Recettes", "Vues Courses", "Fiches ouvertes", "Mode Cuisine", "Mode Magasin", "Listes generees", "Remplissages auto", "Exports PDF", "Total actions", "Repas planifies", "Favoris", "Derniere activite"]
+        ["Foyer", "Periode", "Sessions", "Vues Planning", "Vues Recettes", "Vues Courses", "Fiches ouvertes", "Mode Cuisine", "Mode Magasin", "Listes generees", "Remplissages auto", "Relances", "Repas libres", "Exports PDF", "Total actions", "Repas planifies", "Favoris", "Derniere activite"]
       ];
       householdsList.forEach((h) => {
         const s = getFilteredStatsForHousehold(h.rawUsageStats, period);
@@ -2165,6 +2187,8 @@
           s.storeModeOpens,
           s.shoppingGenerations,
           s.autofillRuns,
+          s.rerollRuns,
+          s.freeMealsAdded,
           s.pdfExports,
           s.totalEvents,
           h.plansCount,
@@ -2203,7 +2227,7 @@
         snap.forEach((d) => {
           const data = d.data() || {};
           const plansCount = Object.keys(data.weeklyPlans || {}).reduce((acc, w) => {
-            return acc + Object.values(data.weeklyPlans[w] || {}).filter((x) => x?.recipeId).length;
+            return acc + Object.values(data.weeklyPlans[w] || {}).filter((x) => x?.recipeId || x?.freeMeal).length;
           }, 0);
           list.push({
             code: d.id,
@@ -2423,7 +2447,6 @@
           const merged = mergeUniqueRecipes(globalRecipes, legacyHouseholdRecipes);
           if (merged.length > globalRecipes.length) { activeRecipes = merged; shouldWriteCatalog = true; }
         } else if (!catalogData.sharded && globalRecipes.length > 0) {
-          // Migration automatique douce de l'ancien format mono-document vers les shards
           shouldWriteCatalog = true;
         }
 
@@ -2752,7 +2775,7 @@
       const season = getSeasonForWeek(state.selectedWeekMonday);
       const seasonIcons = { Hiver: "❄️", Printemps: "🌸", Été: "☀️", Automne: "🍂" };
       const curPlan = state.weeklyPlans[state.selectedWeekMonday] || {};
-      const plannedCount = Object.values(curPlan).filter((x) => x?.recipeId).length;
+      const plannedCount = Object.values(curPlan).filter((x) => x?.recipeId || x?.freeMeal).length;
       const cookCounts = getRecipeCookWindowCounts();
       const isCurrentWeek = state.selectedWeekMonday === CURRENT_MONDAY_ISO;
       const todayIso = toIsoDate(new Date());
@@ -2800,6 +2823,37 @@
                   </div>
                   ${MEAL_SLOTS.map((slot) => {
                     const entry = curPlan[`${dIdx}-${slot.key}`];
+                    if (entry?.freeMeal) {
+                      const preset = FREE_MEAL_PRESETS.find((p) => p.label.toLowerCase() === String(entry.freeMeal.label || "").toLowerCase());
+                      const icon = entry.freeMeal.icon || preset?.icon || "🍽️";
+                      return `
+                        <div class="landscape-meal-card h-[158px] sm:h-[196px] w-full rounded-xl border border-indigo-200 hover:border-indigo-400 bg-white shadow-sm overflow-hidden flex flex-col shrink-0 transition">
+                          <div class="landscape-meal-card-img h-20 relative bg-gradient-to-br from-indigo-50 via-violet-50 to-indigo-100/70 flex items-center justify-center shrink-0">
+                            <span class="absolute top-1 left-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-950/60 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${slot.icon} ${slot.label}</span>
+                            <span class="text-4xl select-none">${icon}</span>
+                            <button type="button" data-action="ask-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" class="absolute top-1 right-1.5 w-6 h-6 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white text-xs flex items-center justify-center transition">✕</button>
+                            ${state.confirmRemoveMeal?.dayIndex === dIdx && state.confirmRemoveMeal?.slotKey === slot.key ? `
+                              <div data-stop-card="1" class="absolute inset-0 bg-slate-950/85 backdrop-blur-2xs flex flex-col items-center justify-center p-2 text-center gap-1.5 z-10 animate-fade">
+                                <span class="text-[11px] font-bold text-white leading-tight">Retirer ce repas ?</span>
+                                <div class="flex items-center gap-1.5">
+                                  <button type="button" data-action="confirm-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold">Retirer</button>
+                                  <button type="button" data-action="cancel-remove-meal" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 text-[11px] font-semibold">Non</button>
+                                </div>
+                              </div>
+                            ` : ""}
+                          </div>
+                          <div class="px-2 py-1.5 sm:p-2 flex-1 min-h-0 flex flex-col justify-between gap-1">
+                            <div>
+                              <span class="inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9px] font-extrabold uppercase tracking-wider mb-0.5">Repas libre</span>
+                              <div class="text-xs font-bold text-slate-800 line-clamp-2 leading-tight sm:leading-snug">${escapeHtml(entry.freeMeal.label)}</div>
+                            </div>
+                            <div class="flex items-center justify-end pt-1 border-t border-slate-100 shrink-0">
+                              <button type="button" data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" data-open-free="1" class="h-7 px-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[11px] font-semibold text-indigo-700 whitespace-nowrap transition">Modifier</button>
+                            </div>
+                          </div>
+                        </div>
+                      `;
+                    }
                     const rec = entry?.recipeId ? state.recipes.find((r) => r.id === entry.recipeId) : null;
                     if (!rec) {
                       return `
@@ -2874,7 +2928,6 @@
       const activeCat = categories.includes(state.recipeCategoryFilter) ? state.recipeCategoryFilter : "Toutes";
       state.recipeCategoryFilter = activeCat;
 
-      // Compteurs calculés sur la globalité du catalogue (scopeRecipes)
       const categoryCounts = { Toutes: scopeRecipes.length };
       scopeRecipes.forEach((r) => {
         getRecipeEffectiveCategories(r).forEach((c) => {
@@ -3142,7 +3195,7 @@
       if (!state.modal) return "";
 
       if (state.modal.type === "pickMeal") {
-        const { dayIndex, slotKey, search, guests, suggestions, favoritesOnly = false, categoryFilter = "Toutes" } = state.modal;
+        const { dayIndex, slotKey, search, guests, suggestions, favoritesOnly = false, categoryFilter = "Toutes", freeExpanded = false, freeText = "" } = state.modal;
         const slotObj = MEAL_SLOTS.find((s) => s.key === slotKey) || MEAL_SLOTS[0];
         const cookCounts = getRecipeCookWindowCounts();
 
@@ -3191,6 +3244,27 @@
                 <p class="text-xs text-slate-500">8 suggestions (dont jusqu'à 4 favoris) · ≤ 30 min en semaine · saison · variété</p>
               </div>
               <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
+                <div class="rounded-2xl border border-indigo-200 bg-indigo-50/40 overflow-hidden">
+                  <button type="button" data-action="toggle-free-meal-panel" class="w-full px-4 py-3 flex items-center justify-between text-left font-extrabold text-sm text-indigo-900 hover:bg-indigo-50 transition">
+                    <span>🍽️ Repas libre</span>
+                    <span class="text-xs font-bold text-indigo-600">${freeExpanded ? "▲ Réduire" : "▼ Ouvrir"}</span>
+                  </button>
+                  ${freeExpanded ? `
+                    <div class="p-4 pt-3 border-t border-indigo-100 bg-white space-y-3">
+                      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        ${FREE_MEAL_PRESETS.map((p) => `
+                          <button type="button" data-action="assign-free-meal" data-label="${escapeHtml(p.label)}" data-icon="${p.icon}" class="h-10 px-3 rounded-xl border border-indigo-200 bg-indigo-50/60 hover:bg-indigo-100 text-indigo-900 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                            <span>${p.icon}</span><span>${escapeHtml(p.label)}</span>
+                          </button>
+                        `).join("")}
+                      </div>
+                      <div class="flex gap-2">
+                        <input id="free-meal-text-input" type="text" value="${escapeHtml(freeText)}" placeholder="Ou saisir un repas libre..." class="flex-1 h-10 rounded-xl border border-indigo-200 px-3 text-sm focus:outline-none focus:border-indigo-500" />
+                        <button type="button" data-action="assign-custom-free-meal" class="h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs font-bold">Valider</button>
+                      </div>
+                    </div>
+                  ` : ""}
+                </div>
                 ${!q && !favoritesOnly && activeCat === "Toutes" && suggestions?.length ? `
                   <div class="rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-violet-50/45 to-white p-3.5 sm:p-4 shadow-xs">
                     <div class="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-indigo-200/70">
@@ -3327,53 +3401,69 @@
         return `
           <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
             <div class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-              <div class="landscape-detail-hero relative h-52 bg-slate-100 shrink-0">
-                <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/800x400/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
-                <button type="button" data-action="close-modal" aria-label="Fermer" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-slate-900/70 hover:bg-slate-900 text-white font-bold">✕</button>
+              <div class="landscape-detail-hero relative h-44 sm:h-52 bg-slate-200 shrink-0">
+                <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/900x420/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
+                <button type="button" data-action="close-modal" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-slate-900/70 text-white font-bold">✕</button>
+                <button type="button" data-action="toggle-favorite" data-id="${rec.id}" title="${isFav ? "Retirer des favoris" : "Ajouter aux favoris"}" class="absolute top-3 left-3 h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-extrabold backdrop-blur-xs shadow-sm border transition ${isFav ? "bg-amber-400 border-amber-300 text-white" : "bg-slate-900/60 border-white/25 text-white hover:bg-amber-500/80"}">
+                  <span class="text-sm leading-none">${isFav ? "★" : "☆"}</span><span class="hidden sm:inline">${isFav ? "Favori" : "Ajouter"}</span>
+                </button>
+                <div class="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent text-white">
+                  <h3 class="font-extrabold text-lg sm:text-xl leading-tight">${escapeHtml(rec.title)}</h3>
+                  <div class="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-slate-200">
+                    <span>⏱️ ${rec.prepTime || 30} min</span>
+                    <span>•</span>
+                    <span class="inline-flex items-center gap-1">
+                      <span>👥</span>
+                      <select id="detail-guests-select" aria-label="Nombre de convives" class="h-6 rounded-md bg-slate-900/70 border border-white/30 text-white text-[11px] font-bold px-1.5 focus:outline-none">
+                        ${[1, 2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}" ${n === detailGuests ? "selected" : ""}>${n} pers.</option>`).join("")}
+                      </select>
+                    </span>
+                    <span class="px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[11px] font-bold text-white inline-flex items-center gap-1">
+                      <svg class="w-3.5 h-3.5 shrink-0 text-indigo-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 3.5c0 1.4-1.2 1.8-1.2 3.2" /><path d="M14.5 3.5c0 1.4-1.2 1.8-1.2 3.2" /><path d="M4 11h16" /><path d="M5.5 11v2.5a6.5 6.5 0 0 0 13 0V11" /><path d="M8.5 19.5h7" />
+                      </svg>
+                      <span>${timesCooked}×</span>
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
-                <div>
-                  <div class="flex flex-wrap items-center gap-1.5 mb-2">
-                    <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold">Cuisinée ${timesCooked} fois</span>
-                    ${(rec.categories || []).map((c) => `<span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold">${escapeHtml(c)}</span>`).join("")}
+              <div class="p-4 sm:p-5 overflow-y-auto space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap gap-1.5">
+                    <button type="button" data-action="start-cook" data-id="${rec.id}" data-guests="${detailGuests}" class="h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm flex items-center gap-1.5"><span>👨‍🍳</span><span class="hidden sm:inline">Cuisiner</span></button>
+                    <button type="button" data-action="add-recipe-to-shop" data-id="${rec.id}" data-guests="${detailGuests}" class="h-10 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-sm font-bold flex items-center gap-1.5"><span>🛒</span><span class="hidden sm:inline">Ajouter aux courses</span></button>
+                    <button type="button" data-action="export-recipe-pdf" data-id="${rec.id}" data-guests="${detailGuests}" title="Télécharger la fiche PDF Popote" class="h-10 px-3.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-sm font-bold flex items-center gap-1.5"><span>📄</span><span class="hidden sm:inline">PDF</span></button>
                   </div>
-                  <div class="flex items-start justify-between gap-2">
-                    <h2 style="color:#0f172a" class="text-lg sm:text-xl font-extrabold text-slate-900">${escapeHtml(rec.title)}</h2>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                      <button type="button" data-action="export-recipe-pdf" data-id="${rec.id}" title="Exporter en PDF" class="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-sm font-bold flex items-center justify-center transition">🖨️</button>
-                      <button type="button" data-action="toggle-favorite" data-id="${rec.id}" title="${isFav ? "Retirer des favoris" : "Ajouter aux favoris"}" aria-label="${isFav ? "Retirer des favoris" : "Ajouter aux favoris"}" class="w-9 h-9 rounded-xl text-base font-bold border flex items-center justify-center transition ${isFav ? "bg-amber-400 border-amber-300 text-white" : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"}">${isFav ? "★" : "☆"}</button>
-                    </div>
-                  </div>
-                  <p class="text-xs sm:text-sm text-slate-500 mt-1">${escapeHtml(rec.subtitle || "")}</p>
-                </div>
-                <div>
-                  <div class="flex items-center justify-between gap-2 mb-2">
-                    <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-700">Ingrédients (${detailGuests} personne${detailGuests > 1 ? "s" : ""})</h3>
-                    <select id="detail-guests-select" class="h-7 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2 text-xs font-bold text-indigo-800">
-                      ${[1, 2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}" ${n === detailGuests ? "selected" : ""}>${n} pers.</option>`).join("")}
-                    </select>
-                  </div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    ${(rec.ingredients || []).map((ing) => {
-                      const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, detailRatio);
-                      return `<div class="px-3 py-2 rounded-xl bg-slate-50 flex items-center justify-between text-xs"><span class="font-medium text-slate-700">${escapeHtml(ing.name)}</span><span class="font-bold text-indigo-700">${formatQty(scaled.quantity)} ${escapeHtml(scaled.unit)}</span></div>`;
-                    }).join("")}
-                  </div>
-                </div>
-                <div>
-                  <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-700 mb-2">Étapes de préparation</h3>
-                  <ol class="space-y-2.5">
-                    ${(rec.steps || []).map((st, idx) => `<li class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 text-sm text-slate-700 flex items-start gap-3"><span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span><div class="flex-1 min-w-0">${formatStepBulletsHtml(st.text)}</div></li>`).join("")}
-                  </ol>
-                </div>
-                <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                   ${canManageRecipes() ? `
-                    <div class="flex items-center gap-2">
-                      <button type="button" data-action="delete-recipe" data-id="${rec.id}" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50">Supprimer</button>
-                      <button type="button" data-action="toggle-edit-recipe" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">✏️ Modifier</button>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" data-action="toggle-edit-recipe" class="h-10 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold">✏️ Modifier</button>
+                      <button type="button" data-action="delete-recipe" data-id="${rec.id}" class="h-10 px-3 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Supprimer</button>
                     </div>
-                  ` : `<div></div>`}
-                  <button type="button" data-action="start-cook" data-id="${rec.id}" data-guests="${detailGuests}" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm">👨‍🍳 Lancer le Mode Cuisine</button>
+                  ` : ""}
+                </div>
+                <div>
+                  <h4 class="font-extrabold text-sm text-slate-900 mb-2">Ingrédients (${detailGuests} pers.)</h4>
+                  <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-sm">
+                    ${(rec.ingredients || []).map((i) => {
+                      const scaled = scaleIngredientQuantity(i.quantity, i.unit, detailRatio);
+                      return `
+                      <li class="flex items-center justify-between bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 gap-2">
+                        <span class="font-medium text-slate-800">${escapeHtml(i.name)}</span>
+                        <span class="text-xs font-bold text-indigo-700 shrink-0">${escapeHtml(formatQty(scaled.quantity))} ${escapeHtml(scaled.unit || "")}</span>
+                      </li>`;
+                    }).join("")}
+                  </ul>
+                </div>
+                <div>
+                  <h4 class="font-extrabold text-sm text-slate-900 mb-2">Préparation</h4>
+                  <div class="space-y-2.5">
+                    ${(rec.steps || []).map((st, idx) => `
+                      <div class="flex gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
+                        <div class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</div>
+                        <div class="text-sm text-slate-700 leading-relaxed flex-1">${formatStepBulletsHtml(st.text)}</div>
+                      </div>
+                    `).join("")}
+                  </div>
                 </div>
               </div>
             </div>
@@ -3383,72 +3473,131 @@
 
       if (state.modal.type === "sync") {
         const shareUrl = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(state.householdCode)}`;
-        const activeTab = state.modal.syncTab || "foyer";
         const isAdmin = canManageRecipes();
-        const safeTab = (!isAdmin && activeTab !== "foyer") ? "foyer" : activeTab;
-        const tabBtn = (id, label) => `<button type="button" data-action="sync-tab" data-tab="${id}" class="h-9 px-3 rounded-xl text-xs font-extrabold whitespace-nowrap transition ${safeTab === id ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs" : "text-slate-600 hover:bg-white"}">${label}</button>`;
+        const activeSubTab = state.modal.activeTab || "general";
+        const allSubTabs = isAdmin
+          ? [
+              { id: "general", label: "🔗 Connexion" },
+              { id: "households", label: "🏠 Foyers" },
+              { id: "stats", label: "📊 Stats" }
+            ]
+          : [];
 
         return `
-          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
-            <div class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-              <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-                <h3 class="font-extrabold text-lg text-slate-900">⚙️ Paramètres & Foyer</h3>
-                <button type="button" data-action="close-modal" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 font-bold">✕</button>
+          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+            <div class="landscape-modal-box bg-white rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+              <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+                <div class="min-w-0">
+                  <h3 class="font-extrabold text-lg text-slate-900 truncate">Foyer & Synchronisation</h3>
+                  <p class="text-[11px] font-semibold text-slate-500 mt-0.5">Foyer actif : <span class="text-indigo-700 font-bold">${escapeHtml(state.householdCode)}</span> ${isAdmin ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">ADMIN</span>` : ""}</p>
+                </div>
+                <button type="button" data-action="close-modal" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold shrink-0">✕</button>
               </div>
-              <div class="px-5 py-2.5 bg-slate-100/80 border-b border-slate-200/70 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-                ${tabBtn("foyer", "🏠 Foyer")}
-                ${isAdmin ? tabBtn("import", "🔗 Import IA") : ""}
-                ${isAdmin ? tabBtn("stats", "📊 Stats") : ""}
-                ${isAdmin ? tabBtn("admin", "🛡️ Admin") : ""}
-                ${isAdmin ? tabBtn("ai", "✨ API & Cloud") : ""}
-              </div>
-              <div class="p-5 overflow-y-auto space-y-4 text-sm flex-1">
-                ${safeTab === "foyer" ? `
-                  <div class="p-4 rounded-2xl bg-indigo-50 border border-indigo-100 text-xs text-indigo-900 space-y-2">
-                    <div class="font-bold">🔗 Lien d'accès à votre foyer</div>
-                    <div class="flex items-center gap-2"><input readonly value="${escapeHtml(shareUrl)}" class="flex-1 h-9 rounded-lg border border-indigo-200 bg-white px-2.5 text-xs font-mono" /><button type="button" data-action="copy-share-url" class="h-9 px-3 rounded-lg bg-indigo-600 text-white text-xs font-bold shrink-0">Copier</button></div>
+              ${isAdmin ? `
+                <div class="px-5 pt-3 pb-0 border-b border-slate-100 bg-slate-50/70 shrink-0">
+                  <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-2.5">
+                    ${allSubTabs.map((t) => {
+                      const active = activeSubTab === t.id;
+                      return `
+                        <button type="button" data-action="switch-sync-tab" data-tab="${t.id}" class="px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition shrink-0 ${active ? "bg-indigo-600 text-white shadow-xs" : "bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-700"}">${t.label}</button>
+                      `;
+                    }).join("")}
+                  </div>
+                </div>
+              ` : ""}
+
+              <div class="p-5 overflow-y-auto space-y-4 text-sm">
+                ${activeSubTab === "general" ? `
+                  <div class="p-3.5 rounded-2xl border ${state.syncStatus === "connected" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : state.syncStatus === "error" ? "bg-rose-50 border-rose-200 text-rose-800" : "bg-slate-50 border-slate-200 text-slate-700"}">
+                    <div class="font-bold text-xs uppercase tracking-wider mb-1">${state.syncStatus === "connected" ? "● Synchronisation temps réel active" : state.syncStatus === "error" ? "● Erreur / Code PIN requis" : "● Mode local uniquement"}</div>
+                    <div class="text-xs leading-relaxed">${escapeHtml(state.modal.syncDiagnostic || (state.syncStatus === "connected" ? `Connecté au foyer « ${state.householdCode} ».` : "Sauvegarde locale active."))}</div>
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label class="block text-xs font-bold text-slate-600 mb-1">Code foyer</label>
-                      <input id="sync-household-input" type="text" value="${escapeHtml(state.householdCode)}" class="w-full h-10 rounded-xl border border-slate-200 px-3 font-bold uppercase text-indigo-700" />
+                      <label class="block text-xs font-bold text-slate-600 mb-1">Code Foyer</label>
+                      <input id="sync-household-input" type="text" value="${escapeHtml(state.householdCode)}" placeholder="Ex: FAMILLE-DUPONT" class="w-full h-10 rounded-xl border border-slate-200 px-3 font-semibold uppercase" />
                     </div>
                     <div>
-                      <label class="block text-xs font-bold text-slate-600 mb-1">Code PIN du foyer (si protégé)</label>
-                      <input id="sync-household-pin-input" type="password" inputmode="numeric" value="${escapeHtml(state.householdPin || "")}" placeholder="PIN" class="w-full h-10 rounded-xl border border-slate-200 px-3 font-mono" />
+                      <label class="block text-xs font-bold text-slate-600 mb-1">Code PIN (si protégé)</label>
+                      <input id="sync-pin-input" type="password" value="${escapeHtml(state.householdPin || "")}" placeholder="PIN du foyer" class="w-full h-10 rounded-xl border border-slate-200 px-3 font-semibold" />
                     </div>
                   </div>
-                  <button type="button" data-action="save-sync" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">💾 Enregistrer et synchroniser</button>
-                  <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                    <span>Statut : <strong class="${state.syncStatus === "connected" ? "text-emerald-600" : "text-slate-700"}">${state.syncStatus === "connected" ? "🟢 Synchronisé" : state.syncStatus === "error" ? "🔴 Erreur" : "⚪ Local"}</strong></span>
-                    <span>${state.recipes.length} recettes partagées</span>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" data-action="save-sync-config" class="flex-1 h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white font-bold shadow-sm transition">🔄 Connecter ce foyer</button>
+                    <button type="button" data-action="copy-share-url" data-url="${escapeHtml(shareUrl)}" class="h-11 px-4 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold transition">📋 Copier le lien</button>
                   </div>
+                  ${isAdmin ? `
+                    <div class="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
+                      <button type="button" data-action="admin-force-reload-all" class="h-9 px-3.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold transition">🔄 Recharger tous les appareils</button>
+                      <button type="button" data-action="admin-retrigger-event" class="h-9 px-3.5 rounded-xl bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-xs font-bold transition">🎉 Relancer la pop-up événement</button>
+                    </div>
+                  ` : ""}
                 ` : ""}
 
-                ${safeTab === "import" && isAdmin ? `
-                  <div class="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-2.5">
-                    <div class="font-extrabold text-sm text-indigo-900">🔗 Importer une recette depuis un lien (IA)</div>
-                    <input id="import-url-input" type="url" placeholder="https://www.marmiton.org/... ou Jow, 750g..." class="w-full h-10 rounded-xl border border-indigo-200 bg-white px-3 text-xs" />
-                    <button type="button" data-action="import-from-url-in-sync" class="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">✨ Importer la fiche complète</button>
+                ${activeSubTab === "households" && isAdmin ? `
+                  <div class="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5">
+                    <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-900">➕ Créer un nouveau foyer</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input id="admin-new-household-code" type="text" value="${escapeHtml(state.adminDraftHouseholdCode || "")}" placeholder="FAMILLE-EXEMPLE" class="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold uppercase" />
+                      <input id="admin-new-household-pin" type="text" value="${escapeHtml(state.adminDraftHouseholdPin || "")}" placeholder="Code PIN obligatoire" class="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold" />
+                    </div>
+                    <button type="button" data-action="admin-create-household" class="w-full h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">Créer le foyer</button>
                   </div>
+
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-600">${state.adminHouseholds.length} foyer(s)</span>
+                    <button type="button" data-action="admin-refresh-households" class="text-xs font-bold text-indigo-600 hover:underline">↻ Actualiser</button>
+                  </div>
+
+                  ${state.adminLoading ? `<div class="text-center py-6 text-xs text-slate-500">Chargement des foyers...</div>` : state.adminError ? `<div class="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold">${escapeHtml(state.adminError)}</div>` : `
+                    <div class="space-y-2">
+                      ${state.adminHouseholds.map((h) => {
+                        const revealed = (state.adminRevealedPinCodes || []).includes(h.code);
+                        const isEditingPin = state.adminEditingPinCode === h.code;
+                        const isConfirmDel = state.confirmDeleteHousehold === h.code;
+                        return `
+                          <div class="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                              <div>
+                                <div class="font-extrabold text-xs text-slate-900">${escapeHtml(h.code)} ${h.code === ADMIN_HOUSEHOLD_CODE ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold">ADMIN</span>` : ""}</div>
+                                <div class="text-[11px] text-slate-500">${h.plansCount} repas · ${h.favCount} favoris · PIN : ${revealed ? escapeHtml(h.pin || "—") : "••••"}</div>
+                              </div>
+                              <div class="flex items-center gap-1">
+                                <button type="button" data-action="admin-toggle-pin-visibility" data-code="${escapeHtml(h.code)}" class="h-7 w-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs">${revealed ? "🙈" : "👁️"}</button>
+                                <button type="button" data-action="admin-start-edit-pin" data-code="${escapeHtml(h.code)}" class="h-7 px-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold">PIN</button>
+                                <button type="button" data-action="admin-switch-household" data-code="${escapeHtml(h.code)}" data-pin="${escapeHtml(h.pin || "")}" class="h-7 px-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold">Ouvrir</button>
+                                ${h.code !== ADMIN_HOUSEHOLD_CODE ? `<button type="button" data-action="admin-ask-delete-household" data-code="${escapeHtml(h.code)}" class="h-7 w-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs">🗑️</button>` : ""}
+                              </div>
+                            </div>
+                            ${isEditingPin ? `
+                              <div class="flex gap-2 pt-1">
+                                <input id="admin-edit-pin-input-${escapeHtml(h.code)}" type="text" value="${escapeHtml(h.pin || "")}" placeholder="Nouveau PIN" class="flex-1 h-8 rounded-lg border border-indigo-200 px-2 text-xs font-semibold" />
+                                <button type="button" data-action="admin-save-pin" data-code="${escapeHtml(h.code)}" class="h-8 px-3 rounded-lg bg-indigo-600 text-white text-xs font-bold">OK</button>
+                                <button type="button" data-action="admin-cancel-edit-pin" class="h-8 px-2 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold">✕</button>
+                              </div>
+                            ` : ""}
+                            ${isConfirmDel ? `
+                              <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-rose-50 border border-rose-200">
+                                <span class="text-[11px] font-bold text-rose-700">Supprimer définitivement ?</span>
+                                <div class="flex gap-1.5">
+                                  <button type="button" data-action="admin-confirm-delete-household" data-code="${escapeHtml(h.code)}" class="h-7 px-2.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold">Supprimer</button>
+                                  <button type="button" data-action="admin-cancel-delete-household" class="h-7 px-2 rounded-lg bg-white border border-slate-200 text-slate-600 text-[11px] font-bold">Non</button>
+                                </div>
+                              </div>
+                            ` : ""}
+                          </div>
+                        `;
+                      }).join("")}
+                    </div>
+                  `}
                 ` : ""}
 
-                ${safeTab === "stats" && isAdmin ? (() => {
+                ${activeSubTab === "stats" && isAdmin ? (() => {
                   const period = state.statsPeriod || "all";
-                  const hFilter = state.statsHouseholdFilter || "ALL";
+                  const filterCode = state.statsHouseholdFilter || "ALL";
                   const viewMode = state.statsViewMode || "overview";
                   const households = state.adminHouseholds || [];
-                  const scopedHouseholds = hFilter === "ALL" ? households : households.filter((h) => h.code === hFilter);
-
-                  const periodLabels = {
-                    day: "Aujourd'hui",
-                    "7d": "7 jours",
-                    week: "Cette semaine",
-                    "30d": "30 jours",
-                    month: "Ce mois",
-                    all: "Tout"
-                  };
-
+                  const scopedHouseholds = filterCode === "ALL" ? households : households.filter((h) => h.code === filterCode);
                   const totals = scopedHouseholds.reduce((acc, h) => {
                     const s = getFilteredStatsForHousehold(h.rawUsageStats, period);
                     acc.sessions += s.sessions;
@@ -3460,494 +3609,429 @@
                     acc.storeModeOpens += s.storeModeOpens;
                     acc.shoppingGenerations += s.shoppingGenerations;
                     acc.autofillRuns += s.autofillRuns;
+                    acc.rerollRuns += s.rerollRuns;
+                    acc.freeMealsAdded += s.freeMealsAdded;
                     acc.pdfExports += s.pdfExports;
                     acc.totalEvents += s.totalEvents;
                     acc.plansCount += h.plansCount;
                     acc.favCount += h.favCount;
                     return acc;
-                  }, { sessions: 0, planning: 0, recipes: 0, shopping: 0, recipeViews: 0, cookStarts: 0, storeModeOpens: 0, shoppingGenerations: 0, autofillRuns: 0, pdfExports: 0, totalEvents: 0, plansCount: 0, favCount: 0 });
-
-                  const timelineGranularity = period === "day" || period === "7d" ? "day" : period === "month" || period === "30d" ? "month" : "week";
-                  const series = aggregateTimelineSeries(households, timelineGranularity, hFilter);
-                  const maxSeriesVal = Math.max(1, ...series.map((r) => r.totalEvents || r.sessions || 1));
-                  const totalTabViews = Math.max(1, totals.planning + totals.recipes + totals.shopping);
-                  const pctPlan = Math.round((totals.planning / totalTabViews) * 100);
-                  const pctRec = Math.round((totals.recipes / totalTabViews) * 100);
-                  const pctShop = Math.max(0, 100 - pctPlan - pctRec);
-
+                  }, { sessions: 0, planning: 0, recipes: 0, shopping: 0, recipeViews: 0, cookStarts: 0, storeModeOpens: 0, shoppingGenerations: 0, autofillRuns: 0, rerollRuns: 0, freeMealsAdded: 0, pdfExports: 0, totalEvents: 0, plansCount: 0, favCount: 0 });
+                  const series = aggregateTimelineSeries(households, period === "month" ? "month" : period === "day" || period === "7d" || period === "30d" ? "day" : "week", filterCode);
+                  const maxSeriesVal = Math.max(1, ...series.map((r) => r.totalEvents || 0));
                   return `
-                  <div class="space-y-4">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h4 class="font-extrabold text-sm text-slate-900">📊 Tableau de bord & Statistiques</h4>
-                        <p class="text-[11px] text-slate-500">Suivi par période (jour, semaine, mois) et par foyer.</p>
-                      </div>
-                      <div class="flex items-center gap-1.5">
-                        <button type="button" data-action="export-admin-stats-csv" class="h-8 px-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold">⬇️ CSV</button>
-                        <button type="button" data-action="refresh-admin-households" class="h-8 px-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-bold">🔄 Actualiser</button>
-                      </div>
-                    </div>
-
-                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
-                      <div class="flex flex-wrap items-center gap-1">
-                        ${Object.entries(periodLabels).map(([k, lbl]) => `
-                          <button type="button" data-action="stats-set-period" data-period="${k}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${period === k ? "bg-indigo-600 text-white shadow-xs" : "bg-white border border-slate-200 text-slate-600 hover:border-indigo-300"}">${lbl}</button>
-                        `).join("")}
-                      </div>
-                      <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
-                        <div class="flex items-center gap-2 min-w-0 flex-1">
-                          <label class="text-[11px] font-bold text-slate-500 shrink-0">Foyer :</label>
-                          <select id="stats-household-filter" class="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-bold text-slate-800 flex-1 max-w-[220px]">
-                            <option value="ALL" ${hFilter === "ALL" ? "selected" : ""}>Tous les foyers (${households.length})</option>
-                            ${households.map((h) => `<option value="${escapeHtml(h.code)}" ${hFilter === h.code ? "selected" : ""}>${escapeHtml(h.code)}</option>`).join("")}
-                          </select>
+                    <div class="space-y-3.5">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap gap-1">
+                          ${[["all", "Tout"], ["month", "Mois"], ["week", "Semaine"], ["7d", "7j"], ["day", "Jour"]].map(([id, lbl]) => `
+                            <button type="button" data-action="stats-set-period" data-period="${id}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${period === id ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600"}">${lbl}</button>
+                          `).join("")}
                         </div>
-                        <div class="flex items-center p-0.5 rounded-lg bg-white border border-slate-200">
-                          <button type="button" data-action="stats-set-view" data-view="overview" class="px-2 py-1 rounded-md text-[10px] font-bold ${viewMode === "overview" ? "bg-slate-800 text-white" : "text-slate-600"}">Graphiques</button>
-                          <button type="button" data-action="stats-set-view" data-view="table" class="px-2 py-1 rounded-md text-[10px] font-bold ${viewMode === "table" ? "bg-slate-800 text-white" : "text-slate-600"}">Détail</button>
+                        <button type="button" data-action="export-admin-stats-csv" class="h-8 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-[11px] font-bold">📥 CSV</button>
+                      </div>
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <select id="stats-household-filter" class="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold">
+                          <option value="ALL" ${filterCode === "ALL" ? "selected" : ""}>Tous les foyers (${households.length})</option>
+                          ${households.map((h) => `<option value="${escapeHtml(h.code)}" ${filterCode === h.code ? "selected" : ""}>${escapeHtml(h.code)}</option>`).join("")}
+                        </select>
+                        <div class="flex gap-1 bg-slate-100 p-0.5 rounded-lg">
+                          <button type="button" data-action="stats-set-view" data-view="overview" class="px-2.5 py-1 rounded-md text-[11px] font-bold ${viewMode === "overview" ? "bg-white text-indigo-700 shadow-2xs" : "text-slate-600"}">Vue globale</button>
+                          <button type="button" data-action="stats-set-view" data-view="details" class="px-2.5 py-1 rounded-md text-[11px] font-bold ${viewMode === "details" ? "bg-white text-indigo-700 shadow-2xs" : "text-slate-600"}">Détails</button>
                         </div>
                       </div>
-                    </div>
-
-                    ${state.adminLoading ? `<div class="p-6 text-center text-xs text-slate-500 font-semibold">Chargement des statistiques...</div>` : `
-                      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        <div class="p-3 rounded-2xl bg-indigo-50 border border-indigo-100"><div class="text-[10px] font-bold uppercase text-indigo-600">Sessions</div><div class="text-xl font-extrabold text-indigo-950 mt-0.5">${totals.sessions}</div></div>
-                        <div class="p-3 rounded-2xl bg-violet-50 border border-violet-100"><div class="text-[10px] font-bold uppercase text-violet-600">Actions</div><div class="text-xl font-extrabold text-violet-950 mt-0.5">${totals.totalEvents}</div></div>
-                        <div class="p-3 rounded-2xl bg-amber-50 border border-amber-100"><div class="text-[10px] font-bold uppercase text-amber-700">Mode Cuisine</div><div class="text-xl font-extrabold text-amber-950 mt-0.5">${totals.cookStarts}</div></div>
-                        <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-100"><div class="text-[10px] font-bold uppercase text-emerald-700">Mode Magasin</div><div class="text-xl font-extrabold text-emerald-950 mt-0.5">${totals.storeModeOpens}</div></div>
-                      </div>
-
                       ${viewMode === "overview" ? `
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div class="p-3.5 rounded-2xl border border-slate-200 bg-white space-y-2.5">
-                            <div class="flex items-center justify-between"><span class="text-xs font-extrabold text-slate-800">📈 Activité (${timelineGranularity === "day" ? "par jour" : timelineGranularity === "month" ? "par mois" : "par semaine"})</span></div>
-                            ${series.length === 0 ? `<div class="text-[11px] text-slate-400 py-6 text-center">Pas encore d'historique horodaté sur cette période.</div>` : `
-                              <div class="h-28 flex items-end gap-1.5 pt-2">
-                                ${series.map((r) => {
-                                  const hPct = Math.max(8, Math.round(((r.totalEvents || r.sessions || 0) / maxSeriesVal) * 100));
-                                  return `
-                                    <div class="flex-1 flex flex-col items-center gap-1 min-w-0">
-                                      <span class="text-[9px] font-bold text-indigo-700">${r.totalEvents}</span>
-                                      <div class="w-full rounded-t-md bg-gradient-to-t from-indigo-600 to-violet-500 transition-all" style="height:${hPct}%;" title="${escapeHtml(r.label)} : ${r.totalEvents} action(s), ${r.sessions} session(s)"></div>
-                                      <span class="text-[9px] font-semibold text-slate-500 truncate w-full text-center">${escapeHtml(r.label)}</span>
-                                    </div>
-                                  `;
-                                }).join("")}
-                              </div>
-                            `}
-                          </div>
-                          <div class="p-3.5 rounded-2xl border border-slate-200 bg-white space-y-3">
-                            <div class="text-xs font-extrabold text-slate-800">🧭 Usage par onglet & fonctions</div>
-                            <div class="space-y-1.5 text-[11px]">
-                              <div class="flex justify-between font-semibold"><span>📅 Planning</span><span class="text-indigo-700">${totals.planning} (${pctPlan}%)</span></div>
-                              <div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-indigo-500 rounded-full" style="width:${pctPlan}%"></div></div>
-                              <div class="flex justify-between font-semibold pt-1"><span>📖 Recettes</span><span class="text-violet-700">${totals.recipes} (${pctRec}%)</span></div>
-                              <div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-violet-500 rounded-full" style="width:${pctRec}%"></div></div>
-                              <div class="flex justify-between font-semibold pt-1"><span>🛒 Courses</span><span class="text-emerald-700">${totals.shopping} (${pctShop}%)</span></div>
-                              <div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-emerald-500 rounded-full" style="width:${pctShop}%"></div></div>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          <div class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-100"><div class="text-[10px] font-bold text-indigo-600 uppercase">Sessions</div><div class="text-lg font-extrabold text-indigo-950">${totals.sessions}</div></div>
+                          <div class="p-2.5 rounded-xl bg-violet-50 border border-violet-100"><div class="text-[10px] font-bold text-violet-600 uppercase">Actions</div><div class="text-lg font-extrabold text-violet-950">${totals.totalEvents}</div></div>
+                          <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-100"><div class="text-[10px] font-bold text-amber-600 uppercase">Repas libres</div><div class="text-lg font-extrabold text-amber-950">${totals.freeMealsAdded}</div></div>
+                          <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100"><div class="text-[10px] font-bold text-emerald-600 uppercase">Relances 🎲</div><div class="text-lg font-extrabold text-emerald-950">${totals.rerollRuns}</div></div>
+                        </div>
+                        <div class="rounded-2xl border border-slate-200 bg-white p-3">
+                          <div class="text-[11px] font-bold text-slate-600 mb-2">Activité récente</div>
+                          ${series.length ? `
+                            <div class="flex items-end gap-1.5 h-24">
+                              ${series.map((r) => `
+                                <div class="flex-1 flex flex-col items-center gap-1 min-w-0">
+                                  <div class="w-full rounded-t-md bg-gradient-to-t from-indigo-600 to-violet-500" style="height:${Math.max(6, Math.round((r.totalEvents / maxSeriesVal) * 72))}px" title="${r.totalEvents} actions"></div>
+                                  <span class="text-[9px] font-semibold text-slate-500 truncate max-w-full">${escapeHtml(r.label)}</span>
+                                </div>
+                              `).join("")}
                             </div>
-                            <div class="pt-2 border-t border-slate-100 flex flex-wrap gap-1.5 text-[10px] font-bold">
-                              <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">👁️ ${totals.recipeViews} fiches</span>
-                              <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">📋 ${totals.shoppingGenerations} listes</span>
-                              <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">✨ ${totals.autofillRuns} auto</span>
-                              <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">🖨️ ${totals.pdfExports} PDF</span>
-                            </div>
-                          </div>
+                          ` : `<div class="text-xs text-slate-400 text-center py-4">Aucune donnée sur cette période</div>`}
                         </div>
                       ` : `
+                        <div class="flex flex-wrap gap-1.5 mb-2">
+                          ${[["planning", "📅 Planning"], ["recipes", "📖 Recettes"], ["features", "⚡ Fonctionnalités"]].map(([id, lbl]) => `
+                            <button type="button" data-action="stats-set-detail-tab" data-tab="${id}" class="px-3 py-1 rounded-full text-[11px] font-bold ${(state.statsDetailTab || "planning") === id ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700"}">${lbl}</button>
+                          `).join("")}
+                        </div>
                         <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
                           <table class="w-full text-left text-[11px]">
                             <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
-                              <tr><th class="p-2.5">Foyer</th><th class="p-2 text-center">Sess.</th><th class="p-2 text-center">Actions</th><th class="p-2 text-center">Fiches</th><th class="p-2 text-center">Cuisine</th><th class="p-2 text-center">Magasin</th><th class="p-2 text-center">PDF</th></tr>
+                              <tr>
+                                <th class="p-2.5">Foyer</th>
+                                ${(state.statsDetailTab || "planning") === "planning"
+                                  ? `<th class="p-2 text-center">Vues</th><th class="p-2 text-center">Planifiés</th><th class="p-2 text-center">Repas libres</th>`
+                                  : (state.statsDetailTab || "planning") === "recipes"
+                                    ? `<th class="p-2 text-center">Vues</th><th class="p-2 text-center">Fiches</th><th class="p-2 text-center">Favoris</th>`
+                                    : `<th class="p-2 text-center">🖨️ PDF</th><th class="p-2 text-center">✨ Auto</th><th class="p-2 text-center">🎲 Relances</th>`}
+                              </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
                               ${scopedHouseholds.map((h) => {
                                 const s = getFilteredStatsForHousehold(h.rawUsageStats, period);
-                                return `<tr><td class="p-2.5 font-extrabold text-slate-800 whitespace-nowrap">${escapeHtml(h.code)}</td><td class="p-2 text-center font-bold">${s.sessions}</td><td class="p-2 text-center font-bold text-indigo-700">${s.totalEvents}</td><td class="p-2 text-center">${s.recipeViews}</td><td class="p-2 text-center">${s.cookStarts}</td><td class="p-2 text-center">${s.storeModeOpens}</td><td class="p-2 text-center">${s.pdfExports}</td></tr>`;
+                                return `<tr>
+                                  <td class="p-2.5 font-extrabold text-slate-800 whitespace-nowrap">${escapeHtml(h.code)}</td>
+                                  ${(state.statsDetailTab || "planning") === "planning"
+                                    ? `<td class="p-2 text-center">${s.tabViews.planning}</td><td class="p-2 text-center font-bold">${h.plansCount}</td><td class="p-2 text-center font-bold text-indigo-700">${s.freeMealsAdded}</td>`
+                                    : (state.statsDetailTab || "planning") === "recipes"
+                                      ? `<td class="p-2 text-center">${s.tabViews.recipes}</td><td class="p-2 text-center font-bold">${s.recipeViews}</td><td class="p-2 text-center font-bold text-amber-600">${h.favCount}</td>`
+                                      : `<td class="p-2 text-center">${s.pdfExports}</td><td class="p-2 text-center">${s.autofillRuns}</td><td class="p-2 text-center font-bold">${s.rerollRuns}</td>`}
+                                </tr>`;
                               }).join("")}
                             </tbody>
                           </table>
                         </div>
                       `}
-                    `}
-                  </div>
-                `;
+                    </div>
+                  `;
                 })() : ""}
-
-                ${safeTab === "admin" && isAdmin ? `
-                  <div class="space-y-4">
-                    <div class="flex items-center justify-between gap-2">
-                      <div>
-                        <h4 class="font-extrabold text-sm text-slate-900">🛡️ Gestion des foyers</h4>
-                        <p class="text-[11px] text-slate-500">Créez des codes foyers, gérez leur code PIN ou supprimez un foyer.</p>
-                      </div>
-                      <button type="button" data-action="refresh-admin-households" class="h-8 px-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-bold">🔄 Actualiser</button>
-                    </div>
-                    <div class="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-2.5">
-                      <div class="text-xs font-extrabold text-indigo-900">+ Créer un nouveau foyer</div>
-                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <input id="admin-new-household-code" type="text" value="${escapeHtml(state.adminDraftHouseholdCode || "")}" placeholder="Ex: FAMILLE-DUPONT" class="sm:col-span-2 h-9 rounded-xl border border-indigo-200 bg-white px-3 text-xs font-bold uppercase text-indigo-800" />
-                        <input id="admin-new-household-pin" type="password" inputmode="numeric" value="${escapeHtml(state.adminDraftHouseholdPin || "")}" placeholder="Code PIN *" class="h-9 rounded-xl border border-indigo-200 bg-white px-3 text-xs font-mono" />
-                      </div>
-                      <button type="button" data-action="admin-create-household" class="w-full h-9 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs font-bold shadow-xs">Créer le foyer</button>
-                    </div>
-                    <div class="rounded-2xl border border-amber-200 bg-amber-50/60 p-3.5 flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div class="text-xs font-extrabold text-amber-900">🎉 Pop-up événementielle du jour</div>
-                        <div class="text-[11px] text-amber-800/80">Forcer sa réapparition pour tous les foyers ou la prévisualiser ici.</div>
-                      </div>
-                      <div class="flex items-center gap-1.5">
-                        <button type="button" data-action="preview-special-event" class="h-8 px-3 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">Tester ici</button>
-                        <button type="button" data-action="admin-reset-special-event" class="h-8 px-3 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold shadow-xs">Réafficher à tous</button>
-                      </div>
-                    </div>
-                    <div class="rounded-2xl border border-sky-200 bg-sky-50/60 p-3.5 flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div class="text-xs font-extrabold text-sky-900">🔄 Mise à jour forcée (Reload)</div>
-                        <div class="text-[11px] text-sky-800/80">Demander à tous les appareils connectés de recharger la page.</div>
-                      </div>
-                      <button type="button" data-action="admin-force-reload-all" class="h-8 px-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold shadow-xs">Recharger tous</button>
-                    </div>
-                    ${state.adminError ? `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">${escapeHtml(state.adminError)}</div>` : ""}
-                    ${state.adminLoading ? `<div class="p-6 text-center text-xs text-slate-500 font-semibold">Chargement des foyers...</div>` : `
-                      <div class="space-y-2">
-                        ${(state.adminHouseholds || []).map((h) => {
-                          const isEditingPin = state.adminEditingPinCode === h.code;
-                          const isConfirmDel = state.confirmDeleteHousehold === h.code;
-                          const isPinRevealed = Array.isArray(state.adminRevealedPinCodes) && state.adminRevealedPinCodes.includes(h.code);
-                          const isAdminRow = h.code === ADMIN_HOUSEHOLD_CODE;
-                          const shortDate = h.updatedAt ? new Date(h.updatedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
-                          return `
-                            <div class="p-3 rounded-2xl border border-slate-200 bg-white space-y-2">
-                              <div class="flex flex-wrap items-center justify-between gap-2">
-                                <div class="min-w-0">
-                                  <div class="flex items-center gap-1.5 flex-wrap">
-                                    <span class="font-extrabold text-xs sm:text-sm text-slate-900">${escapeHtml(h.code)}</span>
-                                    ${isAdminRow ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">ADMIN</span>` : ""}
-                                    ${h.hasPin ? `<button type="button" data-action="admin-toggle-pin-reveal" data-code="${escapeHtml(h.code)}" title="${isPinRevealed ? "Masquer le code PIN" : "Afficher le code PIN"}" class="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-[10px] font-bold flex items-center gap-1 transition"><span>${isPinRevealed ? `🔓 ${escapeHtml(h.pin)}` : "🔒 ••••"}</span><span class="opacity-70">${isPinRevealed ? "🙈" : "👁️"}</span></button>` : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold">Sans PIN</span>`}
-                                  </div>
-                                  <div class="text-[11px] text-slate-400 mt-0.5">🍽️ ${h.plansCount} repas · ⭐ ${h.favCount} favoris · 🛒 ${h.shoppingCount} courses · MàJ ${shortDate}</div>
-                                </div>
-                                <div class="flex items-center gap-1.5 shrink-0">
-                                  <button type="button" data-action="admin-open-household" data-code="${escapeHtml(h.code)}" class="h-7 px-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold">Ouvrir</button>
-                                  <button type="button" data-action="admin-edit-pin" data-code="${escapeHtml(h.code)}" class="h-7 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold" title="Modifier le PIN">🔑</button>
-                                  ${!isAdminRow ? `<button type="button" data-action="admin-ask-delete" data-code="${escapeHtml(h.code)}" class="h-7 px-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-bold" title="Supprimer">🗑️</button>` : ""}
-                                </div>
-                              </div>
-                              ${isEditingPin ? `
-                                <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
-                                  <input id="admin-pin-input-${escapeHtml(h.code)}" type="password" inputmode="numeric" value="${escapeHtml(h.pin)}" placeholder="Nouveau PIN *" class="flex-1 h-8 rounded-lg border border-slate-200 px-2.5 text-xs font-mono" />
-                                  <button type="button" data-action="admin-save-pin" data-code="${escapeHtml(h.code)}" class="h-8 px-3 rounded-lg bg-indigo-600 text-white text-xs font-bold">OK</button>
-                                  <button type="button" data-action="admin-cancel-pin" class="h-8 px-2 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">✕</button>
-                                </div>
-                              ` : ""}
-                              ${isConfirmDel ? `
-                                <div class="flex items-center justify-between gap-2 pt-2 border-t border-rose-100 bg-rose-50/60 p-2 rounded-xl">
-                                  <span class="text-xs font-bold text-rose-700">Supprimer définitivement « ${escapeHtml(h.code)} » ?</span>
-                                  <div class="flex items-center gap-1.5">
-                                    <button type="button" data-action="admin-confirm-delete" data-code="${escapeHtml(h.code)}" class="h-7 px-2.5 rounded-lg bg-rose-600 text-white text-xs font-bold">Supprimer</button>
-                                    <button type="button" data-action="admin-cancel-delete" class="h-7 px-2 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold">Annuler</button>
-                                  </div>
-                                </div>
-                              ` : ""}
-                            </div>
-                          `;
-                        }).join("")}
-                      </div>
-                    `}
-                  </div>
-                ` : ""}
-
-                ${safeTab === "ai" && isAdmin ? `
-                  <div class="space-y-3">
-                    <div><label class="block text-xs font-bold text-slate-600 mb-1">Clé API Gemini</label><input id="sync-gemini-key" type="password" value="${escapeHtml(state.geminiApiKey || "")}" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs font-mono" /></div>
-                    <div><label class="block text-xs font-bold text-slate-600 mb-1">Clé API Tavily (optionnel)</label><input id="sync-tavily-key" type="password" value="${escapeHtml(state.tavilyApiKey || "")}" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs font-mono" /></div>
-                    <div><label class="block text-xs font-bold text-slate-600 mb-1">Configuration Firebase (JSON)</label><textarea id="sync-firebase-config" rows="5" class="w-full rounded-xl border border-slate-200 p-3 text-[11px] font-mono">${escapeHtml(state.firebaseConfigJson || "")}</textarea></div>
-                    <button type="button" data-action="save-sync" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">💾 Enregistrer la configuration</button>
-                  </div>
-                ` : ""}
               </div>
             </div>
           </div>
         `;
       }
+
       return "";
     }
 
     function renderCookOverlay() {
-      const ov = state.cookOverlay;
-      if (!ov) return "";
-      const rec = state.recipes.find((r) => r.id === ov.recipeId);
+      if (!state.cookOverlay) return "";
+      const { recipeId, guests, checkedIngIdx, completedSteps, timers, keepScreenAwake } = state.cookOverlay;
+      const rec = state.recipes.find((r) => r.id === recipeId);
       if (!rec) return "";
-      const ratio = (ov.guests || 4) / (rec.servings || 4);
-      const isLandscape = state.isMobileLandscape;
-      const keepOn = ov.keepScreenAwake !== false;
-      const wakeBadge = keepOn
-        ? (state.wakeLockStatus === "active" || state.wakeLockStatus === "fallback" ? "🔆 Écran ON" : "🔆 Écran")
-        : "🌙 Veille";
-      const cookMode = ov.viewMode === "fiche" ? "fiche" : "list";
+      const ratio = (guests || 4) / (rec.servings || 4);
+      const isDark = !!state.cookOverlay.darkMode;
+      const isFicheMode = !!state.cookOverlay.ficheMode;
       const steps = rec.steps || [];
-      const totalSlides = Math.max(1, steps.length + 1);
-      const curIdx = Math.max(0, Math.min(totalSlides - 1, Number(ov.currentStepIndex) || 0));
-      const isIngredientsSlide = curIdx === 0;
-      const activeStep = !isIngredientsSlide ? steps[curIdx - 1] : null;
-      const activeParsed = activeStep ? parseStepIntoBullets(activeStep.text, curIdx - 1) : null;
-      const headerTitle = cookMode === "fiche"
-        ? (isIngredientsSlide ? `Ingrédients (${ov.guests} pers.)` : (activeParsed?.title || `Étape ${curIdx} / ${steps.length}`))
-        : rec.title;
-      const headerTitleClass = cookMode === "fiche" ? "text-base sm:text-xl font-extrabold text-white truncate" : "text-sm sm:text-base font-extrabold text-white truncate";
+      const activeStepIdx = Math.max(0, Math.min(steps.length - 1, Number(state.cookOverlay.activeStepIdx) || 0));
+
+      if (isFicheMode) {
+        const st = steps[activeStepIdx] || { text: "", timerMinutes: 0 };
+        const parsedSt = parseStepIntoBullets(st.text, activeStepIdx);
+        const timerSec = timers[activeStepIdx]?.remaining;
+        const timerRunning = !!timers[activeStepIdx]?.running;
+        const progressPct = steps.length ? Math.round(((activeStepIdx + 1) / steps.length) * 100) : 100;
+        const isDone = completedSteps.includes(activeStepIdx);
+        const bgClass = isDark ? "bg-slate-950 text-slate-50" : "bg-slate-50 text-slate-900";
+        const cardClass = isDark ? "bg-slate-900/90 border-slate-700/80" : "bg-white border-indigo-200/80 shadow-md";
+        const btnMuted = isDark ? "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100";
+
+        return `
+          <div class="fixed inset-0 z-50 flex flex-col overflow-hidden ${bgClass}">
+            <div class="px-3 sm:px-6 py-2.5 border-b ${isDark ? "border-slate-800 bg-slate-900/95" : "border-indigo-100 bg-white/95"} flex items-center justify-between gap-2 shrink-0">
+              <div class="min-w-0 flex-1">
+                <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(rec.title)}</div>
+                <div class="text-[11px] font-semibold ${isDark ? "text-indigo-300" : "text-indigo-600"}">Étape ${activeStepIdx + 1} sur ${steps.length} · ${guests} pers.</div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button data-action="toggle-cook-dark" class="h-8 w-8 rounded-lg border text-sm flex items-center justify-center ${btnMuted}">${isDark ? "☀️" : "🌙"}</button>
+                <button data-action="toggle-cook-fiche" class="h-8 px-2.5 rounded-lg border text-xs font-bold ${btnMuted}">☰ Liste</button>
+                <button data-action="close-cook" class="h-8 px-2.5 rounded-lg border border-rose-300/60 bg-rose-500/15 text-rose-500 text-xs font-bold">✕</button>
+              </div>
+            </div>
+            <div class="h-1.5 w-full ${isDark ? "bg-slate-800" : "bg-indigo-100"} shrink-0">
+              <div class="h-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-300" style="width:${progressPct}%"></div>
+            </div>
+            <div class="cook-fiche-stage flex-1 overflow-y-auto p-4 sm:p-8 flex items-center justify-center">
+              <div class="w-full max-w-2xl rounded-3xl border p-5 sm:p-8 space-y-5 ${cardClass}">
+                <div class="flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="w-9 h-9 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white font-extrabold flex items-center justify-center shrink-0">${activeStepIdx + 1}</span>
+                    ${parsedSt.title ? `<h3 class="font-extrabold text-lg sm:text-2xl truncate">${escapeHtml(parsedSt.title)}</h3>` : `<h3 class="font-extrabold text-lg sm:text-2xl">Étape ${activeStepIdx + 1}</h3>`}
+                  </div>
+                  <button data-action="toggle-cook-step" data-idx="${activeStepIdx}" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${isDone ? "bg-emerald-500 border-emerald-400 text-white" : btnMuted}">${isDone ? "✓ Faite" : "Valider"}</button>
+                </div>
+                <div class="text-base sm:text-xl leading-relaxed">${formatStepBulletsHtml(st.text, isDark ? "fiche-body" : "")}</div>
+                ${st.timerMinutes > 0 ? `
+                  <div class="pt-3 border-t ${isDark ? "border-slate-800" : "border-slate-100"} flex items-center gap-3">
+                    <button data-action="toggle-timer" data-idx="${activeStepIdx}" data-mins="${st.timerMinutes}" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold">${timerRunning ? "⏸ Pause" : "⏱️ Minuteur"}</button>
+                    <span class="font-mono text-lg font-extrabold ${timerSec === 0 ? "text-emerald-500" : ""}">${timerSec !== undefined ? `${String(Math.floor(timerSec / 60)).padStart(2, "0")}:${String(timerSec % 60).padStart(2, "0")}` : `${st.timerMinutes}:00`}</span>
+                  </div>
+                ` : ""}
+              </div>
+            </div>
+            <div class="px-4 sm:px-6 py-3 border-t ${isDark ? "border-slate-800 bg-slate-900/95" : "border-indigo-100 bg-white/95"} flex items-center justify-between gap-3 shrink-0">
+              <button data-action="cook-fiche-prev" ${activeStepIdx === 0 ? "disabled" : ""} class="h-11 px-5 rounded-xl border font-bold text-sm transition disabled:opacity-35 ${btnMuted}">◀ Précédent</button>
+              <button data-action="cook-fiche-next" ${activeStepIdx >= steps.length - 1 ? "disabled" : ""} class="h-11 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold text-sm shadow-sm transition disabled:opacity-35">Suivant ▶</button>
+            </div>
+          </div>
+        `;
+      }
+
+      const bgClass = isDark ? "bg-slate-950 text-slate-50" : "bg-slate-50 text-slate-900";
+      const headerClass = isDark ? "bg-slate-900 border-slate-800" : "bg-white border-indigo-100 shadow-xs";
+      const ingCardClass = isDark ? "bg-slate-900 border-slate-800" : "bg-white border-indigo-100 shadow-xs";
+      const stepCardBase = isDark ? "bg-slate-900 border-slate-800 hover:border-slate-700" : "bg-white border-slate-200 hover:border-indigo-300 shadow-2xs";
+      const btnMuted = isDark ? "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700" : "bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200";
 
       return `
-        <div id="cook-overlay" class="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col overflow-hidden">
-          <div class="landscape-cook-header px-3 sm:px-5 py-2.5 sm:py-3.5 border-b border-slate-800 bg-slate-900 flex items-center justify-between gap-2 shrink-0">
-            <div class="min-w-0 flex-1 flex items-center gap-2">
-              <div class="${headerTitleClass}">${escapeHtml(headerTitle)}</div>
+        <div class="fixed inset-0 z-50 flex flex-col overflow-hidden ${bgClass}">
+          <div class="landscape-cook-header px-3 sm:px-6 py-2.5 border-b flex items-center justify-between gap-2 shrink-0 ${headerClass}">
+            <div class="min-w-0 flex-1">
+              <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(rec.title)}</div>
+              <div class="flex items-center gap-2 text-[11px] font-semibold ${isDark ? "text-slate-400" : "text-slate-500"}">
+                <span>⏱️ ${rec.prepTime || 30} min</span>
+                <span>•</span>
+                <span>${guests} pers.</span>
+                <span>•</span>
+                <button data-action="toggle-cook-wakelock" class="${keepScreenAwake ? "text-emerald-600" : "text-slate-400"}">${keepScreenAwake ? "🔆 Écran actif" : "🔅 Veille auto"}</button>
+              </div>
             </div>
-            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <button type="button" data-action="toggle-cook-view-mode" title="${cookMode === "fiche" ? "Passer en vue liste complète" : "Passer en vue fiche plein écran"}" class="h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold border whitespace-nowrap transition ${cookMode === "fiche" ? "bg-indigo-500/25 border-indigo-400/60 text-indigo-100" : "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700"}">${cookMode === "fiche" ? "📋" : "📇"}<span class="hidden sm:inline ml-1">${cookMode === "fiche" ? "Liste" : "Fiche"}</span></button>
-              <button type="button" data-action="toggle-wake-lock" class="h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold border whitespace-nowrap transition ${keepOn ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-200" : "bg-slate-800 border-slate-700 text-slate-300"}">${wakeBadge}</button>
-              <button type="button" data-action="close-cook" aria-label="Quitter" class="h-8 sm:h-9 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-bold flex items-center gap-1 shrink-0"><span>✕</span><span class="hidden sm:inline">Quitter</span></button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button data-action="toggle-cook-dark" title="Mode sombre / clair" class="h-8 w-8 rounded-lg border text-sm flex items-center justify-center ${btnMuted}">${isDark ? "☀️" : "🌙"}</button>
+              <button data-action="toggle-cook-fiche" title="Mode fiche étape par étape" class="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">📖 Fiches</button>
+              <button data-action="close-cook" class="h-8 px-2.5 rounded-lg border border-rose-300/60 bg-rose-500/15 text-rose-500 text-xs font-bold">Fermer</button>
             </div>
           </div>
 
-          ${cookMode === "fiche" ? `
-            <div id="cook-fiche-stage" class="cook-fiche-stage flex-1 min-h-0 flex flex-col justify-between p-3 sm:p-5 lg:p-6 overflow-hidden">
-              <div class="flex-1 min-h-0 max-w-4xl w-full mx-auto flex flex-col justify-center">
-                ${isIngredientsSlide ? `
-                  <div class="rounded-3xl bg-slate-900/95 border border-indigo-400/40 p-4 sm:p-6 shadow-2xl max-h-full overflow-y-auto">
-                    <div class="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
-                      <h2 class="text-sm sm:text-base font-extrabold uppercase tracking-wider text-indigo-300">🧾 Ingrédients</h2>
-                      <div class="flex items-center gap-2">
-                        <span class="px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-200 text-xs font-bold">${(rec.ingredients || []).length} ingrédients</span>
-                      </div>
-                    </div>
-                    <ul class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm sm:text-base">
-                      ${(rec.ingredients || []).map((ing) => {
-                        const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio);
-                        return `<li class="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2"><span class="text-slate-100 leading-snug">${escapeHtml(ing.name)}</span><span class="font-extrabold text-indigo-300 whitespace-nowrap shrink-0">${formatQty(scaled.quantity)} ${escapeHtml(scaled.unit)}</span></li>`;
-                      }).join("")}
-                    </ul>
-                  </div>
-                ` : `
-                  <div class="rounded-3xl bg-slate-900/95 border border-indigo-500/60 p-4 sm:p-7 shadow-2xl flex flex-col justify-center gap-4 max-h-full overflow-y-auto">
-                    <div class="flex items-center justify-between gap-3">
-                      <span class="px-3 py-1 rounded-full bg-indigo-600 text-white text-xs sm:text-sm font-extrabold tracking-wide">Étape ${curIdx} / ${steps.length}</span>
-                      ${activeStep?.timerMinutes > 0 ? `<button type="button" data-action="cook-start-timer" data-minutes="${activeStep.timerMinutes}" class="px-3.5 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-bold hover:bg-amber-500/30 transition">⏱️ ${activeStep.timerMinutes} min</button>` : ""}
-                    </div>
-                    <div class="text-slate-100 leading-relaxed">
-                      ${formatStepBulletsHtml(activeStep?.text || "", "fiche-body")}
-                    </div>
-                    <div class="pt-2 flex items-center justify-between gap-2">
-                      <button type="button" data-action="cook-toggle-step" data-index="${curIdx - 1}" class="px-4 py-2 rounded-xl border text-xs sm:text-sm font-bold transition ${ov.completedSteps.has(curIdx - 1) ? "bg-emerald-600/25 border-emerald-400/60 text-emerald-200" : "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700"}">${ov.completedSteps.has(curIdx - 1) ? "✓ Étape validée" : "Valider cette étape"}</button>
-                      <span class="text-[11px] text-slate-400 hidden sm:inline">Glissez gauche / droite pour naviguer</span>
-                    </div>
-                  </div>
-                `}
-              </div>
-
-              <div class="max-w-4xl w-full mx-auto pt-3 flex items-center justify-between gap-3 shrink-0">
-                <button type="button" data-action="cook-prev-step" ${curIdx === 0 ? "disabled" : ""} class="h-11 px-4 sm:px-5 rounded-2xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:pointer-events-none text-white text-xs sm:text-sm font-extrabold flex items-center gap-1.5 transition">◀ Préc.</button>
-                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
-                  ${Array.from({ length: totalSlides }, (_, idx) => {
-                    const isActive = idx === curIdx;
-                    const isDone = idx > 0 && ov.completedSteps.has(idx - 1);
-                    return `<button type="button" data-action="cook-goto-step" data-index="${idx}" title="${idx === 0 ? "Ingrédients" : `Étape ${idx}`}" class="h-2.5 rounded-full transition-all ${isActive ? "w-7 bg-indigo-400" : isDone ? "w-2.5 bg-emerald-400" : "w-2.5 bg-slate-600 hover:bg-slate-500"}"></button>`;
-                  }).join("")}
-                </div>
-                <button type="button" data-action="cook-next-step" ${curIdx >= totalSlides - 1 ? "disabled" : ""} class="h-11 px-4 sm:px-5 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 disabled:opacity-35 disabled:pointer-events-none text-white text-xs sm:text-sm font-extrabold flex items-center gap-1.5 shadow-md transition">Suiv. ▶</button>
-              </div>
-            </div>
-          ` : `
-            <div class="landscape-cook-grid flex-1 min-h-0 flex flex-col gap-3 sm:gap-4 p-3 sm:p-5 overflow-y-auto">
-              <div class="landscape-cook-ingredients bg-slate-900/90 border border-slate-800 rounded-2xl p-3 sm:p-4 max-h-56 overflow-y-auto shrink-0">
-                <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-300 mb-2">Ingrédients (${ov.guests} pers.)</h3>
-                <ul class="space-y-1.5 text-xs sm:text-sm">
-                  ${(rec.ingredients || []).map((ing) => {
-                    const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio);
-                    return `<li class="flex justify-between gap-2 border-b border-slate-800/80 pb-1.5"><span class="text-slate-200 leading-tight">${escapeHtml(ing.name)}</span><span class="font-bold text-indigo-300 whitespace-nowrap">${formatQty(scaled.quantity)} ${escapeHtml(scaled.unit)}</span></li>`;
-                  }).join("")}
-                </ul>
-              </div>
-              <div class="landscape-cook-steps space-y-2.5 sm:space-y-3 min-w-0">
-                ${(rec.steps || []).map((st, idx) => {
-                  const done = ov.completedSteps.has(idx);
-                  return `<div data-action="cook-toggle-step" data-index="${idx}" class="p-3 sm:p-4 rounded-2xl border cursor-pointer transition ${done ? "bg-emerald-950/40 border-emerald-500/40 opacity-75" : "bg-slate-900 border-indigo-500/60"}">
-                    <div class="flex items-start gap-2.5 sm:gap-3">
-                      <span class="w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5 ${done ? "bg-emerald-500 text-white" : "bg-indigo-600 text-white"}">${done ? "✓" : idx + 1}</span>
-                      <div class="flex-1 min-w-0"><div class="${isLandscape ? "text-xs sm:text-sm" : "text-sm sm:text-base"} leading-snug ${done ? "line-through text-slate-400" : "text-slate-100"}">${formatStepBulletsHtml(st.text, "dark")}</div></div>
-                    </div>
-                  </div>`;
+          <div class="landscape-cook-grid flex-1 overflow-y-auto p-3 sm:p-6 space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[340px_1fr] lg:gap-6">
+            <div class="landscape-cook-ingredients rounded-2xl border p-3.5 sm:p-4 ${ingCardClass}">
+              <div class="font-extrabold text-xs uppercase tracking-wider mb-3 ${isDark ? "text-indigo-300" : "text-indigo-700"}">Ingrédients (${guests} pers.)</div>
+              <ul class="space-y-2 text-xs sm:text-sm">
+                ${(rec.ingredients || []).map((ing, idx) => {
+                  const checked = checkedIngIdx.includes(idx);
+                  const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio);
+                  return `
+                    <li class="flex items-center justify-between gap-2 pb-1.5 border-b ${isDark ? "border-slate-800/80" : "border-slate-100"} last:border-0">
+                      <button data-action="toggle-cook-ing" data-idx="${idx}" class="flex items-center gap-2 text-left flex-1 min-w-0 ${checked ? "line-through opacity-50" : ""}">
+                        <span class="w-4 h-4 rounded flex items-center justify-center text-[10px] font-bold shrink-0 ${checked ? "bg-emerald-500 text-white" : isDark ? "border border-slate-600" : "border border-indigo-300"}">${checked ? "✓" : ""}</span>
+                        <span class="truncate">${escapeHtml(ing.name)}</span>
+                      </button>
+                      <span class="font-bold text-xs shrink-0 ${isDark ? "text-indigo-300" : "text-indigo-700"}">${escapeHtml(formatQty(scaled.quantity))} ${escapeHtml(scaled.unit || "")}</span>
+                    </li>
+                  `;
                 }).join("")}
-              </div>
+              </ul>
             </div>
-          `}
+
+            <div class="landscape-cook-steps space-y-3">
+              ${steps.map((st, idx) => {
+                const done = completedSteps.includes(idx);
+                const timerSec = timers[idx]?.remaining;
+                const timerRunning = !!timers[idx]?.running;
+                return `
+                  <div class="rounded-2xl border p-3.5 sm:p-4 transition ${done ? (isDark ? "bg-emerald-950/30 border-emerald-700/60 opacity-75" : "bg-emerald-50/70 border-emerald-200 opacity-80") : stepCardBase}">
+                    <div class="flex items-start justify-between gap-3 mb-2">
+                      <button data-action="toggle-cook-step" data-idx="${idx}" class="flex items-center gap-2.5 text-left">
+                        <span class="w-7 h-7 rounded-xl text-xs font-extrabold flex items-center justify-center shrink-0 ${done ? "bg-emerald-500 text-white" : "bg-indigo-600 text-white"}">${done ? "✓" : idx + 1}</span>
+                        <span class="text-xs font-extrabold uppercase tracking-wider ${isDark ? "text-slate-400" : "text-slate-500"}">Étape ${idx + 1}</span>
+                      </button>
+                      ${st.timerMinutes > 0 ? `
+                        <button data-action="toggle-timer" data-idx="${idx}" data-mins="${st.timerMinutes}" class="px-2.5 py-1 rounded-lg text-xs font-bold border ${timerRunning ? "bg-indigo-600 border-indigo-500 text-white" : isDark ? "bg-slate-800 border-slate-700 text-indigo-300" : "bg-indigo-50 border-indigo-200 text-indigo-700"}">
+                          ${timerRunning ? "⏸" : "⏱️"} ${timerSec !== undefined ? `${String(Math.floor(timerSec / 60)).padStart(2, "0")}:${String(timerSec % 60).padStart(2, "0")}` : `${st.timerMinutes} min`}
+                        </button>
+                      ` : ""}
+                    </div>
+                    <div class="text-sm sm:text-base leading-relaxed pl-9">${formatStepBulletsHtml(st.text, isDark ? "dark" : "")}</div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
         </div>
       `;
     }
 
     function renderStoreOverlay() {
-      const ov = state.storeOverlay;
-      if (!ov) return "";
+      if (!state.storeOverlay) return "";
+      const { showChecked, keepScreenAwake } = state.storeOverlay;
       const total = state.shoppingList.length;
-      const doneCount = state.shoppingList.filter((i) => i.checked).length;
-      const pct = total ? Math.round((doneCount / total) * 100) : 0;
+      const checked = state.shoppingList.filter((i) => i.checked).length;
+      const remaining = total - checked;
+      const pct = total ? Math.round((checked / total) * 100) : 0;
+
       const grouped = {};
       AISLE_ORDER.forEach((a) => { grouped[a] = []; });
       state.shoppingList.forEach((item) => {
-        const computedAisle = guessAisle(item.name);
-        const a = grouped[computedAisle] ? computedAisle : (grouped[item.aisle] ? item.aisle : "Fruits & Légumes");
+        if (!showChecked && item.checked) return;
+        const a = guessAisle(item.name);
+        if (!grouped[a]) grouped[a] = [];
         grouped[a].push(item);
       });
-      AISLE_ORDER.forEach((a) => { grouped[a] = sortAisleItems(a, grouped[a]); });
+      Object.keys(grouped).forEach((a) => { grouped[a] = sortAisleItems(a, grouped[a]); });
 
       return `
-        <div class="fixed inset-0 z-50 bg-slate-50 flex flex-col">
-          <div class="landscape-store-header px-3 sm:px-5 py-2.5 sm:py-3.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md flex items-center justify-between gap-2">
-            <div><div class="font-extrabold text-sm sm:text-base leading-tight">🛍️ Mode Magasin</div><div class="text-[11px] sm:text-xs text-indigo-100">${doneCount}/${total} (${pct}%)</div></div>
-            <button data-action="close-store-mode" class="h-8 sm:h-9 px-3 sm:px-4 rounded-xl bg-white/20 text-white text-xs sm:text-sm font-bold">✕ Quitter</button>
+        <div class="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col overflow-hidden">
+          <div class="landscape-store-header px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+            <div class="min-w-0">
+              <div class="font-extrabold text-base flex items-center gap-2"><span>🛍️ Mode Magasin</span><span class="px-2 py-0.5 rounded-full bg-indigo-600 text-xs font-bold">${remaining} restant${remaining > 1 ? "s" : ""}</span></div>
+              <div class="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                <span>${pct}% complété</span>
+                <span>•</span>
+                <button data-action="toggle-store-wakelock" class="${keepScreenAwake ? "text-emerald-400" : "text-slate-400"}">${keepScreenAwake ? "🔆 Écran actif" : "🔅 Veille auto"}</button>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button data-action="toggle-store-checked" class="h-9 px-3 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold">${showChecked ? "Masquer cochés" : "Voir cochés"}</button>
+              <button data-action="close-store-mode" class="h-9 px-3 rounded-xl bg-rose-600 text-white text-xs font-bold">✕ Fermer</button>
+            </div>
           </div>
-          <div class="flex-1 overflow-y-auto p-3 sm:p-5">
-            <div class="landscape-store-grid max-w-4xl mx-auto space-y-4">
-              ${AISLE_ORDER.filter((a) => grouped[a].length > 0).map((aisle) => `
-                <div class="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
-                  <div class="px-4 py-2.5 bg-indigo-50/70 border-b border-indigo-100 flex items-center justify-between"><span class="font-extrabold text-xs uppercase tracking-wider text-indigo-900">${aisle}</span><span class="text-xs font-bold text-indigo-700">${grouped[aisle].filter((x) => !x.checked).length} restant(s)</span></div>
-                  <div class="divide-y divide-slate-100">
-                    ${grouped[aisle].map((item) => `
-                      <button data-action="toggle-shop-item" data-id="${item.id}" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left ${item.checked ? "bg-slate-50 opacity-50" : "active:bg-indigo-50"}">
-                        <div class="flex items-center gap-3 min-w-0 flex-1"><span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0 ${item.checked ? "bg-emerald-500 text-white" : "border-2 border-indigo-400"}">${item.checked ? "✓" : ""}</span><span class="text-xs sm:text-sm font-semibold ${item.checked ? "line-through text-slate-400" : "text-slate-900"}">${escapeHtml(item.name)}${Number(item.dishCount) > 0 ? ` <span class="text-xs font-bold text-indigo-600">(${item.dishCount})</span>` : ""}</span></div>
-                        <span class="px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-800 text-xs font-extrabold shrink-0">${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}</span>
-                      </button>
-                    `).join("")}
-                  </div>
+          <div class="h-1.5 w-full bg-slate-800 shrink-0"><div class="h-full bg-gradient-to-r from-emerald-400 to-teal-400 transition-all duration-300" style="width:${pct}%"></div></div>
+          <div class="landscape-store-grid flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
+            ${AISLE_ORDER.filter((a) => grouped[a] && grouped[a].length > 0).map((aisle) => `
+              <div class="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+                <div class="px-4 py-2.5 bg-slate-800/80 border-b border-slate-700/80 flex items-center justify-between">
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-300">${aisle}</span>
+                  <span class="text-xs font-bold text-slate-400">${grouped[aisle].length}</span>
                 </div>
-              `).join("")}
-            </div>
+                <div class="divide-y divide-slate-800">
+                  ${grouped[aisle].map((item) => `
+                    <button data-action="toggle-shop-item" data-id="${item.id}" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left transition ${item.checked ? "opacity-45 bg-slate-900/50" : "hover:bg-slate-800/50"}">
+                      <div class="flex items-center gap-3 min-w-0">
+                        <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${item.checked ? "bg-emerald-500 text-white" : "border-2 border-indigo-400"}">${item.checked ? "✓" : ""}</span>
+                        <span class="text-base font-semibold truncate ${item.checked ? "line-through text-slate-500" : "text-slate-100"}">${escapeHtml(item.name)}</span>
+                      </div>
+                      <span class="px-2.5 py-1 rounded-xl bg-slate-800 border border-slate-700 text-indigo-300 text-xs font-extrabold shrink-0">${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}</span>
+                    </button>
+                  `).join("")}
+                </div>
+              </div>
+            `).join("")}
+            ${remaining === 0 && !showChecked ? `
+              <div class="text-center py-16 space-y-2">
+                <div class="text-4xl">🎉</div>
+                <div class="text-lg font-extrabold text-emerald-400">Toutes les courses sont terminées !</div>
+              </div>
+            ` : ""}
           </div>
         </div>
       `;
-    }
-
-    function renderHouseholdNotFoundOverlay() {
-      if (!state.householdNotFound) return "";
-      const badCode = state.householdNotFoundCode || state.householdCode;
-      return `
-        <div class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-rose-200 text-center space-y-4">
-            <div class="w-14 h-14 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-2xl">🚫</div>
-            <div>
-              <h2 class="text-xl font-extrabold text-slate-900">Ce foyer n'existe pas</h2>
-              <p class="text-sm text-slate-600 mt-1">Le code foyer <span class="font-mono font-bold text-rose-600">${escapeHtml(badCode)}</span> est introuvable. Vérifiez l'orthographe ou saisissez un code valide.</p>
-            </div>
-            <div class="text-left space-y-2.5 pt-2">
-              <label class="block text-xs font-bold text-slate-600">Code foyer</label>
-              <input id="gate-household-input" type="text" value="${escapeHtml(badCode)}" placeholder="FAMILLE-..." class="w-full h-11 rounded-xl border border-slate-300 px-3 font-bold uppercase text-indigo-700" />
-              <label class="block text-xs font-bold text-slate-600">Code PIN</label>
-              <input id="gate-pin-input" type="password" inputmode="numeric" placeholder="Saisissez le code PIN" class="w-full h-11 rounded-xl border border-slate-300 px-3 font-mono" />
-              <button type="button" data-action="submit-household-gate" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">Accéder au foyer</button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderPinRequiredOverlay() {
-      if (!state.pinRequired || state.householdNotFound) return "";
-      const code = state.pinRequiredCode || state.householdCode;
-      return `
-        <div class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-indigo-200 text-center space-y-4">
-            <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-2xl">🔒</div>
-            <div>
-              <h2 class="text-xl font-extrabold text-slate-900">Code PIN requis</h2>
-              <p class="text-sm text-slate-600 mt-1">${escapeHtml(state.pinRequiredMessage || "Saisissez le code PIN pour accéder au foyer")} <span class="font-mono font-bold text-indigo-700">${escapeHtml(code)}</span>.</p>
-            </div>
-            <div class="text-left space-y-2.5 pt-2">
-              <label class="block text-xs font-bold text-slate-600">Code PIN</label>
-              <input id="pin-gate-input" type="password" inputmode="numeric" placeholder="Code PIN du foyer" class="w-full h-11 rounded-xl border border-slate-300 px-3 font-mono text-center tracking-widest text-base" />
-              <button type="button" data-action="submit-pin-gate" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">Déverrouiller le foyer</button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderToast() {
-      if (!state.toast) return "";
-      return `<div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl shadow-xl text-white text-xs sm:text-sm font-semibold ${state.toast.tone === "amber" ? "bg-amber-600" : "bg-slate-900"} animate-fade">${escapeHtml(state.toast.message)}</div>`;
-    }
-
-    let recipesScrollObserver = null;
-    function setupRecipesInfiniteScroll() {
-      if (recipesScrollObserver) {
-        recipesScrollObserver.disconnect();
-        recipesScrollObserver = null;
-      }
-      if (state.activeTab !== "recipes") return;
-      const sentinel = document.getElementById("recipes-load-more-sentinel");
-      if (!sentinel || typeof IntersectionObserver === "undefined") return;
-      recipesScrollObserver = new IntersectionObserver((entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          state.recipeVisibleLimit = (Number(state.recipeVisibleLimit) || 50) + 50;
-          render();
-        }
-      }, { rootMargin: "280px" });
-      recipesScrollObserver.observe(sentinel);
-    }
-
-    function scrollToTodayCard(behavior = "smooth") {
-      requestAnimationFrame(() => {
-        const card = document.getElementById("today-day-card");
-        if (card) card.scrollIntoView({ behavior, block: "center" });
-      });
     }
 
     function render() {
-      const app = document.getElementById("app");
-      if (!app) return;
-      const activeEl = document.activeElement;
-      const focusId = activeEl && ["INPUT", "TEXTAREA", "SELECT"].includes(activeEl.tagName) ? activeEl.id : null;
-      const selStart = focusId && typeof activeEl.selectionStart === "number" ? activeEl.selectionStart : null;
-      const selEnd = focusId && typeof activeEl.selectionEnd === "number" ? activeEl.selectionEnd : null;
+      const root = document.getElementById("app");
+      if (!root) return;
 
-      app.innerHTML = `
+      if (state.householdNotFound) {
+        root.innerHTML = `
+          <div class="min-h-screen flex items-center justify-center p-4">
+            <div class="max-w-md w-full bg-white rounded-3xl border border-rose-200 shadow-xl p-6 text-center space-y-4">
+              <div class="text-4xl">🏠</div>
+              <h1 class="text-xl font-extrabold text-slate-900">Foyer introuvable</h1>
+              <p class="text-sm text-slate-600">Le foyer <strong>${escapeHtml(state.householdNotFoundCode)}</strong> n'existe pas.</p>
+              <button data-action="reset-to-admin-household" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold text-sm">Revenir au foyer principal</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.pinRequired) {
+        root.innerHTML = `
+          <div class="min-h-screen flex items-center justify-center p-4">
+            <div class="max-w-md w-full bg-white rounded-3xl border border-indigo-200 shadow-xl p-6 text-center space-y-4">
+              <div class="text-4xl">🔒</div>
+              <h1 class="text-xl font-extrabold text-slate-900">Code PIN requis</h1>
+              <p class="text-sm text-slate-600">${escapeHtml(state.pinRequiredMessage || `Saisissez le code PIN du foyer ${state.pinRequiredCode}.`)}</p>
+              <input id="gate-pin-input" type="password" placeholder="Code PIN" class="w-full h-11 rounded-xl border-2 border-indigo-200 px-4 text-center font-bold tracking-widest focus:outline-none focus:border-indigo-600" />
+              <button data-action="submit-gate-pin" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold text-sm">Accéder au foyer</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const activeContent = state.activeTab === "planning"
+        ? renderPlanningView()
+        : state.activeTab === "recipes"
+          ? renderRecipesView()
+          : renderShoppingView();
+
+      root.innerHTML = `
         ${renderHeader()}
-        <main class="flex-1 pb-6">
-          ${state.activeTab === "planning" ? renderPlanningView() : ""}
-          ${state.activeTab === "recipes" ? renderRecipesView() : ""}
-          ${state.activeTab === "shopping" ? renderShoppingView() : ""}
-        </main>
+        <main class="flex-1">${activeContent}</main>
         ${renderModal()}
-        ${renderSpecialEventPopup()}
         ${renderCookOverlay()}
         ${renderStoreOverlay()}
-        ${renderHouseholdNotFoundOverlay()}
-        ${renderPinRequiredOverlay()}
-        ${renderToast()}
+        ${renderSpecialEventPopup()}
+        ${state.toast ? `
+          <div class="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl shadow-xl text-xs sm:text-sm font-bold text-white animate-fade ${state.toast.tone === "amber" ? "bg-amber-600" : "bg-slate-900"}">
+            ${escapeHtml(state.toast.message)}
+          </div>
+        ` : ""}
       `;
-
-      if (focusId) {
-        const restored = document.getElementById(focusId);
-        if (restored) {
-          restored.focus();
-          if (selStart !== null && selEnd !== null && typeof restored.setSelectionRange === "function") {
-            try { restored.setSelectionRange(selStart, selEnd); } catch {}
-          }
-        }
-      }
-      setupRecipesInfiniteScroll();
     }
 
     // =========================================================================
-    // 6. INTERACTIONS & ÉVÉNEMENTS
+    // 6. ACTIONS, MINUTEURS & ÉVÉNEMENTS
     // =========================================================================
-    function handleAction(action, el) {
+    let timerInterval = null;
+    function startTimerTick() {
+      if (timerInterval) return;
+      timerInterval = setInterval(() => {
+        if (!state.cookOverlay?.timers) { clearInterval(timerInterval); timerInterval = null; return; }
+        let anyRunning = false;
+        Object.entries(state.cookOverlay.timers).forEach(([idx, t]) => {
+          if (t.running && t.remaining > 0) {
+            t.remaining -= 1;
+            anyRunning = true;
+            if (t.remaining === 0) { t.running = false; showToast(`⏰ Minuteur de l'étape ${Number(idx) + 1} terminé !`, "amber"); }
+          }
+        });
+        if (anyRunning) render();
+        else { clearInterval(timerInterval); timerInterval = null; }
+      }, 1000);
+    }
+
+    function autofillWeek(slotScope = "dinners") {
+      if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
+      const curPlan = state.weeklyPlans[state.selectedWeekMonday];
+      const used = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
+      const slots = slotScope === "all" ? ["lunch", "dinner"] : ["dinner"];
+      let added = 0;
+
+      for (let d = 0; d < 7; d++) {
+        for (const s of slots) {
+          if (curPlan[`${d}-${s}`]?.recipeId || curPlan[`${d}-${s}`]?.freeMeal) continue;
+          const sugg = buildSmartMealSuggestions(state.selectedWeekMonday, d, s, used);
+          const pick = sugg[0]?.recipe;
+          if (pick) {
+            curPlan[`${d}-${s}`] = { recipeId: pick.id, guests: TARGET_HOUSEHOLD_SERVINGS };
+            used.add(pick.id);
+            added++;
+          }
+        }
+      }
+      if (added > 0) {
+        trackUsageEvent("autofill");
+        persistState(true);
+        showToast(`✨ ${added} repas ajouté(s) automatiquement !`);
+      } else {
+        showToast("Tous les créneaux concernés sont déjà remplis.");
+      }
+      render();
+    }
+
+    async function handleAction(el, e) {
+      const action = el.dataset.action;
+      if (!action) return;
+
+      if (action === "close-modal-bg" && e.target !== el) return;
+      if (action === "close-special-event" && e.target.closest("[data-special-event-card]") && !e.target.closest("button[data-action='close-special-event']")) return;
+
       if (action === "nav-tab") {
         state.activeTab = el.dataset.tab;
+        if (state.activeTab === "planning") {
+          state.selectedWeekMonday = CURRENT_MONDAY_ISO;
+        }
         trackUsageEvent("tab_view", { tab: state.activeTab });
         render();
-        if (state.activeTab === "planning") scrollToTodayCard("smooth");
-      } else if (action === "scroll-to-today") {
-        scrollToTodayCard("smooth");
+        if (state.activeTab === "planning") {
+          requestAnimationFrame(() => {
+            document.getElementById("today-day-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+          });
+        }
       } else if (action === "prev-week") {
         state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, -7));
         render();
@@ -3957,72 +4041,78 @@
       } else if (action === "today-week") {
         state.selectedWeekMonday = CURRENT_MONDAY_ISO;
         render();
+      } else if (action === "scroll-to-today") {
+        document.getElementById("today-day-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
       } else if (action === "print-week-menu") {
         trackUsageEvent("pdf_export");
         generateWeekMenuPdf(state.selectedWeekMonday);
-      } else if (action === "autofill-dinners" || action === "autofill-all") {
-        const onlyDinners = action === "autofill-dinners";
-        const slots = onlyDinners ? ["dinner"] : ["lunch", "dinner"];
-        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
-        const curPlan = state.weeklyPlans[state.selectedWeekMonday];
-        const used = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
-        let filled = 0;
-        for (let d = 0; d < 7; d++) {
-          for (const s of slots) {
-            if (curPlan[`${d}-${s}`]?.recipeId) continue;
-            const sugg = buildSmartMealSuggestions(state.selectedWeekMonday, d, s, used);
-            const pick = sugg[0]?.recipe || state.recipes[Math.floor(Math.random() * state.recipes.length)];
-            if (pick) { curPlan[`${d}-${s}`] = { recipeId: pick.id, guests: TARGET_HOUSEHOLD_SERVINGS }; used.add(pick.id); filled++; }
-          }
-        }
-        trackUsageEvent("autofill");
-        persistState(true);
-        showToast(filled ? `✨ ${filled} repas complété(s) !` : "Tous les créneaux sont déjà remplis !");
+      } else if (action === "autofill-dinners") {
+        autofillWeek("dinners");
+      } else if (action === "autofill-all") {
+        autofillWeek("all");
       } else if (action === "reroll-single-meal") {
         const dayIndex = Number(el.dataset.day);
         const slotKey = el.dataset.slot;
         if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
         const curPlan = state.weeklyPlans[state.selectedWeekMonday];
-        const existingEntry = curPlan[`${dayIndex}-${slotKey}`];
-        const currentId = existingEntry?.recipeId;
-        const guests = existingEntry?.guests || TARGET_HOUSEHOLD_SERVINGS;
+        const prevEntry = curPlan[`${dayIndex}-${slotKey}`];
+        const guests = prevEntry?.guests || TARGET_HOUSEHOLD_SERVINGS;
         const exclude = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
-        if (currentId) exclude.add(currentId);
+        if (prevEntry?.recipeId) exclude.add(prevEntry.recipeId);
         const sugg = buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey, exclude);
-        const candidates = sugg.map((s) => s.recipe).filter((r) => r && r.id !== currentId);
-        const pickPool = candidates.length ? candidates : state.recipes.filter((r) => r.id !== currentId);
-        const pick = pickPool.length ? pickPool[Math.floor(Math.random() * pickPool.length)] : state.recipes[0];
+        const pick = sugg[Math.floor(Math.random() * Math.min(4, sugg.length))]?.recipe || sugg[0]?.recipe;
         if (pick) {
           curPlan[`${dayIndex}-${slotKey}`] = { recipeId: pick.id, guests };
+          trackUsageEvent("reroll");
           persistState(true);
           showToast(`🎲 ${pick.title}`);
         }
       } else if (action === "open-pick-meal" || action === "open-today-cook-picker") {
         const d = Number(el.dataset.day);
         const s = el.dataset.slot;
+        const entry = (state.weeklyPlans[state.selectedWeekMonday] || {})[`${d}-${s}`];
         if (action === "open-today-cook-picker") state.selectedWeekMonday = CURRENT_MONDAY_ISO;
         state.modal = {
           type: "pickMeal", dayIndex: d, slotKey: s, search: "", guests: TARGET_HOUSEHOLD_SERVINGS,
           favoritesOnly: false, categoryFilter: "Toutes",
+          freeExpanded: el.dataset.openFree === "1",
+          freeText: entry?.freeMeal?.label || "",
           suggestions: buildSmartMealSuggestions(state.selectedWeekMonday, d, s)
         };
         render();
+      } else if (action === "toggle-free-meal-panel" && state.modal?.type === "pickMeal") {
+        state.modal.freeExpanded = !state.modal.freeExpanded;
+        render();
+      } else if (action === "assign-free-meal" && state.modal?.type === "pickMeal") {
+        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
+        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
+          freeMeal: { label: el.dataset.label, icon: el.dataset.icon || "🍽️" }
+        };
+        trackUsageEvent("free_meal");
+        state.modal = null;
+        persistState(true);
+        showToast("Repas libre ajouté !");
+      } else if (action === "assign-custom-free-meal" && state.modal?.type === "pickMeal") {
+        const val = (document.getElementById("free-meal-text-input")?.value || "").trim();
+        if (!val) return;
+        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
+        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
+          freeMeal: { label: val, icon: "🍽️" }
+        };
+        trackUsageEvent("free_meal");
+        state.modal = null;
+        persistState(true);
+        showToast("Repas libre ajouté !");
       } else if (action === "reroll-suggestions" && state.modal?.type === "pickMeal") {
-        const { dayIndex, slotKey, suggestions } = state.modal;
-        state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey, new Set((suggestions || []).map((s) => s.recipe.id)));
-        render();
-      } else if (action === "toggle-pick-meal-fav-switch" && state.modal?.type === "pickMeal") {
-        state.modal.favoritesOnly = !state.modal.favoritesOnly;
-        render();
-      } else if (action === "filter-pick-meal-cat" && state.modal?.type === "pickMeal") {
-        state.modal.categoryFilter = el.dataset.cat;
-        render();
-      } else if (action === "clear-pick-meal-search" && state.modal?.type === "pickMeal") {
-        state.modal.search = "";
+        const prevIds = new Set((state.modal.suggestions || []).map((x) => x.recipe.id));
+        state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, state.modal.dayIndex, state.modal.slotKey, prevIds);
         render();
       } else if (action === "assign-meal" && state.modal?.type === "pickMeal") {
         if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
-        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = { recipeId: el.dataset.recipeId, guests: state.modal.guests || 4 };
+        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
+          recipeId: el.dataset.recipeId,
+          guests: Number(state.modal.guests) || TARGET_HOUSEHOLD_SERVINGS
+        };
         state.modal = null;
         persistState(true);
         showToast("Repas ajouté au planning !");
@@ -4030,54 +4120,29 @@
         state.confirmRemoveMeal = { dayIndex: Number(el.dataset.day), slotKey: el.dataset.slot };
         render();
       } else if (action === "cancel-remove-meal") {
-        state.confirmRemoveMeal = null; render();
-      } else if (action === "confirm-remove-meal") {
-        const d = Number(el.dataset.day), s = el.dataset.slot;
-        if (state.weeklyPlans[state.selectedWeekMonday]) delete state.weeklyPlans[state.selectedWeekMonday][`${d}-${s}`];
         state.confirmRemoveMeal = null;
-        persistState(true); render();
-      } else if (action === "open-detail") {
-        trackUsageEvent("recipe_view", { recipeId: el.dataset.id });
-        state.modal = { type: "detail", recipeId: el.dataset.id, guests: Number(el.dataset.guests) || 4, editing: false };
         render();
-      } else if (action === "toggle-edit-recipe" && state.modal?.type === "detail") {
-        if (!canManageRecipes()) return;
-        state.modal.editing = !state.modal.editing; render();
-      } else if (action === "save-full-recipe-edit") {
-        if (!canManageRecipes()) return;
-        const rec = state.recipes.find((r) => r.id === el.dataset.id);
-        if (!rec) return;
-        rec.title = (document.getElementById("edit-recipe-title")?.value || "").trim() || rec.title;
-        rec.image = (document.getElementById("edit-recipe-image")?.value || "").trim() || rec.image;
-        rec.categories = filterCulinaryCategories((document.getElementById("edit-recipe-cats")?.value || "").split(",").map((s) => s.trim()).filter(Boolean));
-        const parsedIngs = (document.getElementById("edit-recipe-ingredients")?.value || "").split(/\r?\n/).map(parseIngredientLine).filter(Boolean);
-        if (parsedIngs.length) rec.ingredients = parsedIngs;
-        const parsedSteps = (document.getElementById("edit-recipe-steps")?.value || "").split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
-        if (parsedSteps.length) rec.steps = parsedSteps.map((text) => ({ text, timerMinutes: 0 }));
-        state.modal.editing = false;
-        persistRecipesCatalog();
-        showToast("Recette mise à jour !");
-      } else if (action === "export-recipe-pdf") {
-        const rec = state.recipes.find((r) => r.id === el.dataset.id);
-        if (rec) {
-          trackUsageEvent("pdf_export", { recipeId: rec.id });
-          generateRecipePdf(rec);
-        }
-      } else if (action === "delete-recipe") {
-        if (!canManageRecipes()) return;
-        state.recipes = state.recipes.filter((r) => r.id !== el.dataset.id);
-        state.modal = null;
-        persistRecipesCatalog();
-        showToast("Recette supprimée.");
-      } else if (action === "toggle-favorite") {
-        const id = el.dataset.id;
-        if (!Array.isArray(state.favoriteRecipeIds)) state.favoriteRecipeIds = [];
-        const idx = state.favoriteRecipeIds.indexOf(id);
-        if (idx >= 0) { state.favoriteRecipeIds.splice(idx, 1); showToast("Retirée des favoris."); }
-        else { state.favoriteRecipeIds.push(id); showToast("⭐ Ajoutée aux favoris !"); }
-        persistState(true); render();
+      } else if (action === "confirm-remove-meal") {
+        const curPlan = state.weeklyPlans[state.selectedWeekMonday];
+        if (curPlan) delete curPlan[`${el.dataset.day}-${el.dataset.slot}`];
+        state.confirmRemoveMeal = null;
+        persistState(true);
+        showToast("Repas retiré.");
+      } else if (action === "toggle-pick-meal-fav-switch" && state.modal?.type === "pickMeal") {
+        state.modal.favoritesOnly = !state.modal.favoritesOnly;
+        render();
+      } else if (action === "clear-pick-meal-search" && state.modal?.type === "pickMeal") {
+        state.modal.search = "";
+        render();
+      } else if (action === "filter-pick-meal-cat" && state.modal?.type === "pickMeal") {
+        state.modal.categoryFilter = el.dataset.cat;
+        render();
       } else if (action === "toggle-recipe-fav-switch") {
         state.recipeFavoritesOnly = !state.recipeFavoritesOnly;
+        state.recipeVisibleLimit = 50;
+        render();
+      } else if (action === "clear-recipe-search") {
+        state.recipeSearchFilter = "";
         state.recipeVisibleLimit = 50;
         render();
       } else if (action === "filter-cat") {
@@ -4087,81 +4152,165 @@
       } else if (action === "load-more-recipes") {
         state.recipeVisibleLimit = (Number(state.recipeVisibleLimit) || 50) + 50;
         render();
-      } else if (action === "clear-recipe-search") {
-        state.recipeSearchFilter = "";
-        state.recipeVisibleLimit = 50;
+      } else if (action === "toggle-favorite") {
+        const id = el.dataset.id;
+        if (!Array.isArray(state.favoriteRecipeIds)) state.favoriteRecipeIds = [];
+        const idx = state.favoriteRecipeIds.indexOf(id);
+        if (idx >= 0) { state.favoriteRecipeIds.splice(idx, 1); showToast("Retiré des favoris."); }
+        else { state.favoriteRecipeIds.push(id); showToast("⭐ Ajouté aux favoris !"); }
+        persistState(true);
         render();
+      } else if (action === "open-detail") {
+        trackUsageEvent("recipe_view");
+        state.modal = { type: "detail", recipeId: el.dataset.id, guests: Number(el.dataset.guests) || 4, editing: false };
+        render();
+      } else if (action === "toggle-edit-recipe" && state.modal?.type === "detail") {
+        state.modal.editing = !state.modal.editing;
+        render();
+      } else if (action === "save-full-recipe-edit" && state.modal?.type === "detail") {
+        const rec = state.recipes.find((r) => r.id === el.dataset.id);
+        if (!rec) return;
+        const title = (document.getElementById("edit-recipe-title")?.value || "").trim();
+        const image = (document.getElementById("edit-recipe-image")?.value || "").trim();
+        const catsRaw = (document.getElementById("edit-recipe-cats")?.value || "").split(",").map((s) => s.trim()).filter(Boolean);
+        const ingRaw = (document.getElementById("edit-recipe-ingredients")?.value || "").split(/\r?\n/).map(parseIngredientLine).filter(Boolean);
+        const stepsRaw = (document.getElementById("edit-recipe-steps")?.value || "").split(/\n\s*\n/).map((t) => ({ text: t.trim(), timerMinutes: 0 })).filter((s) => s.text);
+        if (title) rec.title = title;
+        if (image) rec.image = image;
+        rec.categories = filterCulinaryCategories(catsRaw).length ? filterCulinaryCategories(catsRaw) : catsRaw;
+        if (ingRaw.length) rec.ingredients = ingRaw;
+        if (stepsRaw.length) rec.steps = stepsRaw;
+        state.modal.editing = false;
+        await persistRecipesCatalog();
+        showToast("Recette mise à jour !");
+        render();
+      } else if (action === "delete-recipe") {
+        state.recipes = state.recipes.filter((r) => r.id !== el.dataset.id);
+        state.modal = null;
+        await persistRecipesCatalog();
+        showToast("Recette supprimée.");
+        render();
+      } else if (action === "export-recipe-pdf") {
+        const rec = state.recipes.find((r) => r.id === el.dataset.id);
+        trackUsageEvent("pdf_export");
+        generateRecipePdf(rec);
+      } else if (action === "add-recipe-to-shop") {
+        const rec = state.recipes.find((r) => r.id === el.dataset.id);
+        if (!rec) return;
+        const ratio = (Number(el.dataset.guests) || 4) / (rec.servings || 4);
+        (rec.ingredients || []).forEach((ing) => {
+          const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio);
+          mergeShoppingItemIntoList(state.shoppingList, { name: ing.name, quantity: scaled.quantity, unit: scaled.unit, aisle: ing.aisle, checked: false, dishCount: 1 });
+        });
+        persistState(true);
+        showToast("Ingrédients ajoutés aux courses !");
       } else if (action === "start-cook") {
-        trackUsageEvent("cook_start", { recipeId: el.dataset.id });
-        const useFiche = isTouchOrTabletDevice();
-        state.cookOverlay = { recipeId: el.dataset.id, guests: Number(el.dataset.guests) || 4, completedSteps: new Set(), keepScreenAwake: true, viewMode: useFiche ? "fiche" : "list", currentStepIndex: 0 };
-        state.modal = null; acquireScreenWakeLock(false); render();
-      } else if (action === "toggle-cook-view-mode" && state.cookOverlay) {
-        state.cookOverlay.viewMode = state.cookOverlay.viewMode === "fiche" ? "list" : "fiche";
+        const recId = el.dataset.id;
+        const guests = Number(el.dataset.guests) || 4;
+        trackUsageEvent("cook_start");
+        state.modal = null;
+        state.cookOverlay = { recipeId: recId, guests, checkedIngIdx: [], completedSteps: [], timers: {}, keepScreenAwake: true, darkMode: false, ficheMode: isTouchOrTabletDevice(), activeStepIdx: 0 };
+        acquireScreenWakeLock(false);
         render();
-      } else if (action === "cook-prev-step" && state.cookOverlay) {
-        state.cookOverlay.currentStepIndex = Math.max(0, (Number(state.cookOverlay.currentStepIndex) || 0) - 1);
-        render();
-      } else if (action === "cook-next-step" && state.cookOverlay) {
-        const rec = state.recipes.find((r) => r.id === state.cookOverlay.recipeId);
-        const maxIdx = Math.max(0, (rec?.steps?.length || 0));
-        state.cookOverlay.currentStepIndex = Math.min(maxIdx, (Number(state.cookOverlay.currentStepIndex) || 0) + 1);
-        render();
-      } else if (action === "cook-goto-step" && state.cookOverlay) {
-        state.cookOverlay.currentStepIndex = Number(el.dataset.index) || 0;
-        render();
-      } else if (action === "cook-start-timer") {
-        const mins = Number(el.dataset.minutes) || 0;
-        if (mins > 0) showToast(`⏱️ Minuteur conseillé : ${mins} min.`);
-      } else if (action === "toggle-wake-lock") {
-        if (state.cookOverlay) {
-          state.cookOverlay.keepScreenAwake = state.cookOverlay.keepScreenAwake === false;
-          if (state.cookOverlay.keepScreenAwake) acquireScreenWakeLock(true); else releaseScreenWakeLock();
-          render();
-        }
       } else if (action === "close-cook") {
-        state.cookOverlay = null; releaseScreenWakeLock(); render();
-      } else if (action === "cook-toggle-step" && state.cookOverlay) {
-        const idx = Number(el.dataset.index);
-        if (state.cookOverlay.completedSteps.has(idx)) state.cookOverlay.completedSteps.delete(idx);
-        else state.cookOverlay.completedSteps.add(idx);
+        state.cookOverlay = null;
+        releaseScreenWakeLock();
+        render();
+      } else if (action === "toggle-cook-dark" && state.cookOverlay) {
+        state.cookOverlay.darkMode = !state.cookOverlay.darkMode;
+        render();
+      } else if (action === "toggle-cook-fiche" && state.cookOverlay) {
+        state.cookOverlay.ficheMode = !state.cookOverlay.ficheMode;
+        render();
+      } else if (action === "cook-fiche-prev" && state.cookOverlay) {
+        state.cookOverlay.activeStepIdx = Math.max(0, (Number(state.cookOverlay.activeStepIdx) || 0) - 1);
+        render();
+      } else if (action === "cook-fiche-next" && state.cookOverlay) {
+        const rec = state.recipes.find((r) => r.id === state.cookOverlay.recipeId);
+        const maxIdx = Math.max(0, (rec?.steps?.length || 1) - 1);
+        state.cookOverlay.activeStepIdx = Math.min(maxIdx, (Number(state.cookOverlay.activeStepIdx) || 0) + 1);
+        render();
+      } else if (action === "toggle-cook-wakelock" && state.cookOverlay) {
+        state.cookOverlay.keepScreenAwake = !state.cookOverlay.keepScreenAwake;
+        if (state.cookOverlay.keepScreenAwake) acquireScreenWakeLock(true);
+        else releaseScreenWakeLock();
+        render();
+      } else if (action === "toggle-cook-ing" && state.cookOverlay) {
+        const idx = Number(el.dataset.idx);
+        const arr = state.cookOverlay.checkedIngIdx;
+        const pos = arr.indexOf(idx);
+        if (pos >= 0) arr.splice(pos, 1); else arr.push(idx);
+        render();
+      } else if (action === "toggle-cook-step" && state.cookOverlay) {
+        const idx = Number(el.dataset.idx);
+        const arr = state.cookOverlay.completedSteps;
+        const pos = arr.indexOf(idx);
+        if (pos >= 0) arr.splice(pos, 1); else arr.push(idx);
+        render();
+      } else if (action === "toggle-timer" && state.cookOverlay) {
+        const idx = el.dataset.idx;
+        const mins = Number(el.dataset.mins) || 1;
+        if (!state.cookOverlay.timers[idx]) state.cookOverlay.timers[idx] = { remaining: mins * 60, running: true };
+        else state.cookOverlay.timers[idx].running = !state.cookOverlay.timers[idx].running;
+        if (state.cookOverlay.timers[idx].running) startTimerTick();
         render();
       } else if (action === "open-store-mode") {
         trackUsageEvent("store_open");
-        state.storeOverlay = { keepScreenAwake: true }; acquireScreenWakeLock(false); render();
+        state.storeOverlay = { showChecked: false, keepScreenAwake: true };
+        acquireScreenWakeLock(false);
+        render();
       } else if (action === "close-store-mode") {
-        state.storeOverlay = null; releaseScreenWakeLock(); render();
+        state.storeOverlay = null;
+        releaseScreenWakeLock();
+        render();
+      } else if (action === "toggle-store-checked" && state.storeOverlay) {
+        state.storeOverlay.showChecked = !state.storeOverlay.showChecked;
+        render();
+      } else if (action === "toggle-store-wakelock" && state.storeOverlay) {
+        state.storeOverlay.keepScreenAwake = !state.storeOverlay.keepScreenAwake;
+        if (state.storeOverlay.keepScreenAwake) acquireScreenWakeLock(true);
+        else releaseScreenWakeLock();
+        render();
       } else if (action === "toggle-shop-meal-panel") {
-        state.shoppingMealSelectorExpanded = !state.shoppingMealSelectorExpanded; render();
+        state.shoppingMealSelectorExpanded = !state.shoppingMealSelectorExpanded;
+        render();
       } else if (action === "toggle-shop-meal") {
         const k = el.dataset.key;
-        if (!state.selectedShoppingMealKeys) state.selectedShoppingMealKeys = new Set();
-        if (state.selectedShoppingMealKeys.has(k)) state.selectedShoppingMealKeys.delete(k); else state.selectedShoppingMealKeys.add(k);
+        if (state.selectedShoppingMealKeys.has(k)) state.selectedShoppingMealKeys.delete(k);
+        else state.selectedShoppingMealKeys.add(k);
         render();
       } else if (action === "shop-preset-current-week") {
-        state.shoppingWeek1Monday = state.selectedWeekMonday;
-        state.shoppingWeek2Monday = toIsoDate(addDaysToIso(state.selectedWeekMonday, 7));
         state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().filter((m) => m.weekIso === state.selectedWeekMonday).map((m) => m.key));
         render();
       } else if (action === "shop-preset-wed") {
-        state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().filter((m) => m.isWedToWedDefault).map((m) => m.key)); render();
+        state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().filter((m) => m.isWedToWedDefault).map((m) => m.key));
+        render();
       } else if (action === "shop-preset-all") {
-        state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().map((m) => m.key)); render();
+        state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().map((m) => m.key));
+        render();
       } else if (action === "shop-preset-none") {
-        state.selectedShoppingMealKeys = new Set(); render();
+        state.selectedShoppingMealKeys = new Set();
+        render();
       } else if (action === "generate-shopping") {
         trackUsageEvent("shopping_generate");
-        generateShoppingFromSelectedKeys(); state.shoppingMealSelectorExpanded = false; render();
+        generateShoppingFromSelectedKeys();
+        render();
       } else if (action === "quick-add-shop-btn") {
         const nameEl = document.getElementById("quick-add-shop-name");
         const qtyEl = document.getElementById("quick-add-shop-qty");
         const aisleEl = document.getElementById("quick-add-shop-aisle");
-        const nameVal = (nameEl?.value || "").trim();
-        if (!nameVal) return;
-        const parsed = parseIngredientLine(`${qtyEl?.value || ""} ${nameVal}`.trim()) || { name: nameVal, quantity: 1, unit: "pièce(s)" };
-        mergeShoppingItemIntoList(state.shoppingList, { name: parsed.name, quantity: parsed.quantity, unit: parsed.unit, aisle: aisleEl?.value && aisleEl.value !== "auto" ? aisleEl.value : guessAisle(parsed.name), checked: false, isManual: true });
-        if (nameEl) nameEl.value = ""; if (qtyEl) qtyEl.value = "";
-        persistState(true); render();
+        const name = (nameEl?.value || "").trim();
+        if (!name) return;
+        const parsedQty = (qtyEl?.value || "1").trim();
+        const m = parsedQty.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+        const qty = m ? parseFloat(m[1].replace(",", ".")) : 1;
+        const unit = m && m[2] ? m[2].trim() : "pièce(s)";
+        const aisle = aisleEl?.value && aisleEl.value !== "auto" ? aisleEl.value : guessAisle(name);
+        mergeShoppingItemIntoList(state.shoppingList, { name, quantity: qty, unit, aisle, checked: false, isManual: true });
+        if (nameEl) nameEl.value = "";
+        if (qtyEl) qtyEl.value = "";
+        persistState(true);
+        render();
       } else if (action === "toggle-shop-item") {
         const item = state.shoppingList.find((i) => i.id === el.dataset.id);
         if (item) { item.checked = !item.checked; persistState(true); render(); }
@@ -4169,9 +4318,7 @@
         const item = state.shoppingList.find((i) => i.id === el.dataset.id);
         if (item) {
           const delta = Number(el.dataset.delta) || 0;
-          const u = String(item.unit || "").toLowerCase();
-          const step = /^(g|ml)$/.test(u) ? 50 : 1;
-          item.quantity = Math.max(0.5, Math.round(((Number(item.quantity) || 1) + delta * step) * 100) / 100);
+          item.quantity = Math.max(0.5, Math.round(((Number(item.quantity) || 1) + delta) * 100) / 100);
           persistState(true); render();
         }
       } else if (action === "remove-shop-item") {
@@ -4182,210 +4329,146 @@
       } else if (action === "cancel-clear-shopping") {
         state.confirmClearShopping = false; render();
       } else if (action === "confirm-clear-shopping") {
-        state.shoppingList = []; state.confirmClearShopping = false;
-        persistState(true); showToast("Liste de courses vidée.");
+        state.shoppingList = [];
+        state.confirmClearShopping = false;
+        persistState(true); render();
+        showToast("Liste vidée.");
       } else if (action === "open-sync") {
-        state.modal = { type: "sync", syncTab: "foyer" }; render();
-      } else if (action === "sync-tab" && state.modal?.type === "sync") {
-        const targetTab = el.dataset.tab || "foyer";
-        state.modal.syncTab = (!canManageRecipes() && targetTab !== "foyer") ? "foyer" : targetTab;
-        if (state.modal.syncTab === "admin" || state.modal.syncTab === "stats") fetchAdminHouseholds();
+        state.modal = { type: "sync", activeTab: "general", syncDiagnostic: "" };
         render();
+      } else if (action === "switch-sync-tab" && state.modal?.type === "sync") {
+        state.modal.activeTab = el.dataset.tab;
+        if ((el.dataset.tab === "households" || el.dataset.tab === "stats") && !state.adminHouseholds.length) fetchAdminHouseholds();
+        render();
+      } else if (action === "save-sync-config") {
+        const code = normalizeHouseholdCode(document.getElementById("sync-household-input")?.value || state.householdCode);
+        const pin = (document.getElementById("sync-pin-input")?.value || "").trim();
+        await connectCloudSync(null, code, pin);
+        render();
+      } else if (action === "copy-share-url") {
+        const url = el.dataset.url || "";
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = url;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          showToast("Lien du foyer copié !");
+        } catch { showToast("Impossible de copier le lien.", "amber"); }
+      } else if (action === "admin-refresh-households") {
+        fetchAdminHouseholds();
+      } else if (action === "admin-create-household") {
+        adminCreateHousehold(
+          document.getElementById("admin-new-household-code")?.value || "",
+          document.getElementById("admin-new-household-pin")?.value || ""
+        );
+      } else if (action === "admin-toggle-pin-visibility") {
+        const code = el.dataset.code;
+        const arr = state.adminRevealedPinCodes || [];
+        const i = arr.indexOf(code);
+        if (i >= 0) arr.splice(i, 1); else arr.push(code);
+        state.adminRevealedPinCodes = arr;
+        render();
+      } else if (action === "admin-start-edit-pin") {
+        state.adminEditingPinCode = el.dataset.code;
+        render();
+      } else if (action === "admin-cancel-edit-pin") {
+        state.adminEditingPinCode = null;
+        render();
+      } else if (action === "admin-save-pin") {
+        const code = el.dataset.code;
+        adminUpdateHouseholdPin(code, document.getElementById(`admin-edit-pin-input-${code}`)?.value || "");
+      } else if (action === "admin-switch-household") {
+        state.modal = null;
+        await connectCloudSync(null, el.dataset.code, el.dataset.pin || "");
+        render();
+      } else if (action === "admin-ask-delete-household") {
+        state.confirmDeleteHousehold = el.dataset.code;
+        render();
+      } else if (action === "admin-cancel-delete-household") {
+        state.confirmDeleteHousehold = null;
+        render();
+      } else if (action === "admin-confirm-delete-household") {
+        adminDeleteHousehold(el.dataset.code);
+      } else if (action === "admin-force-reload-all") {
+        if (fbDb && window.__FB_SDK__) {
+          const ts = Date.now();
+          await window.__FB_SDK__.setDoc(window.__FB_SDK__.doc(fbDb, "popote_global", "catalog"), { forceReloadAt: ts }, { merge: true });
+          showToast("Signal de rechargement envoyé !");
+        }
+      } else if (action === "admin-retrigger-event") {
+        if (fbDb && window.__FB_SDK__) {
+          const ts = Date.now();
+          await window.__FB_SDK__.setDoc(window.__FB_SDK__.doc(fbDb, "popote_global", "catalog"), { specialEventResetAt: ts }, { merge: true });
+          state.specialEventResetAt = ts;
+          state.modal = null;
+          maybeShowSpecialEventPopup();
+        }
       } else if (action === "stats-set-period") {
         state.statsPeriod = el.dataset.period || "all";
         render();
       } else if (action === "stats-set-view") {
         state.statsViewMode = el.dataset.view || "overview";
         render();
+      } else if (action === "stats-set-detail-tab") {
+        state.statsDetailTab = el.dataset.tab || "planning";
+        render();
       } else if (action === "export-admin-stats-csv") {
         exportAdminStatsCsv(state.adminHouseholds || [], state.statsPeriod || "all");
-      } else if (action === "refresh-admin-households") {
-        fetchAdminHouseholds();
-      } else if (action === "admin-create-household") {
-        const codeVal = document.getElementById("admin-new-household-code")?.value || "";
-        const pinVal = document.getElementById("admin-new-household-pin")?.value || "";
-        adminCreateHousehold(codeVal, pinVal);
-      } else if (action === "admin-open-household") {
-        const code = normalizeHouseholdCode(el.dataset.code);
-        state.modal = null;
-        connectCloudSync(null, code).then(() => render());
-      } else if (action === "admin-edit-pin") {
-        state.adminEditingPinCode = el.dataset.code; render();
-      } else if (action === "admin-toggle-pin-reveal") {
-        const code = el.dataset.code;
-        if (!Array.isArray(state.adminRevealedPinCodes)) state.adminRevealedPinCodes = [];
-        const idx = state.adminRevealedPinCodes.indexOf(code);
-        if (idx >= 0) state.adminRevealedPinCodes.splice(idx, 1);
-        else state.adminRevealedPinCodes.push(code);
-        render();
-      } else if (action === "admin-cancel-pin") {
-        state.adminEditingPinCode = null; render();
-      } else if (action === "admin-save-pin") {
-        const code = el.dataset.code;
-        const pinVal = document.getElementById(`admin-pin-input-${code}`)?.value || "";
-        adminUpdateHouseholdPin(code, pinVal);
-      } else if (action === "admin-ask-delete") {
-        state.confirmDeleteHousehold = el.dataset.code; render();
-      } else if (action === "admin-cancel-delete") {
-        state.confirmDeleteHousehold = null; render();
-      } else if (action === "admin-confirm-delete") {
-        adminDeleteHousehold(el.dataset.code);
-      } else if (action === "copy-share-url") {
-        const shareUrl = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(state.householdCode)}`;
-        if (navigator.clipboard) navigator.clipboard.writeText(shareUrl).then(() => showToast("Lien copié !"));
-      } else if (action === "save-sync") {
-        const nextCode = normalizeHouseholdCode(document.getElementById("sync-household-input")?.value || state.householdCode);
-        const nextPinEl = document.getElementById("sync-household-pin-input");
-        const nextPin = nextPinEl ? String(nextPinEl.value || "").trim() : String(state.householdPin || "").trim();
-        if (canManageRecipes()) {
-          const gKeyEl = document.getElementById("sync-gemini-key");
-          const tKeyEl = document.getElementById("sync-tavily-key");
-          const fbEl = document.getElementById("sync-firebase-config");
-          if (gKeyEl) state.geminiApiKey = cleanGeminiApiKeyValue(gKeyEl.value || "");
-          if (tKeyEl) state.tavilyApiKey = (tKeyEl.value || "").trim();
-          if (fbEl) state.firebaseConfigJson = (fbEl.value || "").trim();
-        }
-        state.householdPin = nextPin;
-        if (!state.householdPins || typeof state.householdPins !== "object") state.householdPins = {};
-        if (nextPin) state.householdPins[nextCode] = nextPin;
-        persistConfig();
-        connectCloudSync(null, nextCode, nextPin).then((ok) => {
-          if (ok) {
-            state.householdCode = nextCode;
-            state.modal = null;
-            showToast(`Synchronisé avec « ${nextCode} » !`);
-          }
-          render();
-        });
-      } else if (action === "submit-household-gate") {
-        const nextCode = normalizeHouseholdCode(document.getElementById("gate-household-input")?.value || "");
-        const nextPin = String(document.getElementById("gate-pin-input")?.value || "").trim();
-        if (!nextCode) return;
-        connectCloudSync(null, nextCode, nextPin).then(() => render());
-      } else if (action === "submit-pin-gate") {
-        const code = state.pinRequiredCode || state.householdCode;
-        const nextPin = String(document.getElementById("pin-gate-input")?.value || "").trim();
-        if (!nextPin) { showToast("Veuillez saisir le code PIN.", "amber"); return; }
-        connectCloudSync(null, code, nextPin).then(() => render());
+      } else if (action === "preview-special-event") {
+        const ev = getActiveSpecialEventForToday();
+        if (ev) { state.specialEventPopup = ev; render(); }
       } else if (action === "close-special-event") {
         state.specialEventPopup = null;
         render();
-      } else if (action === "preview-special-event") {
-        const ev = getActiveSpecialEventForToday();
-        if (ev) {
-          state.modal = null;
-          state.specialEventPopup = ev;
-          render();
-        } else {
-          showToast("Aucun événement spécial aujourd'hui ni demain.", "amber");
-        }
-      } else if (action === "admin-reset-special-event") {
-        if (!canManageRecipes()) return;
-        const nowTs = Date.now();
-        state.specialEventResetAt = nowTs;
-        try {
-          const ev = getActiveSpecialEventForToday();
-          if (ev) localStorage.removeItem(`${EVENT_SEEN_KEY}_${normalizeHouseholdCode(state.householdCode)}`);
-        } catch {}
-        if (fbDb && window.__FB_SDK__) {
-          window.__FB_SDK__.setDoc(
-            window.__FB_SDK__.doc(fbDb, "popote_global", "catalog"),
-            { specialEventResetAt: nowTs },
-            { merge: true }
-          ).catch(() => {});
-        }
+      } else if (action === "reset-to-admin-household") {
+        state.householdNotFound = false;
+        state.householdCode = ADMIN_HOUSEHOLD_CODE;
+        persistConfig();
+        await connectCloudSync(null, ADMIN_HOUSEHOLD_CODE, "");
+        render();
+      } else if (action === "submit-gate-pin") {
+        const pin = (document.getElementById("gate-pin-input")?.value || "").trim();
+        await connectCloudSync(null, state.pinRequiredCode, pin);
+        render();
+      } else if (action === "close-modal" || action === "close-modal-bg") {
         state.modal = null;
-        showToast("🎉 Pop-up réactivée pour tous les foyers !");
-        maybeShowSpecialEventPopup();
-      } else if (action === "admin-force-reload-all") {
-        if (!canManageRecipes()) return;
-        const nowTs = Date.now();
-        state.forceReloadAt = nowTs;
-        try { sessionStorage.setItem("popote_last_force_reload_at", String(nowTs)); } catch {}
-        if (fbDb && window.__FB_SDK__) {
-          window.__FB_SDK__.setDoc(
-            window.__FB_SDK__.doc(fbDb, "popote_global", "catalog"),
-            { forceReloadAt: nowTs },
-            { merge: true }
-          ).then(() => {
-            showToast("🔄 Signal de mise à jour envoyé à tous les appareils !");
-          }).catch(() => {
-            showToast("Erreur lors de l'envoi du signal de mise à jour.", "amber");
-          });
-        } else {
-          showToast("Synchronisation cloud non connectée.", "amber");
-        }
-      } else if (action === "close-modal") {
-        state.modal = null; render();
+        render();
       }
     }
 
     document.addEventListener("click", (e) => {
-      if (e.target?.dataset?.action === "close-special-event") {
-        handleAction("close-special-event", e.target); return;
-      }
-      if (e.target?.dataset?.action === "close-modal-bg") {
-        handleAction("close-modal", e.target); return;
-      }
-      const btn = e.target.closest("[data-action]");
-      if (!btn) return;
-      handleAction(btn.dataset.action, btn);
+      const target = e.target.closest("[data-action]");
+      if (target) handleAction(target, e);
+    });
+
+    document.addEventListener("change", (e) => {
+      if (e.target.id === "week-selector") { state.selectedWeekMonday = e.target.value; render(); }
+      else if (e.target.id === "jump-date-input" && e.target.value) { state.selectedWeekMonday = toIsoDate(getMondayOfDate(new Date(e.target.value + "T12:00:00"))); render(); }
+      else if (e.target.id === "shop-week1-selector") { state.shoppingWeek1Monday = e.target.value; render(); }
+      else if (e.target.id === "shop-week2-selector") { state.shoppingWeek2Monday = e.target.value; render(); }
+      else if (e.target.id === "pick-meal-guests" && state.modal?.type === "pickMeal") { state.modal.guests = Number(e.target.value) || 4; }
+      else if (e.target.id === "detail-guests-select" && state.modal?.type === "detail") { state.modal.guests = Number(e.target.value) || 4; render(); }
+      else if (e.target.id === "stats-household-filter") { state.statsHouseholdFilter = e.target.value; render(); }
     });
 
     document.addEventListener("input", (e) => {
       if (e.target.id === "recipe-library-search") { state.recipeSearchFilter = e.target.value; state.recipeVisibleLimit = 50; render(); }
       else if (e.target.id === "pick-meal-search" && state.modal?.type === "pickMeal") { state.modal.search = e.target.value; render(); }
+      else if (e.target.id === "free-meal-text-input" && state.modal?.type === "pickMeal") { state.modal.freeText = e.target.value; }
       else if (e.target.id === "admin-new-household-code") { state.adminDraftHouseholdCode = e.target.value; }
       else if (e.target.id === "admin-new-household-pin") { state.adminDraftHouseholdPin = e.target.value; }
     });
-
-    document.addEventListener("change", (e) => {
-      if (e.target.id === "week-selector") { state.selectedWeekMonday = e.target.value; render(); }
-      else if (e.target.id === "jump-date-input" && e.target.value) { state.selectedWeekMonday = toIsoDate(getMondayOfDate(e.target.value)); render(); }
-      else if (e.target.id === "pick-meal-guests" && state.modal?.type === "pickMeal") { state.modal.guests = Number(e.target.value) || 4; }
-      else if (e.target.id === "detail-guests-select" && state.modal?.type === "detail") { state.modal.guests = Number(e.target.value) || 4; render(); }
-      else if (e.target.id === "shop-week1-selector") { state.shoppingWeek1Monday = e.target.value; state.selectedShoppingMealKeys = null; render(); }
-      else if (e.target.id === "shop-week2-selector") { state.shoppingWeek2Monday = e.target.value; state.selectedShoppingMealKeys = null; render(); }
-      else if (e.target.id === "stats-household-filter") { state.statsHouseholdFilter = e.target.value || "ALL"; render(); }
-    });
-
-    // Navigation tactile (swipe gauche/droite) en vue Fiche du Mode Cuisine
-    let cookSwipeStartX = null;
-    let cookSwipeStartY = null;
-    document.addEventListener("touchstart", (e) => {
-      if (!state.cookOverlay || state.cookOverlay.viewMode !== "fiche") return;
-      if (!e.target.closest("#cook-fiche-stage")) return;
-      const t = e.touches && e.touches[0];
-      if (!t) return;
-      cookSwipeStartX = t.clientX;
-      cookSwipeStartY = t.clientY;
-    }, { passive: true });
-    document.addEventListener("touchend", (e) => {
-      if (cookSwipeStartX === null || !state.cookOverlay || state.cookOverlay.viewMode !== "fiche") return;
-      const t = e.changedTouches && e.changedTouches[0];
-      const dx = t ? t.clientX - cookSwipeStartX : 0;
-      const dy = t ? t.clientY - cookSwipeStartY : 0;
-      cookSwipeStartX = null;
-      cookSwipeStartY = null;
-      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-        if (dx < 0) handleAction("cook-next-step", document.body);
-        else handleAction("cook-prev-step", document.body);
-      }
-    }, { passive: true });
 
     window.addEventListener("resize", () => {
       const next = detectMobileLandscape();
       if (next !== state.isMobileLandscape) { state.isMobileLandscape = next; render(); }
     });
 
-    (function init() {
-      const normalized = normalizeExistingShoppingList(state.shoppingList);
-      if (normalized.changed) state.shoppingList = normalized.list;
-      render();
-      if (state.activeTab === "planning") scrollToTodayCard("auto");
-      if (state.firebaseConfigJson.trim()) connectCloudSync().then(() => render());
-      else maybeShowSpecialEventPopup();
-    })();
+    // Initialisation au chargement
+    render();
+    connectCloudSync().then(() => { render(); maybeShowSpecialEventPopup(); });
   </script>
 </body>
 </html>
