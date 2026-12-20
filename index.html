@@ -2,30 +2,15 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#4f46e5" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Popote" />
-  <link id="pwa-manifest-link" rel="manifest" href="manifest.webmanifest" />
-  <link id="pwa-apple-icon" rel="apple-touch-icon" href="" />
-  <title>Popote — Cuisine & Planning Familial</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Popote — Planning Familial</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <style>
-    body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      background: radial-gradient(circle at top left, #eef2ff 0%, #f8fafc 45%, #f3e8ff 100%);
-      color: #0f172a;
-      -webkit-tap-highlight-color: transparent;
-      padding-left: env(safe-area-inset-left);
-      padding-right: env(safe-area-inset-right);
-    }
-
+    body { font-family: "Inter", system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
@@ -112,6 +97,56 @@
   </script>
 
   <script>
+    async function analyzePhotoForIngredients(dataUrl) {
+      const apiKey = cleanGeminiApiKeyValue(state.geminiApiKey || "");
+      const base64Match = String(dataUrl || "").match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+
+      if (apiKey && base64Match) {
+        const mimeType = base64Match[1];
+        const base64Data = base64Match[2];
+        const model = (state.geminiModelOverride || "gemini-2.5-flash").trim() || "gemini-2.5-flash";
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: "Analyse cette photo de frigo ou de placard. Retourne UNIQUEMENT un tableau JSON de noms d'ingrédients visibles en français (ex: [\"Tomates\", \"Œufs\", \"Lait\"]). Pas de quantités, pas de texte autour." },
+                { inlineData: { mimeType, data: base64Data } }
+              ]
+            }]
+          })
+        });
+        if (!response.ok) {
+          throw new Error(`API Gemini (${response.status})`);
+        }
+        const json = await response.json();
+        const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const jsonMatch = rawText.match(/\[[\s\S]*\]/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          if (Array.isArray(parsed)) {
+            return parsed
+              .map((item) => String(item || "").replace(/^[•\-*\s]+/, "").trim())
+              .filter(Boolean)
+              .map((name) => ({ name, qtyText: "" }));
+          }
+        }
+      }
+
+      const fallbackPresets = [
+        "Œufs", "Lait", "Beurre", "Tomates", "Carottes",
+        "Oignons", "Pâtes", "Riz", "Sauce soja", "Fromage râpé"
+      ];
+      const seed = String(dataUrl || "").length % fallbackPresets.length;
+      const picked = [];
+      for (let i = 0; i < 4; i++) {
+        picked.push({ name: fallbackPresets[(seed + i) % fallbackPresets.length], qtyText: "" });
+      }
+      return picked;
+    }
+
     // =========================================================================
     // 1. CONSTANTES & CATALOGUE INITIAL
     // =========================================================================
@@ -835,6 +870,41 @@
       return `${titleHtml}<ul class="${bulletListClass} list-none p-0 m-0">${bullets.map((b) => `<li class="flex items-start gap-2.5 leading-snug"><span class="${bulletDotClass}" aria-hidden="true"></span><span class="flex-1 min-w-0">${escapeHtml(b)}</span></li>`).join("")}</ul>`;
     }
 
+    function getStepIngredients(recipe, stepText, stepIndex, totalSteps, ratio) {
+      const ingredients = Array.isArray(recipe?.ingredients) ? recipe.ingredients : [];
+      if (!ingredients.length) return [];
+
+      const parsed = parseStepIntoBullets(stepText, stepIndex);
+      const stepNorm = `${parsed.title || ""} ${(parsed.bullets || []).join(" ")}`
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+
+      const matched = ingredients.filter((ing) => {
+        const rawName = String(ing?.name || "")
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "");
+        if (!rawName) return false;
+        const stopWords = new Set(["de", "du", "des", "la", "le", "les", "d", "l", "et", "ou", "au", "aux", "en", "a", "frais", "fraiche", "fraiches", "frais", "bio", "ou", "type", "style"]);
+        const tokens = rawName
+          .replace(/[^a-z0-9\s]/g, " ")
+          .split(/\s+/)
+          .filter((t) => t.length >= 3 && !stopWords.has(t));
+        if (!tokens.length) return stepNorm.includes(rawName);
+        return tokens.some((tok) => stepNorm.includes(tok));
+      });
+
+      const listToUse = matched.length ? matched : (stepIndex === 0 ? ingredients : []);
+      return listToUse.map((ing) => {
+        const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio);
+        return {
+          name: ing.name,
+          qtyText: `${formatQty(scaled.quantity)} ${scaled.unit || ""}`.trim()
+        };
+      });
+    }
+
     function getMondayOfDate(dateInput) {
       const d = new Date(dateInput);
       d.setHours(12, 0, 0, 0);
@@ -1551,7 +1621,7 @@
       adminDraftHouseholdPin: "",
       modal: null,
       cookOverlay: null,
-      storeOverlay: null,
+      photoOverlay: null,
       confirmRemoveMeal: null,
       householdNotFound: false,
       householdNotFoundCode: "",
@@ -2696,21 +2766,81 @@
 
     function getTodayCookContext() {
       const now = new Date();
-      const todayMonday = toIsoDate(getMondayOfDate(now));
       const dayIndex = now.getDay() === 0 ? 6 : now.getDay() - 1;
-      const preferredSlot = now.getHours() < 15 ? "lunch" : "dinner";
-      const fallbackSlot = preferredSlot === "lunch" ? "dinner" : "lunch";
-      const plan = state.weeklyPlans[todayMonday] || {};
-      const pref = plan[`${dayIndex}-${preferredSlot}`];
-      if (pref?.recipeId) { const r = state.recipes.find((x) => x.id === pref.recipeId); if (r) return { recipe: r, guests: pref.guests || 4, dayIndex, slotKey: preferredSlot }; }
-      const fb = plan[`${dayIndex}-${fallbackSlot}`];
-      if (fb?.recipeId) { const r = state.recipes.find((x) => x.id === fb.recipeId); if (r) return { recipe: r, guests: fb.guests || 4, dayIndex, slotKey: fallbackSlot }; }
-      return { recipe: null, guests: 4, dayIndex, slotKey: preferredSlot };
+      const mondayIso = toIsoDate(getMondayOfDate(now));
+      const slotKey = now.getHours() < 14 ? "lunch" : "dinner";
+      const plan = state.weeklyPlans[mondayIso] || {};
+      const entry = plan[`${dayIndex}-${slotKey}`];
+      const recipe = entry?.recipeId ? state.recipes.find((r) => r.id === entry.recipeId) : null;
+      return {
+        mondayIso,
+        dayIndex,
+        slotKey,
+        entry,
+        recipe,
+        guests: entry?.guests || TARGET_HOUSEHOLD_SERVINGS
+      };
     }
 
-    // =========================================================================
-    // 5. RENDU DES VUES
-    // =========================================================================
+    function getFreeMealSlotsInNextDays(daysCount = 10) {
+      const slots = [];
+      const now = new Date();
+      now.setHours(12, 0, 0, 0);
+
+      for (let offset = 0; offset < daysCount; offset++) {
+        const dt = new Date(now);
+        dt.setDate(dt.getDate() + offset);
+        const iso = toIsoDate(dt);
+        const mondayIso = toIsoDate(getMondayOfDate(dt));
+        const dayIndex = dt.getDay() === 0 ? 6 : dt.getDay() - 1;
+        const plan = state.weeklyPlans[mondayIso] || {};
+        const dayShort = dt.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+
+        MEAL_SLOTS.forEach((slot) => {
+          const entry = plan[`${dayIndex}-${slot.key}`];
+          if (!entry?.recipeId && !entry?.freeMeal) {
+            slots.push({
+              key: `${mondayIso}|${dayIndex}|${slot.key}`,
+              mondayIso,
+              dayIndex,
+              slotKey: slot.key,
+              label: `${dayShort} · ${slot.icon} ${slot.label}`
+            });
+          }
+        });
+      }
+
+      return slots;
+    }
+
+    function getPlannedSlotForRecipeInNextDays(recipeId, daysCount = 10) {
+      const now = new Date();
+      now.setHours(12, 0, 0, 0);
+
+      for (let offset = 0; offset < daysCount; offset++) {
+        const dt = new Date(now);
+        dt.setDate(dt.getDate() + offset);
+        const mondayIso = toIsoDate(getMondayOfDate(dt));
+        const dayIndex = dt.getDay() === 0 ? 6 : dt.getDay() - 1;
+        const plan = state.weeklyPlans[mondayIso] || {};
+        const dayShort = dt.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+
+        for (const slot of MEAL_SLOTS) {
+          const entry = plan[`${dayIndex}-${slot.key}`];
+          if (entry?.recipeId === recipeId) {
+            return {
+              mondayIso,
+              dayIndex,
+              slotKey: slot.key,
+              label: `${dayShort} · ${slot.icon} ${slot.label}`
+            };
+          }
+        }
+      }
+
+      return null;
+    }
+
     function renderHeader() {
       const uncheckedCount = state.shoppingList.filter((i) => !i.checked).length;
       const todayCook = getTodayCookContext();
@@ -2755,6 +2885,12 @@
                   <span>${escapeHtml(activeEvent.emoji || "🎉")}</span>
                 </button>
               ` : ""}
+              <button type="button" data-action="open-photo-mode" title="Mode Photo" aria-label="Mode Photo" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shadow-sm active:scale-95 transition shrink-0">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                  <circle cx="12" cy="13" r="3" />
+                </svg>
+              </button>
               <button data-action="${todayCook.recipe ? "start-cook" : "open-today-cook-picker"}" ${todayCook.recipe ? `data-id="${todayCook.recipe.id}" data-guests="${todayCook.guests}"` : `data-day="${todayCook.dayIndex}" data-slot="${todayCook.slotKey}"`} title="${escapeHtml(cookTooltip)}" class="relative h-9 ${isLandscape ? "px-2.5 gap-1.5" : "w-9"} sm:h-10 sm:w-10 sm:px-0 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition shrink-0">
                 <span>👨‍🍳</span>
                 ${todayCook.recipe ? `<span class="absolute -top-1 -right-1 w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-400 ring-2 ring-white"></span>` : ""}
@@ -3402,69 +3538,65 @@
           <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
             <div class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
               <div class="landscape-detail-hero relative h-44 sm:h-52 bg-slate-200 shrink-0">
-                <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/900x420/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
-                <button type="button" data-action="close-modal" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-slate-900/70 text-white font-bold">✕</button>
-                <button type="button" data-action="toggle-favorite" data-id="${rec.id}" title="${isFav ? "Retirer des favoris" : "Ajouter aux favoris"}" class="absolute top-3 left-3 h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-extrabold backdrop-blur-xs shadow-sm border transition ${isFav ? "bg-amber-400 border-amber-300 text-white" : "bg-slate-900/60 border-white/25 text-white hover:bg-amber-500/80"}">
-                  <span class="text-sm leading-none">${isFav ? "★" : "☆"}</span><span class="hidden sm:inline">${isFav ? "Favori" : "Ajouter"}</span>
-                </button>
-                <div class="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent text-white">
-                  <h3 class="font-extrabold text-lg sm:text-xl leading-tight">${escapeHtml(rec.title)}</h3>
-                  <div class="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-slate-200">
-                    <span>⏱️ ${rec.prepTime || 30} min</span>
-                    <span>•</span>
-                    <span class="inline-flex items-center gap-1">
-                      <span>👥</span>
-                      <select id="detail-guests-select" aria-label="Nombre de convives" class="h-6 rounded-md bg-slate-900/70 border border-white/30 text-white text-[11px] font-bold px-1.5 focus:outline-none">
-                        ${[1, 2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}" ${n === detailGuests ? "selected" : ""}>${n} pers.</option>`).join("")}
-                      </select>
-                    </span>
-                    <span class="px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[11px] font-bold text-white inline-flex items-center gap-1">
-                      <svg class="w-3.5 h-3.5 shrink-0 text-indigo-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M9 3.5c0 1.4-1.2 1.8-1.2 3.2" /><path d="M14.5 3.5c0 1.4-1.2 1.8-1.2 3.2" /><path d="M4 11h16" /><path d="M5.5 11v2.5a6.5 6.5 0 0 0 13 0V11" /><path d="M8.5 19.5h7" />
-                      </svg>
-                      <span>${timesCooked}×</span>
-                    </span>
+                <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/900x400/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-slate-900/20 to-transparent"></div>
+                <button type="button" data-action="close-modal" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-slate-900/60 hover:bg-slate-900 text-white font-bold">✕</button>
+                <div class="absolute bottom-3 left-4 right-4 text-white">
+                  <div class="flex flex-wrap gap-1.5 mb-1">
+                    ${(rec.categories || []).map((c) => `<span class="px-2 py-0.5 rounded-full bg-white/25 backdrop-blur-xs text-[11px] font-bold">${escapeHtml(c)}</span>`).join("")}
                   </div>
+                  <h3 class="font-extrabold text-lg sm:text-xl leading-tight">${escapeHtml(rec.title)}</h3>
                 </div>
               </div>
               <div class="p-4 sm:p-5 overflow-y-auto space-y-5">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="flex flex-wrap gap-1.5">
-                    <button type="button" data-action="start-cook" data-id="${rec.id}" data-guests="${detailGuests}" class="h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm flex items-center gap-1.5"><span>👨‍🍳</span><span class="hidden sm:inline">Cuisiner</span></button>
-                    <button type="button" data-action="add-recipe-to-shop" data-id="${rec.id}" data-guests="${detailGuests}" class="h-10 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-sm font-bold flex items-center gap-1.5"><span>🛒</span><span class="hidden sm:inline">Ajouter aux courses</span></button>
-                    <button type="button" data-action="export-recipe-pdf" data-id="${rec.id}" data-guests="${detailGuests}" title="Télécharger la fiche PDF Popote" class="h-10 px-3.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-sm font-bold flex items-center gap-1.5"><span>📄</span><span class="hidden sm:inline">PDF</span></button>
-                  </div>
-                  ${canManageRecipes() ? `
-                    <div class="flex items-center gap-1.5">
-                      <button type="button" data-action="toggle-edit-recipe" class="h-10 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold">✏️ Modifier</button>
-                      <button type="button" data-action="delete-recipe" data-id="${rec.id}" class="h-10 px-3 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Supprimer</button>
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                  <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-semibold text-slate-600">
+                    <span>⏱️ ${rec.prepTime || 30} min</span>
+                    <div class="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-indigo-800">
+                      <button type="button" data-action="detail-change-guests" data-delta="-1" class="w-6 h-6 rounded-full bg-white hover:bg-indigo-100 border border-indigo-200 font-bold leading-none flex items-center justify-center transition">−</button>
+                      <span class="px-1.5 text-xs font-extrabold whitespace-nowrap">👥 ${detailGuests} pers.</span>
+                      <button type="button" data-action="detail-change-guests" data-delta="1" class="w-6 h-6 rounded-full bg-white hover:bg-indigo-100 border border-indigo-200 font-bold leading-none flex items-center justify-center transition">+</button>
                     </div>
-                  ` : ""}
+                    <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 text-xs font-bold">${timesCooked}×</span>
+                    <button type="button" data-action="toggle-favorite" data-id="${rec.id}" class="h-8 px-3 rounded-xl border text-xs font-bold flex items-center gap-1 transition ${isFav ? "bg-amber-400 border-amber-300 text-white" : "bg-white border-slate-200 text-slate-600 hover:border-amber-300 hover:text-amber-600"}">
+                      <span>${isFav ? "★" : "☆"}</span><span class="hidden sm:inline">${isFav ? "Favori" : "Favoris"}</span>
+                    </button>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button type="button" data-action="download-recipe-pdf" data-id="${rec.id}" title="Télécharger la fiche recette en PDF (1 page paysage)" aria-label="Télécharger la fiche recette en PDF" class="h-9 px-3 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold flex items-center gap-1.5 shadow-xs transition">
+                      <span>🖨️</span><span class="hidden sm:inline">PDF</span>
+                    </button>
+                    ${canManageRecipes() ? `<button type="button" data-action="toggle-edit-recipe" class="h-9 w-9 sm:w-auto sm:px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-1"><span>✏️</span><span class="hidden sm:inline">Modifier</span></button>` : ""}
+                    <button type="button" data-action="start-cook" data-id="${rec.id}" data-guests="${detailGuests}" title="Cuisiner" aria-label="Cuisiner" class="h-9 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center gap-1.5"><span>👨‍🍳</span><span class="hidden sm:inline">Cuisiner</span></button>
+                  </div>
                 </div>
                 <div>
-                  <h4 class="font-extrabold text-sm text-slate-900 mb-2">Ingrédients (${detailGuests} pers.)</h4>
+                  <h4 class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 mb-2">Ingrédients (${detailGuests} pers.)</h4>
                   <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-sm">
                     ${(rec.ingredients || []).map((i) => {
                       const scaled = scaleIngredientQuantity(i.quantity, i.unit, detailRatio);
-                      return `
-                      <li class="flex items-center justify-between bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 gap-2">
-                        <span class="font-medium text-slate-800">${escapeHtml(i.name)}</span>
-                        <span class="text-xs font-bold text-indigo-700 shrink-0">${escapeHtml(formatQty(scaled.quantity))} ${escapeHtml(scaled.unit || "")}</span>
-                      </li>`;
+                      return `<li class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-100"><span class="text-slate-700">${escapeHtml(i.name)}</span><span class="font-bold text-indigo-700 text-xs whitespace-nowrap">${escapeHtml(formatQty(scaled.quantity))} ${escapeHtml(scaled.unit || "")}</span></li>`;
                     }).join("")}
                   </ul>
                 </div>
                 <div>
-                  <h4 class="font-extrabold text-sm text-slate-900 mb-2">Préparation</h4>
-                  <div class="space-y-2.5">
-                    ${(rec.steps || []).map((st, idx) => `
-                      <div class="flex gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                        <div class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</div>
-                        <div class="text-sm text-slate-700 leading-relaxed flex-1">${formatStepBulletsHtml(st.text)}</div>
-                      </div>
+                  <h4 class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 mb-2">Préparation</h4>
+                  <ol class="space-y-2.5 text-sm text-slate-700">
+                    ${(rec.steps || []).map((s, idx) => `
+                      <li class="flex gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
+                        <span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
+                        <div class="flex-1 min-w-0 leading-relaxed">${formatStepBulletsHtml(s.text)}</div>
+                      </li>
                     `).join("")}
-                  </div>
+                  </ol>
                 </div>
+                ${canManageRecipes() ? `
+                  <div class="pt-3 border-t border-slate-100 flex justify-end">
+                    ${state.modal.confirmDelete ? `
+                      <div class="flex items-center gap-2"><span class="text-xs font-bold text-rose-700">Supprimer ?</span><button type="button" data-action="confirm-delete-recipe" data-id="${rec.id}" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Confirmer</button><button type="button" data-action="cancel-delete-recipe" class="px-3 py-1.5 rounded-xl bg-slate-200 text-slate-700 text-xs font-semibold">Annuler</button></div>
+                    ` : `<button type="button" data-action="ask-delete-recipe" class="text-xs font-semibold text-rose-600 hover:underline">Supprimer cette recette</button>`}
+                  </div>
+                ` : ""}
               </div>
             </div>
           </div>
@@ -3472,230 +3604,370 @@
       }
 
       if (state.modal.type === "sync") {
-        const shareUrl = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(state.householdCode)}`;
         const isAdmin = canManageRecipes();
-        const activeSubTab = state.modal.activeTab || "general";
-        const allSubTabs = isAdmin
-          ? [
-              { id: "general", label: "🔗 Connexion" },
-              { id: "households", label: "🏠 Foyers" },
-              { id: "stats", label: "📊 Stats" }
+        const isConnected = state.syncStatus === "connected";
+        const activeSyncTab = isAdmin ? (state.modal.syncTab || "household") : "household";
+        const isStatsTab = activeSyncTab === "stats" && isAdmin;
+        const isHouseholdsTab = activeSyncTab === "households" && isAdmin;
+        const shareUrl = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(state.householdCode)}`;
+        const showHouseholdPinInput = state.modal.showPinField || state.pinRequired;
+
+        const statsPeriod = state.statsPeriod || "all";
+        const statsHouseholdFilter = state.statsHouseholdFilter || "ALL";
+        const statsPeriodLabels = {
+          day: "Aujourd'hui",
+          "7d": "7 jours",
+          week: "Sem. en cours",
+          "30d": "30 jours",
+          month: "Mois en cours",
+          all: "Tout"
+        };
+        const statsRows = state.adminHouseholds.map((h) => ({
+          ...h,
+          filtered: getFilteredStatsForHousehold(h.rawUsageStats, statsPeriod)
+        }));
+        const filteredRowsForCards = statsHouseholdFilter === "ALL"
+          ? statsRows
+          : statsRows.filter((r) => r.code === statsHouseholdFilter);
+
+        const globalTotals = filteredRowsForCards.reduce((acc, h) => {
+          const u = h.filtered || {};
+          acc.sessions += u.sessions || 0;
+          acc.planning += u.tabViews?.planning || 0;
+          acc.recipes += u.tabViews?.recipes || 0;
+          acc.shopping += u.tabViews?.shopping || 0;
+          acc.recipeViews += u.recipeViews || 0;
+          acc.cookStarts += u.cookStarts || 0;
+          acc.storeModeOpens += u.storeModeOpens || 0;
+          acc.shoppingGenerations += u.shoppingGenerations || 0;
+          acc.autofillRuns += u.autofillRuns || 0;
+          acc.rerollRuns += u.rerollRuns || 0;
+          acc.freeMealsAdded += u.freeMealsAdded || 0;
+          acc.pdfExports += u.pdfExports || 0;
+          acc.totalEvents += u.totalEvents || 0;
+          acc.plansCount += h.plansCount || 0;
+          acc.favCount += h.favCount || 0;
+          return acc;
+        }, {
+          sessions: 0, planning: 0, recipes: 0, shopping: 0,
+          recipeViews: 0, cookStarts: 0, storeModeOpens: 0,
+          shoppingGenerations: 0, autofillRuns: 0, rerollRuns: 0,
+          freeMealsAdded: 0, pdfExports: 0, totalEvents: 0,
+          plansCount: 0, favCount: 0
+        });
+
+        const totalTabViews = Math.max(1, globalTotals.planning + globalTotals.recipes + globalTotals.shopping);
+        const pctPlanning = Math.round((globalTotals.planning / totalTabViews) * 100);
+        const pctRecipes = Math.round((globalTotals.recipes / totalTabViews) * 100);
+        const pctShopping = Math.max(0, 100 - pctPlanning - pctRecipes);
+
+        const seriesGranularity = (statsPeriod === "month") ? "month" : (statsPeriod === "day" || statsPeriod === "7d" || statsPeriod === "30d") ? "day" : "week";
+        const timelineSeries = aggregateTimelineSeries(state.adminHouseholds, seriesGranularity, statsHouseholdFilter);
+        const maxTimelineVal = Math.max(1, ...timelineSeries.map((pt) => pt.totalEvents || 0));
+
+        const topHousehold = [...statsRows].sort((a, b) => (b.filtered?.totalEvents || 0) - (a.filtered?.totalEvents || 0))[0] || null;
+        const activeHouseholdsCount = statsRows.filter((r) => (r.filtered?.totalEvents || 0) > 0).length;
+
+        const statsViewMode = state.statsViewMode || "overview";
+        const statsDetailTab = state.statsDetailTab || "planning";
+
+        const moduleStatsConfig = [
+          {
+            id: "planning",
+            label: "Planning",
+            icon: "📅",
+            color: "indigo",
+            total: globalTotals.planning + globalTotals.autofillRuns + globalTotals.rerollRuns + globalTotals.freeMealsAdded + globalTotals.pdfExports,
+            metrics: [
+              { label: "Vues planning", val: globalTotals.planning },
+              { label: "Remplissage auto", val: globalTotals.autofillRuns },
+              { label: "Relances idées", val: globalTotals.rerollRuns },
+              { label: "Repas libres", val: globalTotals.freeMealsAdded },
+              { label: "PDF exportés", val: globalTotals.pdfExports }
             ]
-          : [];
+          },
+          {
+            id: "recipes",
+            label: "Recettes",
+            icon: "📖",
+            color: "violet",
+            total: globalTotals.recipes + globalTotals.recipeViews + globalTotals.cookStarts,
+            metrics: [
+              { label: "Vues catalogue", val: globalTotals.recipes },
+              { label: "Fiches ouvertes", val: globalTotals.recipeViews },
+              { label: "Mode cuisine", val: globalTotals.cookStarts },
+              { label: "Recettes favorites", val: globalTotals.favCount }
+            ]
+          },
+          {
+            id: "shopping",
+            label: "Courses",
+            icon: "🛒",
+            color: "emerald",
+            total: globalTotals.shopping + globalTotals.shoppingGenerations + globalTotals.storeModeOpens,
+            metrics: [
+              { label: "Vues liste", val: globalTotals.shopping },
+              { label: "Listes générées", val: globalTotals.shoppingGenerations },
+              { label: "Mode magasin", val: globalTotals.storeModeOpens }
+            ]
+          }
+        ];
+        const activeModule = moduleStatsConfig.find((m) => m.id === statsDetailTab) || moduleStatsConfig[0];
 
         return `
-          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-            <div class="landscape-modal-box bg-white rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-              <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-                <div class="min-w-0">
-                  <h3 class="font-extrabold text-lg text-slate-900 truncate">Foyer & Synchronisation</h3>
-                  <p class="text-[11px] font-semibold text-slate-500 mt-0.5">Foyer actif : <span class="text-indigo-700 font-bold">${escapeHtml(state.householdCode)}</span> ${isAdmin ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">ADMIN</span>` : ""}</p>
+          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+            <div class="landscape-modal-box bg-white rounded-3xl ${isStatsTab ? "max-w-3xl" : "max-w-xl"} w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-indigo-100">
+              <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h3 class="font-extrabold text-lg text-slate-900">${isStatsTab ? "Statistiques d'utilisation" : isHouseholdsTab ? "Administration des foyers" : "Paramètres du foyer"}</h3>
+                  <p class="text-xs text-slate-500">Foyer actif : <strong class="text-indigo-700">${escapeHtml(state.householdCode)}</strong></p>
                 </div>
-                <button type="button" data-action="close-modal" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold shrink-0">✕</button>
+                <button type="button" data-action="close-modal" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
               </div>
               ${isAdmin ? `
-                <div class="px-5 pt-3 pb-0 border-b border-slate-100 bg-slate-50/70 shrink-0">
-                  <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-2.5">
-                    ${allSubTabs.map((t) => {
-                      const active = activeSubTab === t.id;
-                      return `
-                        <button type="button" data-action="switch-sync-tab" data-tab="${t.id}" class="px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition shrink-0 ${active ? "bg-indigo-600 text-white shadow-xs" : "bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-700"}">${t.label}</button>
-                      `;
-                    }).join("")}
-                  </div>
+                <div class="px-5 pt-3 flex items-center gap-2 border-b border-slate-100 bg-slate-50/70 overflow-x-auto no-scrollbar">
+                  <button type="button" data-action="switch-sync-tab" data-tab="household" class="px-3.5 py-2 rounded-t-xl text-xs font-extrabold border-b-2 whitespace-nowrap transition ${activeSyncTab === "household" ? "border-indigo-600 text-indigo-700 bg-white" : "border-transparent text-slate-500 hover:text-slate-700"}">🏠 Foyer</button>
+                  <button type="button" data-action="switch-sync-tab" data-tab="households" class="px-3.5 py-2 rounded-t-xl text-xs font-extrabold border-b-2 whitespace-nowrap transition ${isHouseholdsTab ? "border-indigo-600 text-indigo-700 bg-white" : "border-transparent text-slate-500 hover:text-slate-700"}">👑 Foyers</button>
+                  <button type="button" data-action="switch-sync-tab" data-tab="stats" class="px-3.5 py-2 rounded-t-xl text-xs font-extrabold border-b-2 whitespace-nowrap transition ${isStatsTab ? "border-indigo-600 text-indigo-700 bg-white" : "border-transparent text-slate-500 hover:text-slate-700"}">📊 Statistiques</button>
                 </div>
               ` : ""}
-
-              <div class="p-5 overflow-y-auto space-y-4 text-sm">
-                ${activeSubTab === "general" ? `
-                  <div class="p-3.5 rounded-2xl border ${state.syncStatus === "connected" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : state.syncStatus === "error" ? "bg-rose-50 border-rose-200 text-rose-800" : "bg-slate-50 border-slate-200 text-slate-700"}">
-                    <div class="font-bold text-xs uppercase tracking-wider mb-1">${state.syncStatus === "connected" ? "● Synchronisation temps réel active" : state.syncStatus === "error" ? "● Erreur / Code PIN requis" : "● Mode local uniquement"}</div>
-                    <div class="text-xs leading-relaxed">${escapeHtml(state.modal.syncDiagnostic || (state.syncStatus === "connected" ? `Connecté au foyer « ${state.householdCode} ».` : "Sauvegarde locale active."))}</div>
-                  </div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label class="block text-xs font-bold text-slate-600 mb-1">Code Foyer</label>
-                      <input id="sync-household-input" type="text" value="${escapeHtml(state.householdCode)}" placeholder="Ex: FAMILLE-DUPONT" class="w-full h-10 rounded-xl border border-slate-200 px-3 font-semibold uppercase" />
+              <div class="p-5 overflow-y-auto space-y-5 text-sm">
+                ${isHouseholdsTab ? `
+                  <div class="p-4 rounded-2xl border-2 border-indigo-200 bg-white space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                      <div>
+                        <h4 class="font-extrabold text-sm text-indigo-950">👑 Administration des foyers</h4>
+                        <p class="text-[11px] text-slate-500">Créez et gérez les codes PIN de chaque foyer.</p>
+                      </div>
+                      <button type="button" data-action="admin-refresh-households" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">🔄 Actualiser</button>
                     </div>
-                    <div>
-                      <label class="block text-xs font-bold text-slate-600 mb-1">Code PIN (si protégé)</label>
-                      <input id="sync-pin-input" type="password" value="${escapeHtml(state.householdPin || "")}" placeholder="PIN du foyer" class="w-full h-10 rounded-xl border border-slate-200 px-3 font-semibold" />
+                    <div class="flex flex-col sm:flex-row gap-2">
+                      <input id="admin-new-household-input" type="text" value="${escapeHtml(state.adminDraftHouseholdCode || "")}" placeholder="Ex: FAMILLE-DUPONT" class="flex-1 h-9 rounded-xl border border-slate-200 px-3 text-xs font-bold uppercase" />
+                      <input id="admin-new-household-pin-input" type="password" value="${escapeHtml(state.adminDraftHouseholdPin || "")}" placeholder="Code PIN *" required class="sm:w-28 h-9 rounded-xl border border-slate-200 px-3 text-xs text-center font-bold" />
+                      <button type="button" data-action="admin-create-household" class="h-9 px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0">+ Créer</button>
                     </div>
-                  </div>
-                  <div class="flex flex-wrap gap-2">
-                    <button type="button" data-action="save-sync-config" class="flex-1 h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white font-bold shadow-sm transition">🔄 Connecter ce foyer</button>
-                    <button type="button" data-action="copy-share-url" data-url="${escapeHtml(shareUrl)}" class="h-11 px-4 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold transition">📋 Copier le lien</button>
-                  </div>
-                  ${isAdmin ? `
-                    <div class="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
-                      <button type="button" data-action="admin-force-reload-all" class="h-9 px-3.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold transition">🔄 Recharger tous les appareils</button>
-                      <button type="button" data-action="admin-retrigger-event" class="h-9 px-3.5 rounded-xl bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-xs font-bold transition">🎉 Relancer la pop-up événement</button>
-                    </div>
-                  ` : ""}
-                ` : ""}
-
-                ${activeSubTab === "households" && isAdmin ? `
-                  <div class="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5">
-                    <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-900">➕ Créer un nouveau foyer</div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input id="admin-new-household-code" type="text" value="${escapeHtml(state.adminDraftHouseholdCode || "")}" placeholder="FAMILLE-EXEMPLE" class="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold uppercase" />
-                      <input id="admin-new-household-pin" type="text" value="${escapeHtml(state.adminDraftHouseholdPin || "")}" placeholder="Code PIN obligatoire" class="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold" />
-                    </div>
-                    <button type="button" data-action="admin-create-household" class="w-full h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">Créer le foyer</button>
-                  </div>
-
-                  <div class="flex items-center justify-between">
-                    <span class="text-xs font-bold text-slate-600">${state.adminHouseholds.length} foyer(s)</span>
-                    <button type="button" data-action="admin-refresh-households" class="text-xs font-bold text-indigo-600 hover:underline">↻ Actualiser</button>
-                  </div>
-
-                  ${state.adminLoading ? `<div class="text-center py-6 text-xs text-slate-500">Chargement des foyers...</div>` : state.adminError ? `<div class="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold">${escapeHtml(state.adminError)}</div>` : `
-                    <div class="space-y-2">
-                      ${state.adminHouseholds.map((h) => {
-                        const revealed = (state.adminRevealedPinCodes || []).includes(h.code);
+                    ${state.adminError ? `<p class="text-xs text-rose-600 font-semibold">${escapeHtml(state.adminError)}</p>` : ""}
+                    <div class="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                      ${state.adminLoading ? `<div class="text-xs text-slate-400 text-center py-3">Chargement des foyers...</div>` : state.adminHouseholds.map((h) => {
                         const isEditingPin = state.adminEditingPinCode === h.code;
                         const isConfirmDel = state.confirmDeleteHousehold === h.code;
+                        const isPinRevealed = Array.isArray(state.adminRevealedPinCodes) && state.adminRevealedPinCodes.includes(h.code);
+                        const hShare = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(h.code)}`;
                         return `
-                          <div class="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
-                            <div class="flex items-center justify-between gap-2">
-                              <div>
-                                <div class="font-extrabold text-xs text-slate-900">${escapeHtml(h.code)} ${h.code === ADMIN_HOUSEHOLD_CODE ? `<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold">ADMIN</span>` : ""}</div>
-                                <div class="text-[11px] text-slate-500">${h.plansCount} repas · ${h.favCount} favoris · PIN : ${revealed ? escapeHtml(h.pin || "—") : "••••"}</div>
+                          <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                              <div class="min-w-0">
+                                <div class="flex items-center gap-1.5">
+                                  <span class="font-extrabold text-xs text-slate-900">${escapeHtml(h.code)}</span>
+                                  ${h.code === ADMIN_HOUSEHOLD_CODE ? `<span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[9px] font-bold">ADMIN</span>` : ""}
+                                  ${h.hasPin ? `<button type="button" data-action="admin-toggle-pin-reveal" data-code="${escapeHtml(h.code)}" class="px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[9px] font-bold transition">${isPinRevealed ? `🔓 ${escapeHtml(h.pin)}` : `🔒 PIN`}</button>` : `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-bold">Sans PIN</span>`}
+                                </div>
+                                <div class="text-[10px] text-slate-500">${h.plansCount} repas · ${h.favCount} fav. · ${h.shoppingCount} art.</div>
                               </div>
                               <div class="flex items-center gap-1">
-                                <button type="button" data-action="admin-toggle-pin-visibility" data-code="${escapeHtml(h.code)}" class="h-7 w-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs">${revealed ? "🙈" : "👁️"}</button>
-                                <button type="button" data-action="admin-start-edit-pin" data-code="${escapeHtml(h.code)}" class="h-7 px-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold">PIN</button>
-                                <button type="button" data-action="admin-switch-household" data-code="${escapeHtml(h.code)}" data-pin="${escapeHtml(h.pin || "")}" class="h-7 px-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold">Ouvrir</button>
-                                ${h.code !== ADMIN_HOUSEHOLD_CODE ? `<button type="button" data-action="admin-ask-delete-household" data-code="${escapeHtml(h.code)}" class="h-7 w-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs">🗑️</button>` : ""}
+                                <button type="button" data-action="copy-share-link" data-url="${escapeHtml(hShare)}" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[10px] font-bold">Lien</button>
+                                <button type="button" data-action="admin-toggle-edit-pin" data-code="${escapeHtml(h.code)}" class="px-2 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-bold">🔑 PIN</button>
+                                ${h.code !== ADMIN_HOUSEHOLD_CODE ? (isConfirmDel ? `
+                                  <button type="button" data-action="admin-confirm-delete-household" data-code="${escapeHtml(h.code)}" class="px-2 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-bold">✓</button>
+                                  <button type="button" data-action="admin-cancel-delete-household" class="px-2 py-1 rounded-lg bg-slate-200 text-slate-700 text-[10px] font-bold">✕</button>
+                                ` : `<button type="button" data-action="admin-ask-delete-household" data-code="${escapeHtml(h.code)}" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 text-[10px] font-bold">🗑️</button>`) : ""}
                               </div>
                             </div>
                             ${isEditingPin ? `
-                              <div class="flex gap-2 pt-1">
-                                <input id="admin-edit-pin-input-${escapeHtml(h.code)}" type="text" value="${escapeHtml(h.pin || "")}" placeholder="Nouveau PIN" class="flex-1 h-8 rounded-lg border border-indigo-200 px-2 text-xs font-semibold" />
-                                <button type="button" data-action="admin-save-pin" data-code="${escapeHtml(h.code)}" class="h-8 px-3 rounded-lg bg-indigo-600 text-white text-xs font-bold">OK</button>
-                                <button type="button" data-action="admin-cancel-edit-pin" class="h-8 px-2 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold">✕</button>
-                              </div>
-                            ` : ""}
-                            ${isConfirmDel ? `
-                              <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-rose-50 border border-rose-200">
-                                <span class="text-[11px] font-bold text-rose-700">Supprimer définitivement ?</span>
-                                <div class="flex gap-1.5">
-                                  <button type="button" data-action="admin-confirm-delete-household" data-code="${escapeHtml(h.code)}" class="h-7 px-2.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold">Supprimer</button>
-                                  <button type="button" data-action="admin-cancel-delete-household" class="h-7 px-2 rounded-lg bg-white border border-slate-200 text-slate-600 text-[11px] font-bold">Non</button>
-                                </div>
+                              <div class="flex items-center gap-2 pt-1.5 border-t border-slate-200">
+                                <input id="admin-edit-pin-input-${escapeHtml(h.code)}" type="text" value="${escapeHtml(h.pin)}" placeholder="Nouveau PIN *" required class="flex-1 h-8 rounded-lg border border-indigo-200 bg-white px-2.5 text-xs font-bold" />
+                                <button type="button" data-action="admin-save-pin" data-code="${escapeHtml(h.code)}" class="h-8 px-3 rounded-lg bg-indigo-600 text-white text-[11px] font-bold">OK</button>
                               </div>
                             ` : ""}
                           </div>
                         `;
                       }).join("")}
                     </div>
-                  `}
-                ` : ""}
-
-                ${activeSubTab === "stats" && isAdmin ? (() => {
-                  const period = state.statsPeriod || "all";
-                  const filterCode = state.statsHouseholdFilter || "ALL";
-                  const viewMode = state.statsViewMode || "overview";
-                  const households = state.adminHouseholds || [];
-                  const scopedHouseholds = filterCode === "ALL" ? households : households.filter((h) => h.code === filterCode);
-                  const totals = scopedHouseholds.reduce((acc, h) => {
-                    const s = getFilteredStatsForHousehold(h.rawUsageStats, period);
-                    acc.sessions += s.sessions;
-                    acc.planning += s.tabViews.planning;
-                    acc.recipes += s.tabViews.recipes;
-                    acc.shopping += s.tabViews.shopping;
-                    acc.recipeViews += s.recipeViews;
-                    acc.cookStarts += s.cookStarts;
-                    acc.storeModeOpens += s.storeModeOpens;
-                    acc.shoppingGenerations += s.shoppingGenerations;
-                    acc.autofillRuns += s.autofillRuns;
-                    acc.rerollRuns += s.rerollRuns;
-                    acc.freeMealsAdded += s.freeMealsAdded;
-                    acc.pdfExports += s.pdfExports;
-                    acc.totalEvents += s.totalEvents;
-                    acc.plansCount += h.plansCount;
-                    acc.favCount += h.favCount;
-                    return acc;
-                  }, { sessions: 0, planning: 0, recipes: 0, shopping: 0, recipeViews: 0, cookStarts: 0, storeModeOpens: 0, shoppingGenerations: 0, autofillRuns: 0, rerollRuns: 0, freeMealsAdded: 0, pdfExports: 0, totalEvents: 0, plansCount: 0, favCount: 0 });
-                  const series = aggregateTimelineSeries(households, period === "month" ? "month" : period === "day" || period === "7d" || period === "30d" ? "day" : "week", filterCode);
-                  const maxSeriesVal = Math.max(1, ...series.map((r) => r.totalEvents || 0));
-                  return `
-                    <div class="space-y-3.5">
+                    <div class="pt-3 border-t border-slate-100 space-y-2">
                       <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex flex-wrap gap-1">
-                          ${[["all", "Tout"], ["month", "Mois"], ["week", "Semaine"], ["7d", "7j"], ["day", "Jour"]].map(([id, lbl]) => `
-                            <button type="button" data-action="stats-set-period" data-period="${id}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${period === id ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600"}">${lbl}</button>
-                          `).join("")}
+                        <div>
+                          <div class="text-xs font-extrabold text-slate-800">Test popup fête / événement</div>
+                          <div class="text-[10px] text-slate-500">Permet de vérifier ou réafficher le popup festif sur tous les foyers.</div>
                         </div>
-                        <button type="button" data-action="export-admin-stats-csv" class="h-8 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-[11px] font-bold">📥 CSV</button>
-                      </div>
-                      <div class="flex flex-wrap items-center justify-between gap-2">
-                        <select id="stats-household-filter" class="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold">
-                          <option value="ALL" ${filterCode === "ALL" ? "selected" : ""}>Tous les foyers (${households.length})</option>
-                          ${households.map((h) => `<option value="${escapeHtml(h.code)}" ${filterCode === h.code ? "selected" : ""}>${escapeHtml(h.code)}</option>`).join("")}
-                        </select>
-                        <div class="flex gap-1 bg-slate-100 p-0.5 rounded-lg">
-                          <button type="button" data-action="stats-set-view" data-view="overview" class="px-2.5 py-1 rounded-md text-[11px] font-bold ${viewMode === "overview" ? "bg-white text-indigo-700 shadow-2xs" : "text-slate-600"}">Vue globale</button>
-                          <button type="button" data-action="stats-set-view" data-view="details" class="px-2.5 py-1 rounded-md text-[11px] font-bold ${viewMode === "details" ? "bg-white text-indigo-700 shadow-2xs" : "text-slate-600"}">Détails</button>
+                        <div class="flex items-center gap-1.5">
+                          <button type="button" data-action="admin-preview-special-event" class="h-8 px-2.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-bold transition">👁️ Prévisualiser</button>
+                          <button type="button" data-action="admin-reset-special-event" class="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-xs transition">🔄 Réafficher partout</button>
                         </div>
                       </div>
-                      ${viewMode === "overview" ? `
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          <div class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-100"><div class="text-[10px] font-bold text-indigo-600 uppercase">Sessions</div><div class="text-lg font-extrabold text-indigo-950">${totals.sessions}</div></div>
-                          <div class="p-2.5 rounded-xl bg-violet-50 border border-violet-100"><div class="text-[10px] font-bold text-violet-600 uppercase">Actions</div><div class="text-lg font-extrabold text-violet-950">${totals.totalEvents}</div></div>
-                          <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-100"><div class="text-[10px] font-bold text-amber-600 uppercase">Repas libres</div><div class="text-lg font-extrabold text-amber-950">${totals.freeMealsAdded}</div></div>
-                          <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100"><div class="text-[10px] font-bold text-emerald-600 uppercase">Relances 🎲</div><div class="text-lg font-extrabold text-emerald-950">${totals.rerollRuns}</div></div>
+                      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                        <div>
+                          <div class="text-xs font-extrabold text-slate-800">Rechargement à distance</div>
+                          <div class="text-[10px] text-slate-500">Force le rechargement de l'application sur tous les appareils ouverts.</div>
                         </div>
-                        <div class="rounded-2xl border border-slate-200 bg-white p-3">
-                          <div class="text-[11px] font-bold text-slate-600 mb-2">Activité récente</div>
-                          ${series.length ? `
-                            <div class="flex items-end gap-1.5 h-24">
-                              ${series.map((r) => `
-                                <div class="flex-1 flex flex-col items-center gap-1 min-w-0">
-                                  <div class="w-full rounded-t-md bg-gradient-to-t from-indigo-600 to-violet-500" style="height:${Math.max(6, Math.round((r.totalEvents / maxSeriesVal) * 72))}px" title="${r.totalEvents} actions"></div>
-                                  <span class="text-[9px] font-semibold text-slate-500 truncate max-w-full">${escapeHtml(r.label)}</span>
-                                </div>
-                              `).join("")}
-                            </div>
-                          ` : `<div class="text-xs text-slate-400 text-center py-4">Aucune donnée sur cette période</div>`}
-                        </div>
-                      ` : `
-                        <div class="flex flex-wrap gap-1.5 mb-2">
-                          ${[["planning", "📅 Planning"], ["recipes", "📖 Recettes"], ["features", "⚡ Fonctionnalités"]].map(([id, lbl]) => `
-                            <button type="button" data-action="stats-set-detail-tab" data-tab="${id}" class="px-3 py-1 rounded-full text-[11px] font-bold ${(state.statsDetailTab || "planning") === id ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700"}">${lbl}</button>
-                          `).join("")}
-                        </div>
-                        <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-                          <table class="w-full text-left text-[11px]">
-                            <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
-                              <tr>
-                                <th class="p-2.5">Foyer</th>
-                                ${(state.statsDetailTab || "planning") === "planning"
-                                  ? `<th class="p-2 text-center">Vues</th><th class="p-2 text-center">Planifiés</th><th class="p-2 text-center">Repas libres</th>`
-                                  : (state.statsDetailTab || "planning") === "recipes"
-                                    ? `<th class="p-2 text-center">Vues</th><th class="p-2 text-center">Fiches</th><th class="p-2 text-center">Favoris</th>`
-                                    : `<th class="p-2 text-center">🖨️ PDF</th><th class="p-2 text-center">✨ Auto</th><th class="p-2 text-center">🎲 Relances</th>`}
-                              </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100">
-                              ${scopedHouseholds.map((h) => {
-                                const s = getFilteredStatsForHousehold(h.rawUsageStats, period);
-                                return `<tr>
-                                  <td class="p-2.5 font-extrabold text-slate-800 whitespace-nowrap">${escapeHtml(h.code)}</td>
-                                  ${(state.statsDetailTab || "planning") === "planning"
-                                    ? `<td class="p-2 text-center">${s.tabViews.planning}</td><td class="p-2 text-center font-bold">${h.plansCount}</td><td class="p-2 text-center font-bold text-indigo-700">${s.freeMealsAdded}</td>`
-                                    : (state.statsDetailTab || "planning") === "recipes"
-                                      ? `<td class="p-2 text-center">${s.tabViews.recipes}</td><td class="p-2 text-center font-bold">${s.recipeViews}</td><td class="p-2 text-center font-bold text-amber-600">${h.favCount}</td>`
-                                      : `<td class="p-2 text-center">${s.pdfExports}</td><td class="p-2 text-center">${s.autofillRuns}</td><td class="p-2 text-center font-bold">${s.rerollRuns}</td>`}
-                                </tr>`;
-                              }).join("")}
-                            </tbody>
-                          </table>
-                        </div>
-                      `}
+                        <button type="button" data-action="admin-force-reload-all" class="h-8 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-xs transition">⚡ Recharger partout</button>
+                      </div>
                     </div>
-                  `;
-                })() : ""}
+                  </div>
+                ` : isStatsTab ? `
+                  <div class="space-y-4">
+                    <div class="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-3 flex flex-col gap-2.5">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-1">
+                          ${Object.entries(statsPeriodLabels).map(([pKey, pLabel]) => `
+                            <button type="button" data-action="stats-set-period" data-period="${pKey}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${statsPeriod === pKey ? "bg-indigo-600 text-white shadow-xs" : "bg-white text-slate-600 border border-slate-200 hover:border-indigo-300"}">${pLabel}</button>
+                          `).join("")}
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                          <button type="button" data-action="stats-set-view" data-view="overview" class="h-8 px-2.5 rounded-lg text-[11px] font-bold border transition ${statsViewMode === "overview" ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300"}">Synthèse</button>
+                          <button type="button" data-action="stats-set-view" data-view="details" class="h-8 px-2.5 rounded-lg text-[11px] font-bold border transition ${statsViewMode === "details" ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300"}">Détails</button>
+                          <button type="button" data-action="admin-refresh-households" title="Actualiser" class="h-8 w-8 rounded-lg bg-white border border-slate-200 text-slate-600 text-xs font-bold hover:border-indigo-300 transition">🔄</button>
+                          <button type="button" data-action="stats-export-csv" title="Exporter en CSV" class="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition">⬇ CSV</button>
+                        </div>
+                      </div>
+                      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-indigo-100/80">
+                        <div class="flex items-center gap-2">
+                          <span class="text-[11px] font-bold text-slate-500">Foyer :</span>
+                          <select id="stats-household-filter" class="h-8 rounded-lg border border-indigo-200 bg-white px-2.5 text-xs font-bold text-slate-800">
+                            <option value="ALL" ${statsHouseholdFilter === "ALL" ? "selected" : ""}>Tous les foyers (${state.adminHouseholds.length})</option>
+                            ${state.adminHouseholds.map((h) => `<option value="${escapeHtml(h.code)}" ${statsHouseholdFilter === h.code ? "selected" : ""}>${escapeHtml(h.code)}</option>`).join("")}
+                          </select>
+                        </div>
+                        <span class="text-[11px] font-semibold text-indigo-700">${statsPeriodLabels[statsPeriod] || "Tout"} · ${statsHouseholdFilter === "ALL" ? "Vue globale" : escapeHtml(statsHouseholdFilter)}</span>
+                      </div>
+                    </div>
+
+                    ${state.adminLoading ? `
+                      <div class="p-8 text-center text-xs text-slate-500 font-semibold">Chargement des statistiques...</div>
+                    ` : statsViewMode === "overview" ? `
+                      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div class="p-3 rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white">
+                          <div class="text-[10px] font-bold uppercase text-indigo-600">Sessions</div>
+                          <div class="text-2xl font-extrabold text-indigo-950 mt-0.5">${globalTotals.sessions}</div>
+                          <div class="text-[10px] text-slate-500 mt-0.5">${activeHouseholdsCount}/${state.adminHouseholds.length} foyers actifs</div>
+                        </div>
+                        <div class="p-3 rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white">
+                          <div class="text-[10px] font-bold uppercase text-violet-600">Actions totales</div>
+                          <div class="text-2xl font-extrabold text-violet-950 mt-0.5">${globalTotals.totalEvents}</div>
+                          <div class="text-[10px] text-slate-500 mt-0.5">${globalTotals.recipeViews} fiches ouvertes</div>
+                        </div>
+                        <div class="p-3 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white">
+                          <div class="text-[10px] font-bold uppercase text-amber-600">Mode Cuisine</div>
+                          <div class="text-2xl font-extrabold text-amber-950 mt-0.5">${globalTotals.cookStarts}</div>
+                          <div class="text-[10px] text-slate-500 mt-0.5">${globalTotals.pdfExports} PDF générés</div>
+                        </div>
+                        <div class="p-3 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white">
+                          <div class="text-[10px] font-bold uppercase text-emerald-600">Mode Magasin</div>
+                          <div class="text-2xl font-extrabold text-emerald-950 mt-0.5">${globalTotals.storeModeOpens}</div>
+                          <div class="text-[10px] text-slate-500 mt-0.5">${globalTotals.shoppingGenerations} listes créées</div>
+                        </div>
+                      </div>
+
+                      <div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Répartition d'usage par onglet</div>
+                          ${topHousehold ? `<span class="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">Top : ${escapeHtml(topHousehold.code)}</span>` : ""}
+                        </div>
+                        <div class="h-3 w-full rounded-full overflow-hidden flex bg-slate-100">
+                          <div class="bg-indigo-600 transition-all" style="width:${pctPlanning}%" title="Planning ${pctPlanning}%"></div>
+                          <div class="bg-violet-500 transition-all" style="width:${pctRecipes}%" title="Recettes ${pctRecipes}%"></div>
+                          <div class="bg-emerald-500 transition-all" style="width:${pctShopping}%" title="Courses ${pctShopping}%"></div>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold">
+                          <span class="flex items-center gap-1.5 text-slate-700"><span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>Planning : ${pctPlanning}% (${globalTotals.planning})</span>
+                          <span class="flex items-center gap-1.5 text-slate-700"><span class="w-2.5 h-2.5 rounded-full bg-violet-500"></span>Recettes : ${pctRecipes}% (${globalTotals.recipes})</span>
+                          <span class="flex items-center gap-1.5 text-slate-700"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Courses : ${pctShopping}% (${globalTotals.shopping})</span>
+                        </div>
+                      </div>
+
+                      <div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Activité (${seriesGranularity === "month" ? "par mois" : seriesGranularity === "day" ? "par jour" : "par semaine"})</div>
+                          <span class="text-[10px] font-semibold text-slate-400">8 dernières périodes</span>
+                        </div>
+                        ${timelineSeries.length === 0 ? `
+                          <div class="py-5 text-center text-xs text-slate-400">Aucune donnée temporelle enregistrée pour le moment.</div>
+                        ` : `
+                          <div class="grid grid-cols-8 gap-1.5 items-end h-28 pt-2">
+                            ${timelineSeries.map((pt) => {
+                              const hPct = Math.max(8, Math.round(((pt.totalEvents || 0) / maxTimelineVal) * 100));
+                              return `
+                                <div class="flex flex-col items-center justify-end h-full gap-1">
+                                  <span class="text-[9px] font-bold text-slate-600">${pt.totalEvents}</span>
+                                  <div class="w-full rounded-t-lg bg-gradient-to-t from-indigo-600 to-violet-500 transition-all" style="height:${hPct}%" title="${escapeHtml(pt.label)} : ${pt.totalEvents} actions (${pt.sessions} sessions)"></div>
+                                  <span class="text-[9px] font-semibold text-slate-500 truncate max-w-full">${escapeHtml(pt.label)}</span>
+                                </div>
+                              `;
+                            }).join("")}
+                          </div>
+                        `}
+                      </div>
+                    ` : `
+                      <div class="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
+                        ${moduleStatsConfig.map((m) => `
+                          <button type="button" data-action="stats-set-detail-tab" data-detail-tab="${m.id}" class="flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition ${statsDetailTab === m.id ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600 hover:text-slate-900"}">
+                            ${m.icon} ${m.label} (${m.total})
+                          </button>
+                        `).join("")}
+                      </div>
+
+                      <div class="rounded-2xl border border-indigo-100 bg-indigo-50/35 p-3.5 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        ${activeModule.metrics.map((mt) => `
+                          <div class="bg-white rounded-xl border border-slate-200 p-2.5">
+                            <div class="text-[10px] font-bold text-slate-500">${escapeHtml(mt.label)}</div>
+                            <div class="text-lg font-extrabold text-slate-900 mt-0.5">${mt.val}</div>
+                          </div>
+                        `).join("")}
+                      </div>
+
+                      <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                          <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Comparatif par foyer (${statsRows.length})</h4>
+                          <span class="text-[10px] text-slate-400">Cliquez pour filtrer</span>
+                        </div>
+                        <div class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                          ${statsRows.map((h) => {
+                            const u = h.filtered || {};
+                            const isSelected = statsHouseholdFilter === h.code;
+                            const lastStr = h.updatedAt ? new Date(h.updatedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+                            return `
+                              <div data-action="stats-pick-household" data-code="${escapeHtml(h.code)}" class="p-3 rounded-2xl border cursor-pointer transition space-y-2 ${isSelected ? "border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-300" : "border-slate-200 bg-white hover:border-indigo-300"}">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                  <div class="flex items-center gap-2">
+                                    <span class="font-extrabold text-xs text-slate-900">${escapeHtml(h.code)}</span>
+                                    ${h.code === ADMIN_HOUSEHOLD_CODE ? `<span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[9px] font-bold">ADMIN</span>` : ""}
+                                  </div>
+                                  <span class="text-[10px] text-slate-500">Actif : ${lastStr}</span>
+                                </div>
+                                <div class="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                                  <span class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700">${u.sessions || 0} sess.</span>
+                                  <span class="px-2 py-0.5 rounded-lg bg-violet-50 text-violet-700">${u.totalEvents || 0} act.</span>
+                                  <span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700">${u.cookStarts || 0} cuis.</span>
+                                  <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700">${u.storeModeOpens || 0} mag.</span>
+                                  <span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700">${h.plansCount} repas</span>
+                                </div>
+                              </div>
+                            `;
+                          }).join("")}
+                        </div>
+                      </div>
+                    `}
+                  </div>
+                ` : `
+                  <div class="p-3.5 rounded-2xl border ${isConnected ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-amber-50 border-amber-200 text-amber-900"} flex items-center justify-between gap-3">
+                    <div class="font-bold text-xs">${isConnected ? `✅ Connecté au foyer « ${escapeHtml(state.householdCode)} »` : "⚠️ Synchronisation cloud non connectée"}</div>
+                    ${state.modal.syncDiagnostic ? `<div class="text-[11px] font-semibold">${escapeHtml(state.modal.syncDiagnostic)}</div>` : ""}
+                  </div>
+                  <div class="space-y-2.5 p-4 rounded-2xl bg-indigo-50/50 border border-indigo-100">
+                    <div class="flex items-center justify-between gap-2">
+                      <label class="block text-xs font-extrabold uppercase tracking-wider text-indigo-800">Code de votre foyer</label>
+                      <button type="button" data-action="toggle-sync-pin-field" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 underline underline-offset-2">${showHouseholdPinInput ? "Masquer le PIN" : "Changer de foyer / saisir un PIN"}</button>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                      <input id="sync-household-input" type="text" value="${escapeHtml(state.modal.householdDraft !== undefined ? state.modal.householdDraft : state.householdCode)}" placeholder="FAMILLE-..." class="flex-1 h-10 rounded-xl border border-indigo-200 bg-white px-3 font-bold uppercase text-indigo-900" />
+                      ${showHouseholdPinInput ? `<input id="sync-household-pin-input" type="password" value="${escapeHtml(state.modal.pinDraft !== undefined ? state.modal.pinDraft : "")}" placeholder="Code PIN" class="sm:w-32 h-10 rounded-xl border border-indigo-200 bg-white px-3 text-center font-bold tracking-widest text-indigo-900" />` : ""}
+                      <button type="button" data-action="save-sync-config" class="h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm shrink-0">Connecter</button>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 pt-1">
+                      <p class="text-[11px] text-slate-500 truncate">Lien direct : <span class="font-mono text-indigo-700">${escapeHtml(shareUrl)}</span></p>
+                      <button type="button" data-action="copy-share-link" data-url="${escapeHtml(shareUrl)}" class="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-700 text-[11px] font-bold shrink-0">Copier le lien</button>
+                    </div>
+                  </div>
+                `}
               </div>
             </div>
           </div>
@@ -3707,136 +3979,105 @@
 
     function renderCookOverlay() {
       if (!state.cookOverlay) return "";
-      const { recipeId, guests, checkedIngIdx, completedSteps, timers, keepScreenAwake } = state.cookOverlay;
+      const { recipeId, guests, mode, activeStep, checkedIng, keepScreenAwake, wakeLockBadgeText } = state.cookOverlay;
       const rec = state.recipes.find((r) => r.id === recipeId);
       if (!rec) return "";
-      const ratio = (guests || 4) / (rec.servings || 4);
-      const isDark = !!state.cookOverlay.darkMode;
-      const isFicheMode = !!state.cookOverlay.ficheMode;
-      const steps = rec.steps || [];
-      const activeStepIdx = Math.max(0, Math.min(steps.length - 1, Number(state.cookOverlay.activeStepIdx) || 0));
-
-      if (isFicheMode) {
-        const st = steps[activeStepIdx] || { text: "", timerMinutes: 0 };
-        const parsedSt = parseStepIntoBullets(st.text, activeStepIdx);
-        const timerSec = timers[activeStepIdx]?.remaining;
-        const timerRunning = !!timers[activeStepIdx]?.running;
-        const progressPct = steps.length ? Math.round(((activeStepIdx + 1) / steps.length) * 100) : 100;
-        const isDone = completedSteps.includes(activeStepIdx);
-        const bgClass = isDark ? "bg-slate-950 text-slate-50" : "bg-slate-50 text-slate-900";
-        const cardClass = isDark ? "bg-slate-900/90 border-slate-700/80" : "bg-white border-indigo-200/80 shadow-md";
-        const btnMuted = isDark ? "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100";
-
-        return `
-          <div class="fixed inset-0 z-50 flex flex-col overflow-hidden ${bgClass}">
-            <div class="px-3 sm:px-6 py-2.5 border-b ${isDark ? "border-slate-800 bg-slate-900/95" : "border-indigo-100 bg-white/95"} flex items-center justify-between gap-2 shrink-0">
-              <div class="min-w-0 flex-1">
-                <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(rec.title)}</div>
-                <div class="text-[11px] font-semibold ${isDark ? "text-indigo-300" : "text-indigo-600"}">Étape ${activeStepIdx + 1} sur ${steps.length} · ${guests} pers.</div>
-              </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button data-action="toggle-cook-dark" class="h-8 w-8 rounded-lg border text-sm flex items-center justify-center ${btnMuted}">${isDark ? "☀️" : "🌙"}</button>
-                <button data-action="toggle-cook-fiche" class="h-8 px-2.5 rounded-lg border text-xs font-bold ${btnMuted}">☰ Liste</button>
-                <button data-action="close-cook" class="h-8 px-2.5 rounded-lg border border-rose-300/60 bg-rose-500/15 text-rose-500 text-xs font-bold">✕</button>
-              </div>
-            </div>
-            <div class="h-1.5 w-full ${isDark ? "bg-slate-800" : "bg-indigo-100"} shrink-0">
-              <div class="h-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-300" style="width:${progressPct}%"></div>
-            </div>
-            <div class="cook-fiche-stage flex-1 overflow-y-auto p-4 sm:p-8 flex items-center justify-center">
-              <div class="w-full max-w-2xl rounded-3xl border p-5 sm:p-8 space-y-5 ${cardClass}">
-                <div class="flex items-center justify-between gap-3">
-                  <div class="flex items-center gap-3 min-w-0">
-                    <span class="w-9 h-9 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white font-extrabold flex items-center justify-center shrink-0">${activeStepIdx + 1}</span>
-                    ${parsedSt.title ? `<h3 class="font-extrabold text-lg sm:text-2xl truncate">${escapeHtml(parsedSt.title)}</h3>` : `<h3 class="font-extrabold text-lg sm:text-2xl">Étape ${activeStepIdx + 1}</h3>`}
-                  </div>
-                  <button data-action="toggle-cook-step" data-idx="${activeStepIdx}" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${isDone ? "bg-emerald-500 border-emerald-400 text-white" : btnMuted}">${isDone ? "✓ Faite" : "Valider"}</button>
-                </div>
-                <div class="text-base sm:text-xl leading-relaxed">${formatStepBulletsHtml(st.text, isDark ? "fiche-body" : "")}</div>
-                ${st.timerMinutes > 0 ? `
-                  <div class="pt-3 border-t ${isDark ? "border-slate-800" : "border-slate-100"} flex items-center gap-3">
-                    <button data-action="toggle-timer" data-idx="${activeStepIdx}" data-mins="${st.timerMinutes}" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold">${timerRunning ? "⏸ Pause" : "⏱️ Minuteur"}</button>
-                    <span class="font-mono text-lg font-extrabold ${timerSec === 0 ? "text-emerald-500" : ""}">${timerSec !== undefined ? `${String(Math.floor(timerSec / 60)).padStart(2, "0")}:${String(timerSec % 60).padStart(2, "0")}` : `${st.timerMinutes}:00`}</span>
-                  </div>
-                ` : ""}
-              </div>
-            </div>
-            <div class="px-4 sm:px-6 py-3 border-t ${isDark ? "border-slate-800 bg-slate-900/95" : "border-indigo-100 bg-white/95"} flex items-center justify-between gap-3 shrink-0">
-              <button data-action="cook-fiche-prev" ${activeStepIdx === 0 ? "disabled" : ""} class="h-11 px-5 rounded-xl border font-bold text-sm transition disabled:opacity-35 ${btnMuted}">◀ Précédent</button>
-              <button data-action="cook-fiche-next" ${activeStepIdx >= steps.length - 1 ? "disabled" : ""} class="h-11 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold text-sm shadow-sm transition disabled:opacity-35">Suivant ▶</button>
-            </div>
-          </div>
-        `;
-      }
-
-      const bgClass = isDark ? "bg-slate-950 text-slate-50" : "bg-slate-50 text-slate-900";
-      const headerClass = isDark ? "bg-slate-900 border-slate-800" : "bg-white border-indigo-100 shadow-xs";
-      const ingCardClass = isDark ? "bg-slate-900 border-slate-800" : "bg-white border-indigo-100 shadow-xs";
-      const stepCardBase = isDark ? "bg-slate-900 border-slate-800 hover:border-slate-700" : "bg-white border-slate-200 hover:border-indigo-300 shadow-2xs";
-      const btnMuted = isDark ? "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700" : "bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200";
+      const ratio = guests / (rec.servings || 4);
+      const isLandscape = state.isMobileLandscape;
+      const isFicheMode = mode === "fiche";
+      const totalSteps = (rec.steps || []).length;
+      const clampedStep = Math.max(0, Math.min(Math.max(0, totalSteps - 1), activeStep || 0));
+      const curStepObj = (rec.steps || [])[clampedStep] || { text: "" };
+      const parsedFicheStep = parseStepIntoBullets(curStepObj.text, clampedStep);
+      const ficheTitle = parsedFicheStep.title || `Étape ${clampedStep + 1}`;
+      const ficheIngredients = isFicheMode ? getStepIngredients(rec, curStepObj.text, clampedStep, totalSteps, ratio) : [];
 
       return `
-        <div class="fixed inset-0 z-50 flex flex-col overflow-hidden ${bgClass}">
-          <div class="landscape-cook-header px-3 sm:px-6 py-2.5 border-b flex items-center justify-between gap-2 shrink-0 ${headerClass}">
-            <div class="min-w-0 flex-1">
-              <div class="font-extrabold text-sm sm:text-base truncate">${escapeHtml(rec.title)}</div>
-              <div class="flex items-center gap-2 text-[11px] font-semibold ${isDark ? "text-slate-400" : "text-slate-500"}">
-                <span>⏱️ ${rec.prepTime || 30} min</span>
-                <span>•</span>
-                <span>${guests} pers.</span>
-                <span>•</span>
-                <button data-action="toggle-cook-wakelock" class="${keepScreenAwake ? "text-emerald-600" : "text-slate-400"}">${keepScreenAwake ? "🔆 Écran actif" : "🔅 Veille auto"}</button>
+        <div class="fixed inset-0 z-50 bg-slate-950 text-slate-100 flex flex-col overflow-hidden">
+          <div class="landscape-cook-header px-3 sm:px-6 py-2.5 sm:py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-900 shrink-0">
+            <div class="min-w-0 flex items-center gap-2 sm:gap-3">
+              <button data-action="close-cook" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold shrink-0">✕</button>
+              <div class="min-w-0">
+                <h2 class="font-extrabold text-sm sm:text-base text-white truncate">${escapeHtml(rec.title)}</h2>
+                <div class="flex items-center gap-2 text-[11px] text-slate-400">
+                  <span>👥 ${guests} pers.</span>
+                </div>
               </div>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button data-action="toggle-cook-dark" title="Mode sombre / clair" class="h-8 w-8 rounded-lg border text-sm flex items-center justify-center ${btnMuted}">${isDark ? "☀️" : "🌙"}</button>
-              <button data-action="toggle-cook-fiche" title="Mode fiche étape par étape" class="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">📖 Fiches</button>
-              <button data-action="close-cook" class="h-8 px-2.5 rounded-lg border border-rose-300/60 bg-rose-500/15 text-rose-500 text-xs font-bold">Fermer</button>
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div class="flex items-center p-0.5 rounded-xl bg-slate-800 border border-slate-700">
+                <button data-action="toggle-cook-mode" title="Mode Liste" aria-label="Mode Liste" class="h-8 w-8 rounded-lg flex items-center justify-center text-sm transition ${!isFicheMode ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-white"}">☰</button>
+                <button data-action="toggle-cook-mode" title="Mode Fiche" aria-label="Mode Fiche" class="h-8 w-8 rounded-lg flex items-center justify-center text-sm transition ${isFicheMode ? "bg-indigo-600 text-white shadow-xs" : "text-slate-400 hover:text-white"}">🗂️</button>
+              </div>
+              <button data-action="toggle-cook-wakelock" class="h-9 px-2.5 rounded-xl border text-[11px] font-bold flex items-center gap-1 ${keepScreenAwake !== false ? "bg-amber-500/20 border-amber-400/50 text-amber-300" : "bg-slate-800 border-slate-700 text-slate-400"}">
+                <span>${keepScreenAwake !== false ? "🔆" : "🌙"}</span>
+                <span class="hidden sm:inline">${wakeLockBadgeText || (keepScreenAwake !== false ? "Écran actif" : "Auto")}</span>
+              </button>
             </div>
           </div>
 
-          <div class="landscape-cook-grid flex-1 overflow-y-auto p-3 sm:p-6 space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[340px_1fr] lg:gap-6">
-            <div class="landscape-cook-ingredients rounded-2xl border p-3.5 sm:p-4 ${ingCardClass}">
-              <div class="font-extrabold text-xs uppercase tracking-wider mb-3 ${isDark ? "text-indigo-300" : "text-indigo-700"}">Ingrédients (${guests} pers.)</div>
-              <ul class="space-y-2 text-xs sm:text-sm">
-                ${(rec.ingredients || []).map((ing, idx) => {
-                  const checked = checkedIngIdx.includes(idx);
-                  const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio);
-                  return `
-                    <li class="flex items-center justify-between gap-2 pb-1.5 border-b ${isDark ? "border-slate-800/80" : "border-slate-100"} last:border-0">
-                      <button data-action="toggle-cook-ing" data-idx="${idx}" class="flex items-center gap-2 text-left flex-1 min-w-0 ${checked ? "line-through opacity-50" : ""}">
-                        <span class="w-4 h-4 rounded flex items-center justify-center text-[10px] font-bold shrink-0 ${checked ? "bg-emerald-500 text-white" : isDark ? "border border-slate-600" : "border border-indigo-300"}">${checked ? "✓" : ""}</span>
-                        <span class="truncate">${escapeHtml(ing.name)}</span>
-                      </button>
-                      <span class="font-bold text-xs shrink-0 ${isDark ? "text-indigo-300" : "text-indigo-700"}">${escapeHtml(formatQty(scaled.quantity))} ${escapeHtml(scaled.unit || "")}</span>
-                    </li>
-                  `;
-                }).join("")}
-              </ul>
-            </div>
+          <div class="landscape-cook-grid flex-1 min-h-0 p-3 sm:p-5 bg-slate-950 ${isLandscape ? (isFicheMode ? "grid-cols-1" : "") : isFicheMode ? "flex flex-col overflow-hidden" : "grid grid-cols-12 gap-3 sm:gap-6 overflow-hidden"}">
+            ${!isFicheMode ? `
+              <div class="landscape-cook-ingredients col-span-5 lg:col-span-4 h-full min-h-0 overflow-y-auto rounded-2xl bg-slate-900 border border-slate-800 p-3 sm:p-4 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-extrabold uppercase tracking-wider text-indigo-300">Ingrédients (${guests} pers.)</h3>
+                  <span class="text-[11px] text-slate-400">${checkedIng.length}/${(rec.ingredients || []).length}</span>
+                </div>
+                <ul class="space-y-1.5 text-xs sm:text-sm">
+                  ${(rec.ingredients || []).map((ing, idx) => {
+                    const isChecked = checkedIng.includes(idx);
+                    const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio);
+                    return `
+                      <li data-action="toggle-cook-ing" data-idx="${idx}" class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80 cursor-pointer ${isChecked ? "opacity-45 line-through" : ""}">
+                        <span class="flex items-center gap-2 min-w-0">
+                          <span class="w-4 h-4 rounded flex items-center justify-center text-[10px] font-bold shrink-0 ${isChecked ? "bg-emerald-500 text-slate-950" : "border border-slate-600"}">${isChecked ? "✓" : ""}</span>
+                          <span class="truncate text-slate-200">${escapeHtml(ing.name)}</span>
+                        </span>
+                        <span class="font-bold text-indigo-300 text-xs whitespace-nowrap shrink-0">${escapeHtml(formatQty(scaled.quantity))} ${escapeHtml(scaled.unit || "")}</span>
+                      </li>
+                    `;
+                  }).join("")}
+                </ul>
+              </div>
+            ` : ""}
 
-            <div class="landscape-cook-steps space-y-3">
-              ${steps.map((st, idx) => {
-                const done = completedSteps.includes(idx);
-                const timerSec = timers[idx]?.remaining;
-                const timerRunning = !!timers[idx]?.running;
-                return `
-                  <div class="rounded-2xl border p-3.5 sm:p-4 transition ${done ? (isDark ? "bg-emerald-950/30 border-emerald-700/60 opacity-75" : "bg-emerald-50/70 border-emerald-200 opacity-80") : stepCardBase}">
-                    <div class="flex items-start justify-between gap-3 mb-2">
-                      <button data-action="toggle-cook-step" data-idx="${idx}" class="flex items-center gap-2.5 text-left">
-                        <span class="w-7 h-7 rounded-xl text-xs font-extrabold flex items-center justify-center shrink-0 ${done ? "bg-emerald-500 text-white" : "bg-indigo-600 text-white"}">${done ? "✓" : idx + 1}</span>
-                        <span class="text-xs font-extrabold uppercase tracking-wider ${isDark ? "text-slate-400" : "text-slate-500"}">Étape ${idx + 1}</span>
-                      </button>
-                      ${st.timerMinutes > 0 ? `
-                        <button data-action="toggle-timer" data-idx="${idx}" data-mins="${st.timerMinutes}" class="px-2.5 py-1 rounded-lg text-xs font-bold border ${timerRunning ? "bg-indigo-600 border-indigo-500 text-white" : isDark ? "bg-slate-800 border-slate-700 text-indigo-300" : "bg-indigo-50 border-indigo-200 text-indigo-700"}">
-                          ${timerRunning ? "⏸" : "⏱️"} ${timerSec !== undefined ? `${String(Math.floor(timerSec / 60)).padStart(2, "0")}:${String(timerSec % 60).padStart(2, "0")}` : `${st.timerMinutes} min`}
-                        </button>
-                      ` : ""}
+            <div class="landscape-cook-steps ${isLandscape ? "h-full min-h-0 flex flex-col" : isFicheMode ? "flex-1 min-h-0 h-full flex flex-col" : "col-span-7 lg:col-span-8 h-full min-h-0 overflow-y-auto pr-1 space-y-4"}">
+              ${isFicheMode ? `
+                <div class="cook-fiche-stage flex-1 min-h-0 h-full rounded-3xl bg-slate-900 border border-slate-800 p-4 sm:p-6 flex flex-col justify-between gap-3 overflow-hidden">
+                  <div class="flex-1 min-h-0 flex flex-col justify-start gap-3 overflow-hidden">
+                    <div class="flex items-center justify-between gap-2 shrink-0">
+                      <span class="px-3 py-1 rounded-full bg-indigo-600/30 border border-indigo-400/40 text-indigo-200 text-xs font-extrabold">Étape ${clampedStep + 1} / ${totalSteps}</span>
                     </div>
-                    <div class="text-sm sm:text-base leading-relaxed pl-9">${formatStepBulletsHtml(st.text, isDark ? "dark" : "")}</div>
+                    <h3 class="text-lg sm:text-2xl font-extrabold text-white tracking-tight leading-snug shrink-0">${escapeHtml(ficheTitle)}</h3>
+                    ${ficheIngredients.length ? `
+                      <div class="flex flex-wrap gap-1.5 shrink-0">
+                        ${ficheIngredients.map((item) => `
+                          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950/90 border border-indigo-500/35 text-xs text-indigo-200">
+                            <span class="font-semibold text-slate-100">${escapeHtml(item.name)}</span>
+                            <span class="font-extrabold text-indigo-300">${escapeHtml(item.qtyText)}</span>
+                          </span>
+                        `).join("")}
+                      </div>
+                    ` : ""}
+                    <div class="flex-1 min-h-0 overflow-y-auto pr-1 text-slate-200 leading-relaxed">${formatStepBulletsHtml(curStepObj.text, "fiche-body")}</div>
                   </div>
-                `;
-              }).join("")}
+                  <div class="flex items-center justify-between gap-3 pt-3 border-t border-slate-800 shrink-0">
+                    <button data-action="cook-prev-step" ${clampedStep === 0 ? "disabled" : ""} class="h-11 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-100 text-sm font-bold transition">◀ Précédent</button>
+                    <button data-action="cook-next-step" ${clampedStep >= totalSteps - 1 ? "disabled" : ""} class="h-11 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 disabled:opacity-35 text-white text-sm font-bold transition">Suivant ▶</button>
+                  </div>
+                </div>
+              ` : `
+                <ol class="space-y-3">
+                  ${(rec.steps || []).map((st, idx) => `
+                    <li class="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex gap-3.5">
+                      <span class="w-7 h-7 rounded-full bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
+                      <div class="flex-1 min-w-0 space-y-2">
+                        <div class="text-slate-200 text-sm sm:text-base leading-relaxed">${formatStepBulletsHtml(st.text, "dark")}</div>
+                      </div>
+                    </li>
+                  `).join("")}
+                </ol>
+              `}
             </div>
           </div>
         </div>
@@ -3845,159 +4086,531 @@
 
     function renderStoreOverlay() {
       if (!state.storeOverlay) return "";
-      const { showChecked, keepScreenAwake } = state.storeOverlay;
+      const { keepScreenAwake, wakeLockBadgeText } = state.storeOverlay;
       const total = state.shoppingList.length;
-      const checked = state.shoppingList.filter((i) => i.checked).length;
-      const remaining = total - checked;
-      const pct = total ? Math.round((checked / total) * 100) : 0;
-
+      const remaining = state.shoppingList.filter((i) => !i.checked).length;
       const grouped = {};
       AISLE_ORDER.forEach((a) => { grouped[a] = []; });
       state.shoppingList.forEach((item) => {
-        if (!showChecked && item.checked) return;
-        const a = guessAisle(item.name);
-        if (!grouped[a]) grouped[a] = [];
+        const computedAisle = guessAisle(item.name);
+        const a = grouped[computedAisle] ? computedAisle : (grouped[item.aisle] ? item.aisle : "Fruits & Légumes");
         grouped[a].push(item);
       });
-      Object.keys(grouped).forEach((a) => { grouped[a] = sortAisleItems(a, grouped[a]); });
+      AISLE_ORDER.forEach((a) => { grouped[a] = sortAisleItems(a, grouped[a]); });
 
       return `
-        <div class="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col overflow-hidden">
-          <div class="landscape-store-header px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
-            <div class="min-w-0">
-              <div class="font-extrabold text-base flex items-center gap-2"><span>🛍️ Mode Magasin</span><span class="px-2 py-0.5 rounded-full bg-indigo-600 text-xs font-bold">${remaining} restant${remaining > 1 ? "s" : ""}</span></div>
-              <div class="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
-                <span>${pct}% complété</span>
-                <span>•</span>
-                <button data-action="toggle-store-wakelock" class="${keepScreenAwake ? "text-emerald-400" : "text-slate-400"}">${keepScreenAwake ? "🔆 Écran actif" : "🔅 Veille auto"}</button>
+        <div class="fixed inset-0 z-50 bg-slate-50 flex flex-col">
+          <div class="landscape-store-header px-4 py-3 bg-indigo-700 text-white flex items-center justify-between gap-2 shadow-md">
+            <div class="flex items-center gap-2.5">
+              <button data-action="close-store-mode" class="w-9 h-9 rounded-xl bg-white/20 hover:bg-white/30 text-white font-bold">✕</button>
+              <div>
+                <h2 class="font-extrabold text-sm sm:text-base leading-tight">🛍️ Mode Magasin</h2>
+                <p class="text-[11px] text-indigo-100">${remaining} article(s) restant(s) sur ${total}</p>
               </div>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <button data-action="toggle-store-checked" class="h-9 px-3 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold">${showChecked ? "Masquer cochés" : "Voir cochés"}</button>
-              <button data-action="close-store-mode" class="h-9 px-3 rounded-xl bg-rose-600 text-white text-xs font-bold">✕ Fermer</button>
-            </div>
+            <button data-action="toggle-store-wakelock" class="h-9 px-3 rounded-xl bg-white/15 border border-white/25 text-xs font-bold flex items-center gap-1.5">
+              <span>${keepScreenAwake !== false ? "🔆" : "🌙"}</span>
+              <span class="hidden sm:inline">${wakeLockBadgeText || (keepScreenAwake !== false ? "Écran actif" : "Auto")}</span>
+            </button>
           </div>
-          <div class="h-1.5 w-full bg-slate-800 shrink-0"><div class="h-full bg-gradient-to-r from-emerald-400 to-teal-400 transition-all duration-300" style="width:${pct}%"></div></div>
-          <div class="landscape-store-grid flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
-            ${AISLE_ORDER.filter((a) => grouped[a] && grouped[a].length > 0).map((aisle) => `
-              <div class="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
-                <div class="px-4 py-2.5 bg-slate-800/80 border-b border-slate-700/80 flex items-center justify-between">
-                  <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-300">${aisle}</span>
-                  <span class="text-xs font-bold text-slate-400">${grouped[aisle].length}</span>
+          <div class="flex-1 overflow-y-auto p-3 sm:p-5">
+            <div class="landscape-store-grid max-w-4xl mx-auto space-y-4">
+              ${AISLE_ORDER.filter((a) => grouped[a].length > 0).map((aisle) => `
+                <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                  <div class="px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between">
+                    <span class="font-extrabold text-xs uppercase tracking-wider text-indigo-900">${aisle}</span>
+                    <span class="text-xs font-bold text-indigo-600">${grouped[aisle].filter((i) => !i.checked).length}/${grouped[aisle].length}</span>
+                  </div>
+                  <div class="divide-y divide-slate-100">
+                    ${grouped[aisle].map((item) => `
+                      <button data-action="toggle-shop-item" data-id="${item.id}" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left transition ${item.checked ? "bg-slate-50 opacity-50" : "active:bg-indigo-50/50"}">
+                        <span class="flex items-center gap-3 min-w-0">
+                          <span class="w-6 h-6 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 ${item.checked ? "bg-emerald-600 text-white" : "border-2 border-indigo-400"}">${item.checked ? "✓" : ""}</span>
+                          <span class="text-sm sm:text-base font-semibold ${item.checked ? "line-through text-slate-400" : "text-slate-900"}">${escapeHtml(item.name)}</span>
+                        </span>
+                        <span class="px-2.5 py-1 rounded-xl bg-indigo-100 text-indigo-800 text-xs font-extrabold whitespace-nowrap shrink-0">${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}</span>
+                      </button>
+                    `).join("")}
+                  </div>
                 </div>
-                <div class="divide-y divide-slate-800">
-                  ${grouped[aisle].map((item) => `
-                    <button data-action="toggle-shop-item" data-id="${item.id}" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left transition ${item.checked ? "opacity-45 bg-slate-900/50" : "hover:bg-slate-800/50"}">
-                      <div class="flex items-center gap-3 min-w-0">
-                        <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${item.checked ? "bg-emerald-500 text-white" : "border-2 border-indigo-400"}">${item.checked ? "✓" : ""}</span>
-                        <span class="text-base font-semibold truncate ${item.checked ? "line-through text-slate-500" : "text-slate-100"}">${escapeHtml(item.name)}</span>
-                      </div>
-                      <span class="px-2.5 py-1 rounded-xl bg-slate-800 border border-slate-700 text-indigo-300 text-xs font-extrabold shrink-0">${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}</span>
-                    </button>
-                  `).join("")}
-                </div>
-              </div>
-            `).join("")}
-            ${remaining === 0 && !showChecked ? `
-              <div class="text-center py-16 space-y-2">
-                <div class="text-4xl">🎉</div>
-                <div class="text-lg font-extrabold text-emerald-400">Toutes les courses sont terminées !</div>
-              </div>
-            ` : ""}
+              `).join("")}
+            </div>
           </div>
         </div>
       `;
     }
 
-    function render() {
-      const root = document.getElementById("app");
-      if (!root) return;
+    function renderPhotoOverlay() {
+      if (!state.photoOverlay) return "";
+      const { previewUrl, title, targetRecipeId, cameraActive, errorMsg, analyzing = false, ingredients = [], ingredientDraft = "" } = state.photoOverlay;
+      const isAdmin = canManageRecipes();
 
-      if (state.householdNotFound) {
-        root.innerHTML = `
-          <div class="min-h-screen flex items-center justify-center p-4">
-            <div class="max-w-md w-full bg-white rounded-3xl border border-rose-200 shadow-xl p-6 text-center space-y-4">
-              <div class="text-4xl">🏠</div>
-              <h1 class="text-xl font-extrabold text-slate-900">Foyer introuvable</h1>
-              <p class="text-sm text-slate-600">Le foyer <strong>${escapeHtml(state.householdNotFoundCode)}</strong> n'existe pas.</p>
-              <button data-action="reset-to-admin-household" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold text-sm">Revenir au foyer principal</button>
+      const normalizeMatchText = (raw) => String(raw || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      const PROTEIN_GROUPS = [
+        { key: "poisson", terms: ["poisson", "poissons", "saumon", "cabillaud", "thon", "truite", "lieu", "colin", "merlu", "dorade", "daurade", "bar", "sole", "maquereau", "sardine", "crevette", "crevettes", "moule", "moules", "fruits de mer"] },
+        { key: "poulet", terms: ["poulet", "volaille", "dinde", "chapon", "pintade", "filet de poulet", "emince de poulet"] },
+        { key: "boeuf", terms: ["boeuf", "bœuf", "steak", "veau", "entrecote", "rumsteck", "hache"] },
+        { key: "porc", terms: ["porc", "lardon", "lardons", "jambon", "saucisse", "merguez", "chorizo", "bacon"] },
+        { key: "canard", terms: ["canard", "magret", "aiguillette de canard"] },
+        { key: "agneau", terms: ["agneau", "mouton", "gigout", "gigot"] }
+      ];
+
+      const getDetectedProteinKeys = (normList) => {
+        const found = new Set();
+        normList.forEach((det) => {
+          PROTEIN_GROUPS.forEach((grp) => {
+            if (grp.terms.some((t) => det === t || det.includes(t) || t.includes(det))) {
+              found.add(grp.key);
+            }
+          });
+        });
+        return found;
+      };
+
+      const getRecipeProteinKeys = (recipe) => {
+        const text = normalizeMatchText(
+          `${recipe?.title || ""} ${(recipe?.categories || []).join(" ")} ${(recipe?.ingredients || []).map((i) => i?.name || "").join(" ")}`
+        );
+        const found = new Set();
+        PROTEIN_GROUPS.forEach((grp) => {
+          if (grp.terms.some((t) => new RegExp(`\\b${t.replace(/\s+/g, "\\s+")}\\b`).test(text))) {
+            found.add(grp.key);
+          }
+        });
+        return found;
+      };
+
+      const getIngredientWeight = (ing) => {
+        const nameNorm = normalizeMatchText(ing?.name || "");
+        const aisle = String(ing?.aisle || guessAisle(ing?.name || ""));
+
+        if (/\b(sel|poivre|huile|vinaigre|epice|epices|curry|paprika|cumin|curcuma|cannelle|herbe|herbes|origan|thym|romarin|persil|coriandre|basilic|ail|piment|moutarde|bouillon)\b/.test(nameNorm)) {
+          return 0.25;
+        }
+        if (/\b(creme|sauce|soja|teriyaki|pesto|ketchup|mayonnaise|harissa|fromage|parmesan|mozzarella|burrata|chevre|feta|gruyere|emmental|comte|beurre)\b/.test(nameNorm) || aisle === "Sauces & Condiments") {
+          return 0.65;
+        }
+        if (
+          /\b(boeuf|poulet|dinde|porc|agneau|veau|canard|saumon|cabillaud|thon|crevette|poisson|riz|pate|pates|nouille|nouilles|udon|spaghetti|penne|gnocchi|gnocchis|tomate|tomates|carotte|carottes|oignon|oignons|poivron|poivrons|brocoli|epinard|epinards|patate|pomme de terre|courgette|champignon|champignons|avocat|avocats|legume|legumes)\b/.test(nameNorm) ||
+          aisle === "Boucherie & Poissonnerie" ||
+          aisle === "Fruits & Légumes" ||
+          aisle === "Épicerie & Pâtes"
+        ) {
+          return 2.2;
+        }
+        return 1.0;
+      };
+
+      const detectedNorms = ingredients
+        .map((i) => normalizeMatchText(i?.name || ""))
+        .filter(Boolean);
+      const detectedProteins = getDetectedProteinKeys(detectedNorms);
+
+      const matchesDetectedIngredient = (ingNameNorm, detNorm) => {
+        if (!ingNameNorm || !detNorm) return false;
+        const detGroup = PROTEIN_GROUPS.find((g) => g.terms.some((t) => detNorm === t || detNorm.includes(t)));
+        if (detGroup) {
+          return detGroup.terms.some((t) => new RegExp(`\\b${t.replace(/\s+/g, "\\s+")}\\b`).test(ingNameNorm));
+        }
+        if (new RegExp(`\\b${detNorm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(ingNameNorm)) return true;
+        const detTokens = detNorm.split(" ").filter((tok) => tok.length >= 4);
+        const ingTokens = ingNameNorm.split(" ").filter((tok) => tok.length >= 4);
+        return detTokens.some((dt) => ingTokens.some((it) => it === dt || (it.startsWith(dt) && it.length - dt.length <= 2) || (dt.startsWith(it) && dt.length - it.length <= 2)));
+      };
+
+      const matchingRecipes = detectedNorms.length
+        ? state.recipes
+            .map((rec) => {
+              const recIngredients = Array.isArray(rec.ingredients) ? rec.ingredients : [];
+              const totalCount = recIngredients.length;
+              const recProteins = getRecipeProteinKeys(rec);
+              const hasConflictingProtein = detectedProteins.size > 0
+                && Array.from(detectedProteins).some((p) => !recProteins.has(p));
+
+              let matchedCount = 0;
+              let totalWeight = 0;
+              let matchedWeight = 0;
+
+              recIngredients.forEach((ing) => {
+                const weight = getIngredientWeight(ing);
+                totalWeight += weight;
+                const txt = normalizeMatchText(ing?.name || "");
+                const isMatched = detectedNorms.some((det) => matchesDetectedIngredient(txt, det));
+                if (isMatched) {
+                  matchedCount += 1;
+                  matchedWeight += weight;
+                }
+              });
+
+              const completeness = totalWeight > 0 ? Math.min(100, Math.round((matchedWeight / totalWeight) * 100)) : 0;
+              return { recipe: rec, matchedCount, totalCount, completeness, matchedWeight, hasConflictingProtein };
+            })
+            .filter((entry) => entry.matchedCount > 0 && !entry.hasConflictingProtein)
+            .sort((a, b) => (b.completeness - a.completeness) || (b.matchedWeight - a.matchedWeight) || (b.matchedCount - a.matchedCount))
+        : [];
+      const freeSlotsNext10Days = getFreeMealSlotsInNextDays(10);
+
+      return `
+        <div data-action="close-photo-mode-bg" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-fade">
+          <div class="landscape-modal-box bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-indigo-100">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/70 shrink-0">
+              <div class="flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                    <circle cx="12" cy="13" r="3" />
+                  </svg>
+                </span>
+                <div>
+                  <h3 class="font-extrabold text-base text-slate-900 leading-tight">Mode Photo — Frigo & Placard</h3>
+                  <p class="text-[11px] text-slate-500">Capture & analyse à gauche · Ingrédients détectés à droite · Recettes en dessous</p>
+                </div>
+              </div>
+              <button type="button" data-action="close-photo-mode" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
+            </div>
+
+            <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-5 text-sm min-w-0">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 items-stretch min-w-0">
+                <!-- Zone gauche : photo frigo / placard + analyse -->
+                <div class="space-y-3 rounded-2xl border border-indigo-100 bg-slate-50/70 p-3.5 min-w-0 overflow-hidden flex flex-col">
+                  <div class="flex items-center justify-between gap-2 shrink-0">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-800">📷 Frigo / Placard</span>
+                    ${previewUrl ? `<button type="button" data-action="photo-clear-image" class="text-[11px] font-bold text-rose-600 hover:underline shrink-0">Retirer</button>` : ""}
+                  </div>
+                  <div class="relative rounded-2xl border-2 border-dashed border-indigo-200 bg-slate-950 overflow-hidden flex-1 min-h-[240px] flex items-center justify-center">
+                    <video id="photo-camera-video" autoplay playsinline muted class="${cameraActive ? "block" : "hidden"} w-full h-full max-h-72 object-cover"></video>
+                    ${!cameraActive && previewUrl ? `
+                      <img src="${escapeHtml(previewUrl)}" alt="Aperçu photo" class="w-full h-full max-h-72 object-cover" />
+                    ` : ""}
+                    ${!cameraActive && !previewUrl ? `
+                      <div class="p-6 text-center text-slate-300 space-y-2">
+                        <div class="text-3xl">🧊</div>
+                        <div class="text-xs font-semibold">Prenez ou importez une photo du frigo / placard</div>
+                      </div>
+                    ` : ""}
+                  </div>
+
+                  ${errorMsg ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold shrink-0">${escapeHtml(errorMsg)}</div>` : ""}
+
+                  <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    ${cameraActive ? `
+                      <button type="button" data-action="photo-capture-frame" class="flex-1 h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-sm">📸 Capturer</button>
+                      <button type="button" data-action="photo-stop-camera" class="h-10 px-4 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs sm:text-sm">Arrêter</button>
+                    ` : `
+                      <button type="button" data-action="photo-start-camera" class="flex-1 h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm shadow-sm">📷 Caméra</button>
+                      <label class="flex-1 h-10 px-4 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-xs sm:text-sm flex items-center justify-center cursor-pointer transition">
+                        <span>🖼️ Importer</span>
+                        <input id="photo-file-input" type="file" accept="image/*" capture="environment" class="hidden" />
+                      </label>
+                      <button type="button" data-action="photo-analyze" ${!previewUrl || analyzing ? "disabled" : ""} class="h-10 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white font-bold text-xs sm:text-sm shadow-sm shrink-0">${analyzing ? "⏳..." : "🔍 Analyser"}</button>
+                    `}
+                  </div>
+                </div>
+
+                <!-- Zone droite : liste des ingrédients (noms uniquement, sans débordement) -->
+                <div class="space-y-3 rounded-2xl border border-emerald-100 bg-emerald-50/30 p-3.5 min-w-0 overflow-hidden flex flex-col">
+                  <div class="flex items-center justify-between gap-2 shrink-0">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-900 truncate">🥗 Ingrédients détectés</span>
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shrink-0">${ingredients.length}</span>
+                  </div>
+
+                  <div class="flex items-center gap-2 min-w-0 shrink-0">
+                    <input id="photo-ingredient-name" type="text" value="${escapeHtml(ingredientDraft)}" placeholder="Ajouter un ingrédient..." class="flex-1 min-w-0 h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:border-emerald-500" />
+                    <button type="button" data-action="photo-add-ingredient" class="h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shrink-0">+ Ajouter</button>
+                  </div>
+
+                  <ul class="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 flex-1 min-h-[240px] max-h-72 overflow-y-auto overflow-x-hidden">
+                    ${ingredients.length === 0 ? `
+                      <li class="p-6 text-center text-xs text-slate-400">Analysez une photo ou ajoutez des ingrédients.</li>
+                    ` : ingredients.map((ing, idx) => `
+                      <li class="px-3.5 py-2 flex items-center justify-between gap-2 min-w-0">
+                        <span class="text-sm font-semibold text-slate-800 truncate min-w-0 flex-1">${escapeHtml(ing.name)}</span>
+                        <button type="button" data-action="photo-remove-ingredient" data-idx="${idx}" title="Supprimer" aria-label="Supprimer" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold shrink-0 transition">✕</button>
+                      </li>
+                    `).join("")}
+                  </ul>
+                </div>
+              </div>
+
+              <!-- Zone pleine largeur en dessous : recettes correspondantes + complétude -->
+              <div class="space-y-3 rounded-2xl border border-indigo-100 bg-indigo-50/35 p-4 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-900 truncate">🍽️ Recettes correspondantes</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold shrink-0">${matchingRecipes.length}</span>
+                </div>
+                ${matchingRecipes.length === 0 ? `
+                  <div class="rounded-xl border border-dashed border-slate-200 bg-white/80 p-4 text-center text-xs text-slate-400">
+                    ${ingredients.length ? "Aucune recette ne correspond à ces ingrédients." : "Ajoutez ou détectez des ingrédients pour voir des recettes."}
+                  </div>
+                ` : `
+                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    ${matchingRecipes.map(({ recipe, matchedCount, totalCount, completeness }) => {
+                      const badgeTone = completeness >= 70
+                        ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                        : completeness >= 40
+                          ? "bg-amber-100 text-amber-800 border-amber-200"
+                          : "bg-indigo-100 text-indigo-800 border-indigo-200";
+                      const barColor = completeness >= 70
+                        ? "bg-emerald-500"
+                        : completeness >= 40
+                          ? "bg-amber-500"
+                          : "bg-indigo-500";
+                      return `
+                        <div class="p-2.5 rounded-xl border border-indigo-100 bg-white hover:border-indigo-300 flex flex-col gap-2 transition min-w-0 shadow-2xs">
+                          <button type="button" data-action="open-detail" data-id="${escapeHtml(recipe.id)}" class="flex items-center gap-3 text-left min-w-0">
+                            <img src="${escapeHtml(recipe.image)}" alt="" loading="lazy" onerror="this.src='https://placehold.co/96x96/e0e7ff/4338ca?text=Plat'" class="w-12 h-12 rounded-lg object-cover shrink-0" />
+                            <div class="min-w-0 flex-1 space-y-1">
+                              <div class="flex items-start justify-between gap-2">
+                                <div class="text-xs font-bold text-slate-900 line-clamp-1">${escapeHtml(recipe.title)}</div>
+                                <span class="px-1.5 py-0.5 rounded-md border text-[10px] font-extrabold shrink-0 ${badgeTone}">${completeness}%</span>
+                              </div>
+                              <div class="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                                <div class="h-full rounded-full ${barColor}" style="width:${completeness}%"></div>
+                              </div>
+                              <div class="text-[10px] font-semibold text-slate-500">${matchedCount}/${totalCount} ingrédient${totalCount > 1 ? "s" : ""} · ⏱️ ${recipe.prepTime || 30} min</div>
+                            </div>
+                          </button>
+                          <div class="flex items-center gap-1.5 pt-1.5 border-t border-slate-100 min-w-0">
+                            ${(() => {
+                              const plannedSlot = getPlannedSlotForRecipeInNextDays(recipe.id, 10);
+                              if (plannedSlot) {
+                                return `
+                                  <div class="flex-1 min-w-0 h-8 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 text-[11px] font-bold text-emerald-900 flex items-center justify-between gap-2">
+                                    <span class="truncate">📅 ${escapeHtml(plannedSlot.label)}</span>
+                                    <button type="button" data-action="photo-unplan-recipe" data-recipe-id="${escapeHtml(recipe.id)}" data-monday="${escapeHtml(plannedSlot.mondayIso)}" data-day="${plannedSlot.dayIndex}" data-slot="${escapeHtml(plannedSlot.slotKey)}" title="Retirer du planning" aria-label="Retirer du planning" class="w-5 h-5 rounded-md bg-white hover:bg-rose-600 text-slate-600 hover:text-white border border-emerald-200 text-[10px] font-extrabold flex items-center justify-center shrink-0 transition">✕</button>
+                                  </div>
+                                `;
+                              }
+                              if (freeSlotsNext10Days.length) {
+                                return `
+                                  <select data-photo-plan-select="${escapeHtml(recipe.id)}" class="flex-1 min-w-0 h-8 rounded-lg border border-indigo-200 bg-indigo-50/40 px-2 text-[11px] font-semibold text-slate-800">
+                                    ${freeSlotsNext10Days.map((slot) => `<option value="${escapeHtml(slot.key)}">${escapeHtml(slot.label)}</option>`).join("")}
+                                  </select>
+                                  <button type="button" data-action="photo-plan-recipe" data-recipe-id="${escapeHtml(recipe.id)}" class="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shrink-0 transition">+ Planning</button>
+                                `;
+                              }
+                              return `<span class="text-[10px] font-semibold text-slate-400 italic">Aucun créneau libre sur 10 jours</span>`;
+                            })()}
+                          </div>
+                        </div>
+                      `;
+                    }).join("")}
+                  </div>
+                `}
+              </div>
+            </div>
+
+            <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2 shrink-0">
+              <button type="button" data-action="close-photo-mode" class="h-10 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold">Fermer</button>
             </div>
           </div>
-        `;
-        return;
-      }
-
-      if (state.pinRequired) {
-        root.innerHTML = `
-          <div class="min-h-screen flex items-center justify-center p-4">
-            <div class="max-w-md w-full bg-white rounded-3xl border border-indigo-200 shadow-xl p-6 text-center space-y-4">
-              <div class="text-4xl">🔒</div>
-              <h1 class="text-xl font-extrabold text-slate-900">Code PIN requis</h1>
-              <p class="text-sm text-slate-600">${escapeHtml(state.pinRequiredMessage || `Saisissez le code PIN du foyer ${state.pinRequiredCode}.`)}</p>
-              <input id="gate-pin-input" type="password" placeholder="Code PIN" class="w-full h-11 rounded-xl border-2 border-indigo-200 px-4 text-center font-bold tracking-widest focus:outline-none focus:border-indigo-600" />
-              <button data-action="submit-gate-pin" class="w-full h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold text-sm">Accéder au foyer</button>
-            </div>
-          </div>
-        `;
-        return;
-      }
-
-      const activeContent = state.activeTab === "planning"
-        ? renderPlanningView()
-        : state.activeTab === "recipes"
-          ? renderRecipesView()
-          : renderShoppingView();
-
-      root.innerHTML = `
-        ${renderHeader()}
-        <main class="flex-1">${activeContent}</main>
-        ${renderModal()}
-        ${renderCookOverlay()}
-        ${renderStoreOverlay()}
-        ${renderSpecialEventPopup()}
-        ${state.toast ? `
-          <div class="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl shadow-xl text-xs sm:text-sm font-bold text-white animate-fade ${state.toast.tone === "amber" ? "bg-amber-600" : "bg-slate-900"}">
-            ${escapeHtml(state.toast.message)}
-          </div>
-        ` : ""}
+        </div>
       `;
     }
 
-    // =========================================================================
-    // 6. ACTIONS, MINUTEURS & ÉVÉNEMENTS
-    // =========================================================================
-    let timerInterval = null;
-    function startTimerTick() {
-      if (timerInterval) return;
-      timerInterval = setInterval(() => {
-        if (!state.cookOverlay?.timers) { clearInterval(timerInterval); timerInterval = null; return; }
-        let anyRunning = false;
-        Object.entries(state.cookOverlay.timers).forEach(([idx, t]) => {
-          if (t.running && t.remaining > 0) {
-            t.remaining -= 1;
-            anyRunning = true;
-            if (t.remaining === 0) { t.running = false; showToast(`⏰ Minuteur de l'étape ${Number(idx) + 1} terminé !`, "amber"); }
-          }
-        });
-        if (anyRunning) render();
-        else { clearInterval(timerInterval); timerInterval = null; }
-      }, 1000);
+    function renderHouseholdNotFoundScreen() {
+      return `
+        <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-indigo-50 via-white to-violet-50">
+          <div class="bg-white rounded-3xl max-w-md w-full p-7 shadow-xl border border-rose-200 text-center space-y-4">
+            <div class="text-4xl">🚫</div>
+            <h1 class="text-xl font-extrabold text-slate-900">Ce foyer n'existe pas</h1>
+            <p class="text-sm text-slate-600">Le foyer <strong class="text-rose-700">${escapeHtml(state.householdNotFoundCode)}</strong> est introuvable. Vérifiez l'orthographe du code ou utilisez un lien valide.</p>
+            <div class="flex flex-col gap-2 pt-2">
+              <input id="gate-household-input" type="text" placeholder="FAMILLE-..." class="h-11 rounded-xl border border-slate-300 px-3 text-center font-bold uppercase text-slate-900" />
+              <input id="gate-pin-input" type="password" placeholder="Code PIN" class="h-11 rounded-xl border border-slate-300 px-3 text-center font-bold tracking-widest text-slate-900" />
+              <button data-action="gate-connect" class="h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">Se connecter</button>
+            </div>
+          </div>
+        </div>
+      `;
     }
 
-    function autofillWeek(slotScope = "dinners") {
+    function renderPinRequiredScreen() {
+      return `
+        <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-indigo-50 via-white to-violet-50">
+          <div class="bg-white rounded-3xl max-w-md w-full p-7 shadow-xl border border-indigo-200 text-center space-y-4">
+            <div class="text-4xl">🔒</div>
+            <h1 class="text-xl font-extrabold text-slate-900">Code PIN requis</h1>
+            <p class="text-sm text-slate-600">Le foyer <strong class="text-indigo-700">${escapeHtml(state.pinRequiredCode)}</strong> est protégé.</p>
+            ${state.pinRequiredMessage ? `<p class="text-xs font-bold text-rose-600">${escapeHtml(state.pinRequiredMessage)}</p>` : ""}
+            <div class="flex flex-col gap-2 pt-2">
+              <input id="pin-gate-input" type="password" placeholder="Saisir le code PIN" class="h-11 rounded-xl border border-indigo-300 px-3 text-center font-bold tracking-widest text-slate-900" />
+              <button data-action="pin-gate-submit" class="h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">Déverrouiller</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderToast() {
+      if (!state.toast) return "";
+      const bg = state.toast.tone === "amber" ? "bg-amber-600" : "bg-indigo-700";
+      return `<div class="no-print fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl ${bg} text-white text-xs sm:text-sm font-bold shadow-xl animate-fade max-w-[92vw] text-center">${escapeHtml(state.toast.message)}</div>`;
+    }
+
+    function render() {
+      const appEl = document.getElementById("app");
+      if (!appEl) return;
+
+      if (state.householdNotFound) {
+        appEl.innerHTML = renderHouseholdNotFoundScreen() + renderToast();
+        return;
+      }
+      if (state.pinRequired) {
+        appEl.innerHTML = renderPinRequiredScreen() + renderToast();
+        return;
+      }
+
+      const bodyView = state.activeTab === "recipes"
+        ? renderRecipesView()
+        : state.activeTab === "shopping"
+          ? renderShoppingView()
+          : renderPlanningView();
+
+      appEl.innerHTML = `
+        ${renderHeader()}
+        <main class="flex-1 pb-8">${bodyView}</main>
+        ${renderModal()}
+        ${renderCookOverlay()}
+        ${renderStoreOverlay()}
+        ${renderPhotoOverlay()}
+        ${renderSpecialEventPopup()}
+        ${renderToast()}
+      `;
+
+      setupRecipesInfiniteScroll();
+    }
+
+    let recipesScrollObserver = null;
+    function setupRecipesInfiniteScroll() {
+      if (recipesScrollObserver) {
+        recipesScrollObserver.disconnect();
+        recipesScrollObserver = null;
+      }
+      if (state.activeTab !== "recipes") return;
+      const sentinel = document.getElementById("recipes-load-more-sentinel");
+      if (!sentinel || typeof IntersectionObserver === "undefined") return;
+      recipesScrollObserver = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          state.recipeVisibleLimit = (Number(state.recipeVisibleLimit) || 50) + 50;
+          render();
+        }
+      }, { rootMargin: "220px" });
+      recipesScrollObserver.observe(sentinel);
+    }
+
+    // =========================================================================
+    // 6. INTERACTIONS MODE CUISINE
+    // =========================================================================
+    let photoCameraStream = null;
+
+    function stopPhotoCameraStream() {
+      if (photoCameraStream) {
+        try { photoCameraStream.getTracks().forEach((t) => t.stop()); } catch {}
+        photoCameraStream = null;
+      }
+      if (state.photoOverlay) state.photoOverlay.cameraActive = false;
+    }
+
+    async function startPhotoCameraStream() {
+      if (!state.photoOverlay) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        state.photoOverlay.errorMsg = "Caméra non disponible sur cet appareil. Utilisez l'import d'image.";
+        render();
+        return;
+      }
+      try {
+        stopPhotoCameraStream();
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        photoCameraStream = stream;
+        state.photoOverlay.cameraActive = true;
+        state.photoOverlay.errorMsg = "";
+        render();
+        const videoEl = document.getElementById("photo-camera-video");
+        if (videoEl) {
+          videoEl.srcObject = stream;
+          await videoEl.play().catch(() => {});
+        }
+      } catch {
+        state.photoOverlay.cameraActive = false;
+        state.photoOverlay.errorMsg = "Accès caméra refusé ou indisponible. Vous pouvez importer une photo.";
+        render();
+      }
+    }
+
+    function compressDataUrlForRecipe(dataUrl, maxSide = 900) {
+      return new Promise((resolve) => {
+        try {
+          const img = new Image();
+          img.onload = () => {
+            const w = img.naturalWidth || img.width || 600;
+            const h = img.naturalHeight || img.height || 400;
+            const scale = Math.min(1, maxSide / Math.max(w, h));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(w * scale));
+            canvas.height = Math.max(1, Math.round(h * scale));
+            const ctx = canvas.getContext("2d");
+            if (!ctx) return resolve(dataUrl);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", 0.82));
+          };
+          img.onerror = () => resolve(dataUrl);
+          img.src = dataUrl;
+        } catch {
+          resolve(dataUrl);
+        }
+      });
+    }
+
+    function openPickMealModal(dayIndex, slotKey, openFree = false) {
+      const curPlan = state.weeklyPlans[state.selectedWeekMonday] || {};
+      const entry = curPlan[`${dayIndex}-${slotKey}`];
+      state.modal = {
+        type: "pickMeal",
+        dayIndex,
+        slotKey,
+        search: "",
+        guests: entry?.guests || TARGET_HOUSEHOLD_SERVINGS,
+        suggestions: buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey),
+        favoritesOnly: false,
+        categoryFilter: "Toutes",
+        freeExpanded: openFree || Boolean(entry?.freeMeal),
+        freeText: entry?.freeMeal?.label || ""
+      };
+      render();
+    }
+
+    function runAutofill(mode = "dinners") {
       if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
-      const curPlan = state.weeklyPlans[state.selectedWeekMonday];
-      const used = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
-      const slots = slotScope === "all" ? ["lunch", "dinner"] : ["dinner"];
+      const plan = state.weeklyPlans[state.selectedWeekMonday];
+      const used = new Set(Object.values(plan).map((x) => x?.recipeId).filter(Boolean));
+      const cookCounts = getRecipeCookWindowCounts();
       let added = 0;
 
       for (let d = 0; d < 7; d++) {
-        for (const s of slots) {
-          if (curPlan[`${d}-${s}`]?.recipeId || curPlan[`${d}-${s}`]?.freeMeal) continue;
-          const sugg = buildSmartMealSuggestions(state.selectedWeekMonday, d, s, used);
-          const pick = sugg[0]?.recipe;
+        const slots = mode === "all" ? ["lunch", "dinner"] : ["dinner"];
+        for (const sKey of slots) {
+          if (plan[`${d}-${sKey}`]?.recipeId || plan[`${d}-${sKey}`]?.freeMeal) continue;
+          const adj = new Set();
+          const other = sKey === "lunch" ? "dinner" : "lunch";
+          const otherRecId = plan[`${d}-${other}`]?.recipeId;
+          if (otherRecId) {
+            const or = state.recipes.find((x) => x.id === otherRecId);
+            if (or) adj.add(detectRecipePrimaryProtein(or));
+          }
+          const ranked = state.recipes
+            .map((r) => ({ r, sc: scoreRecipeForContext(r, state.selectedWeekMonday, d, sKey, used, adj, cookCounts).score }))
+            .sort((a, b) => b.sc - a.sc);
+          const pick = ranked[0]?.r;
           if (pick) {
-            curPlan[`${d}-${s}`] = { recipeId: pick.id, guests: TARGET_HOUSEHOLD_SERVINGS };
+            plan[`${d}-${sKey}`] = { recipeId: pick.id, guests: TARGET_HOUSEHOLD_SERVINGS };
             used.add(pick.id);
             added++;
           }
@@ -4006,469 +4619,724 @@
       if (added > 0) {
         trackUsageEvent("autofill");
         persistState(true);
-        showToast(`✨ ${added} repas ajouté(s) automatiquement !`);
+        showToast(`✨ ${added} repas ajoutés intelligemment !`);
       } else {
-        showToast("Tous les créneaux concernés sont déjà remplis.");
+        showToast("Tous les créneaux ciblés sont déjà remplis !");
       }
       render();
     }
 
-    async function handleAction(el, e) {
-      const action = el.dataset.action;
-      if (!action) return;
+    document.addEventListener("click", async (e) => {
+      const target = e.target.closest("[data-action]");
+      if (!target) return;
+      const action = target.dataset.action;
 
-      if (action === "close-modal-bg" && e.target !== el) return;
-      if (action === "close-special-event" && e.target.closest("[data-special-event-card]") && !e.target.closest("button[data-action='close-special-event']")) return;
-
-      if (action === "nav-tab") {
-        state.activeTab = el.dataset.tab;
-        if (state.activeTab === "planning") {
-          state.selectedWeekMonday = CURRENT_MONDAY_ISO;
-        }
-        trackUsageEvent("tab_view", { tab: state.activeTab });
-        render();
-        if (state.activeTab === "planning") {
-          requestAnimationFrame(() => {
-            document.getElementById("today-day-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
-          });
-        }
-      } else if (action === "prev-week") {
-        state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, -7));
-        render();
-      } else if (action === "next-week") {
-        state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, 7));
-        render();
-      } else if (action === "today-week") {
-        state.selectedWeekMonday = CURRENT_MONDAY_ISO;
-        render();
-      } else if (action === "scroll-to-today") {
-        document.getElementById("today-day-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      } else if (action === "print-week-menu") {
-        trackUsageEvent("pdf_export");
-        generateWeekMenuPdf(state.selectedWeekMonday);
-      } else if (action === "autofill-dinners") {
-        autofillWeek("dinners");
-      } else if (action === "autofill-all") {
-        autofillWeek("all");
-      } else if (action === "reroll-single-meal") {
-        const dayIndex = Number(el.dataset.day);
-        const slotKey = el.dataset.slot;
-        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
-        const curPlan = state.weeklyPlans[state.selectedWeekMonday];
-        const prevEntry = curPlan[`${dayIndex}-${slotKey}`];
-        const guests = prevEntry?.guests || TARGET_HOUSEHOLD_SERVINGS;
-        const exclude = new Set(Object.values(curPlan).map((x) => x?.recipeId).filter(Boolean));
-        if (prevEntry?.recipeId) exclude.add(prevEntry.recipeId);
-        const sugg = buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey, exclude);
-        const pick = sugg[Math.floor(Math.random() * Math.min(4, sugg.length))]?.recipe || sugg[0]?.recipe;
-        if (pick) {
-          curPlan[`${dayIndex}-${slotKey}`] = { recipeId: pick.id, guests };
-          trackUsageEvent("reroll");
-          persistState(true);
-          showToast(`🎲 ${pick.title}`);
-        }
-      } else if (action === "open-pick-meal" || action === "open-today-cook-picker") {
-        const d = Number(el.dataset.day);
-        const s = el.dataset.slot;
-        const entry = (state.weeklyPlans[state.selectedWeekMonday] || {})[`${d}-${s}`];
-        if (action === "open-today-cook-picker") state.selectedWeekMonday = CURRENT_MONDAY_ISO;
-        state.modal = {
-          type: "pickMeal", dayIndex: d, slotKey: s, search: "", guests: TARGET_HOUSEHOLD_SERVINGS,
-          favoritesOnly: false, categoryFilter: "Toutes",
-          freeExpanded: el.dataset.openFree === "1",
-          freeText: entry?.freeMeal?.label || "",
-          suggestions: buildSmartMealSuggestions(state.selectedWeekMonday, d, s)
-        };
-        render();
-      } else if (action === "toggle-free-meal-panel" && state.modal?.type === "pickMeal") {
-        state.modal.freeExpanded = !state.modal.freeExpanded;
-        render();
-      } else if (action === "assign-free-meal" && state.modal?.type === "pickMeal") {
-        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
-        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
-          freeMeal: { label: el.dataset.label, icon: el.dataset.icon || "🍽️" }
-        };
-        trackUsageEvent("free_meal");
-        state.modal = null;
-        persistState(true);
-        showToast("Repas libre ajouté !");
-      } else if (action === "assign-custom-free-meal" && state.modal?.type === "pickMeal") {
-        const val = (document.getElementById("free-meal-text-input")?.value || "").trim();
-        if (!val) return;
-        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
-        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
-          freeMeal: { label: val, icon: "🍽️" }
-        };
-        trackUsageEvent("free_meal");
-        state.modal = null;
-        persistState(true);
-        showToast("Repas libre ajouté !");
-      } else if (action === "reroll-suggestions" && state.modal?.type === "pickMeal") {
-        const prevIds = new Set((state.modal.suggestions || []).map((x) => x.recipe.id));
-        state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, state.modal.dayIndex, state.modal.slotKey, prevIds);
-        render();
-      } else if (action === "assign-meal" && state.modal?.type === "pickMeal") {
-        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
-        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
-          recipeId: el.dataset.recipeId,
-          guests: Number(state.modal.guests) || TARGET_HOUSEHOLD_SERVINGS
-        };
-        state.modal = null;
-        persistState(true);
-        showToast("Repas ajouté au planning !");
-      } else if (action === "ask-remove-meal") {
-        state.confirmRemoveMeal = { dayIndex: Number(el.dataset.day), slotKey: el.dataset.slot };
-        render();
-      } else if (action === "cancel-remove-meal") {
-        state.confirmRemoveMeal = null;
-        render();
-      } else if (action === "confirm-remove-meal") {
-        const curPlan = state.weeklyPlans[state.selectedWeekMonday];
-        if (curPlan) delete curPlan[`${el.dataset.day}-${el.dataset.slot}`];
-        state.confirmRemoveMeal = null;
-        persistState(true);
-        showToast("Repas retiré.");
-      } else if (action === "toggle-pick-meal-fav-switch" && state.modal?.type === "pickMeal") {
-        state.modal.favoritesOnly = !state.modal.favoritesOnly;
-        render();
-      } else if (action === "clear-pick-meal-search" && state.modal?.type === "pickMeal") {
-        state.modal.search = "";
-        render();
-      } else if (action === "filter-pick-meal-cat" && state.modal?.type === "pickMeal") {
-        state.modal.categoryFilter = el.dataset.cat;
-        render();
-      } else if (action === "toggle-recipe-fav-switch") {
-        state.recipeFavoritesOnly = !state.recipeFavoritesOnly;
-        state.recipeVisibleLimit = 50;
-        render();
-      } else if (action === "clear-recipe-search") {
-        state.recipeSearchFilter = "";
-        state.recipeVisibleLimit = 50;
-        render();
-      } else if (action === "filter-cat") {
-        state.recipeCategoryFilter = el.dataset.cat;
-        state.recipeVisibleLimit = 50;
-        render();
-      } else if (action === "load-more-recipes") {
-        state.recipeVisibleLimit = (Number(state.recipeVisibleLimit) || 50) + 50;
-        render();
-      } else if (action === "toggle-favorite") {
-        const id = el.dataset.id;
-        if (!Array.isArray(state.favoriteRecipeIds)) state.favoriteRecipeIds = [];
-        const idx = state.favoriteRecipeIds.indexOf(id);
-        if (idx >= 0) { state.favoriteRecipeIds.splice(idx, 1); showToast("Retiré des favoris."); }
-        else { state.favoriteRecipeIds.push(id); showToast("⭐ Ajouté aux favoris !"); }
-        persistState(true);
-        render();
-      } else if (action === "open-detail") {
-        trackUsageEvent("recipe_view");
-        state.modal = { type: "detail", recipeId: el.dataset.id, guests: Number(el.dataset.guests) || 4, editing: false };
-        render();
-      } else if (action === "toggle-edit-recipe" && state.modal?.type === "detail") {
-        state.modal.editing = !state.modal.editing;
-        render();
-      } else if (action === "save-full-recipe-edit" && state.modal?.type === "detail") {
-        const rec = state.recipes.find((r) => r.id === el.dataset.id);
-        if (!rec) return;
-        const title = (document.getElementById("edit-recipe-title")?.value || "").trim();
-        const image = (document.getElementById("edit-recipe-image")?.value || "").trim();
-        const catsRaw = (document.getElementById("edit-recipe-cats")?.value || "").split(",").map((s) => s.trim()).filter(Boolean);
-        const ingRaw = (document.getElementById("edit-recipe-ingredients")?.value || "").split(/\r?\n/).map(parseIngredientLine).filter(Boolean);
-        const stepsRaw = (document.getElementById("edit-recipe-steps")?.value || "").split(/\n\s*\n/).map((t) => ({ text: t.trim(), timerMinutes: 0 })).filter((s) => s.text);
-        if (title) rec.title = title;
-        if (image) rec.image = image;
-        rec.categories = filterCulinaryCategories(catsRaw).length ? filterCulinaryCategories(catsRaw) : catsRaw;
-        if (ingRaw.length) rec.ingredients = ingRaw;
-        if (stepsRaw.length) rec.steps = stepsRaw;
-        state.modal.editing = false;
-        await persistRecipesCatalog();
-        showToast("Recette mise à jour !");
-        render();
-      } else if (action === "delete-recipe") {
-        state.recipes = state.recipes.filter((r) => r.id !== el.dataset.id);
-        state.modal = null;
-        await persistRecipesCatalog();
-        showToast("Recette supprimée.");
-        render();
-      } else if (action === "export-recipe-pdf") {
-        const rec = state.recipes.find((r) => r.id === el.dataset.id);
-        trackUsageEvent("pdf_export");
-        generateRecipePdf(rec);
-      } else if (action === "add-recipe-to-shop") {
-        const rec = state.recipes.find((r) => r.id === el.dataset.id);
-        if (!rec) return;
-        const ratio = (Number(el.dataset.guests) || 4) / (rec.servings || 4);
-        (rec.ingredients || []).forEach((ing) => {
-          const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio);
-          mergeShoppingItemIntoList(state.shoppingList, { name: ing.name, quantity: scaled.quantity, unit: scaled.unit, aisle: ing.aisle, checked: false, dishCount: 1 });
-        });
-        persistState(true);
-        showToast("Ingrédients ajoutés aux courses !");
-      } else if (action === "start-cook") {
-        const recId = el.dataset.id;
-        const guests = Number(el.dataset.guests) || 4;
-        trackUsageEvent("cook_start");
-        state.modal = null;
-        state.cookOverlay = { recipeId: recId, guests, checkedIngIdx: [], completedSteps: [], timers: {}, keepScreenAwake: true, darkMode: false, ficheMode: isTouchOrTabletDevice(), activeStepIdx: 0 };
-        acquireScreenWakeLock(false);
-        render();
-      } else if (action === "close-cook") {
-        state.cookOverlay = null;
-        releaseScreenWakeLock();
-        render();
-      } else if (action === "toggle-cook-dark" && state.cookOverlay) {
-        state.cookOverlay.darkMode = !state.cookOverlay.darkMode;
-        render();
-      } else if (action === "toggle-cook-fiche" && state.cookOverlay) {
-        state.cookOverlay.ficheMode = !state.cookOverlay.ficheMode;
-        render();
-      } else if (action === "cook-fiche-prev" && state.cookOverlay) {
-        state.cookOverlay.activeStepIdx = Math.max(0, (Number(state.cookOverlay.activeStepIdx) || 0) - 1);
-        render();
-      } else if (action === "cook-fiche-next" && state.cookOverlay) {
-        const rec = state.recipes.find((r) => r.id === state.cookOverlay.recipeId);
-        const maxIdx = Math.max(0, (rec?.steps?.length || 1) - 1);
-        state.cookOverlay.activeStepIdx = Math.min(maxIdx, (Number(state.cookOverlay.activeStepIdx) || 0) + 1);
-        render();
-      } else if (action === "toggle-cook-wakelock" && state.cookOverlay) {
-        state.cookOverlay.keepScreenAwake = !state.cookOverlay.keepScreenAwake;
-        if (state.cookOverlay.keepScreenAwake) acquireScreenWakeLock(true);
-        else releaseScreenWakeLock();
-        render();
-      } else if (action === "toggle-cook-ing" && state.cookOverlay) {
-        const idx = Number(el.dataset.idx);
-        const arr = state.cookOverlay.checkedIngIdx;
-        const pos = arr.indexOf(idx);
-        if (pos >= 0) arr.splice(pos, 1); else arr.push(idx);
-        render();
-      } else if (action === "toggle-cook-step" && state.cookOverlay) {
-        const idx = Number(el.dataset.idx);
-        const arr = state.cookOverlay.completedSteps;
-        const pos = arr.indexOf(idx);
-        if (pos >= 0) arr.splice(pos, 1); else arr.push(idx);
-        render();
-      } else if (action === "toggle-timer" && state.cookOverlay) {
-        const idx = el.dataset.idx;
-        const mins = Number(el.dataset.mins) || 1;
-        if (!state.cookOverlay.timers[idx]) state.cookOverlay.timers[idx] = { remaining: mins * 60, running: true };
-        else state.cookOverlay.timers[idx].running = !state.cookOverlay.timers[idx].running;
-        if (state.cookOverlay.timers[idx].running) startTimerTick();
-        render();
-      } else if (action === "open-store-mode") {
-        trackUsageEvent("store_open");
-        state.storeOverlay = { showChecked: false, keepScreenAwake: true };
-        acquireScreenWakeLock(false);
-        render();
-      } else if (action === "close-store-mode") {
-        state.storeOverlay = null;
-        releaseScreenWakeLock();
-        render();
-      } else if (action === "toggle-store-checked" && state.storeOverlay) {
-        state.storeOverlay.showChecked = !state.storeOverlay.showChecked;
-        render();
-      } else if (action === "toggle-store-wakelock" && state.storeOverlay) {
-        state.storeOverlay.keepScreenAwake = !state.storeOverlay.keepScreenAwake;
-        if (state.storeOverlay.keepScreenAwake) acquireScreenWakeLock(true);
-        else releaseScreenWakeLock();
-        render();
-      } else if (action === "toggle-shop-meal-panel") {
-        state.shoppingMealSelectorExpanded = !state.shoppingMealSelectorExpanded;
-        render();
-      } else if (action === "toggle-shop-meal") {
-        const k = el.dataset.key;
-        if (state.selectedShoppingMealKeys.has(k)) state.selectedShoppingMealKeys.delete(k);
-        else state.selectedShoppingMealKeys.add(k);
-        render();
-      } else if (action === "shop-preset-current-week") {
-        state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().filter((m) => m.weekIso === state.selectedWeekMonday).map((m) => m.key));
-        render();
-      } else if (action === "shop-preset-wed") {
-        state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().filter((m) => m.isWedToWedDefault).map((m) => m.key));
-        render();
-      } else if (action === "shop-preset-all") {
-        state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().map((m) => m.key));
-        render();
-      } else if (action === "shop-preset-none") {
-        state.selectedShoppingMealKeys = new Set();
-        render();
-      } else if (action === "generate-shopping") {
-        trackUsageEvent("shopping_generate");
-        generateShoppingFromSelectedKeys();
-        render();
-      } else if (action === "quick-add-shop-btn") {
-        const nameEl = document.getElementById("quick-add-shop-name");
-        const qtyEl = document.getElementById("quick-add-shop-qty");
-        const aisleEl = document.getElementById("quick-add-shop-aisle");
-        const name = (nameEl?.value || "").trim();
-        if (!name) return;
-        const parsedQty = (qtyEl?.value || "1").trim();
-        const m = parsedQty.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
-        const qty = m ? parseFloat(m[1].replace(",", ".")) : 1;
-        const unit = m && m[2] ? m[2].trim() : "pièce(s)";
-        const aisle = aisleEl?.value && aisleEl.value !== "auto" ? aisleEl.value : guessAisle(name);
-        mergeShoppingItemIntoList(state.shoppingList, { name, quantity: qty, unit, aisle, checked: false, isManual: true });
-        if (nameEl) nameEl.value = "";
-        if (qtyEl) qtyEl.value = "";
-        persistState(true);
-        render();
-      } else if (action === "toggle-shop-item") {
-        const item = state.shoppingList.find((i) => i.id === el.dataset.id);
-        if (item) { item.checked = !item.checked; persistState(true); render(); }
-      } else if (action === "step-shop-item-qty") {
-        const item = state.shoppingList.find((i) => i.id === el.dataset.id);
-        if (item) {
-          const delta = Number(el.dataset.delta) || 0;
-          item.quantity = Math.max(0.5, Math.round(((Number(item.quantity) || 1) + delta) * 100) / 100);
-          persistState(true); render();
-        }
-      } else if (action === "remove-shop-item") {
-        state.shoppingList = state.shoppingList.filter((i) => i.id !== el.dataset.id);
-        persistState(true); render();
-      } else if (action === "ask-clear-shopping") {
-        state.confirmClearShopping = true; render();
-      } else if (action === "cancel-clear-shopping") {
-        state.confirmClearShopping = false; render();
-      } else if (action === "confirm-clear-shopping") {
-        state.shoppingList = [];
-        state.confirmClearShopping = false;
-        persistState(true); render();
-        showToast("Liste vidée.");
-      } else if (action === "open-sync") {
-        state.modal = { type: "sync", activeTab: "general", syncDiagnostic: "" };
-        render();
-      } else if (action === "switch-sync-tab" && state.modal?.type === "sync") {
-        state.modal.activeTab = el.dataset.tab;
-        if ((el.dataset.tab === "households" || el.dataset.tab === "stats") && !state.adminHouseholds.length) fetchAdminHouseholds();
-        render();
-      } else if (action === "save-sync-config") {
-        const code = normalizeHouseholdCode(document.getElementById("sync-household-input")?.value || state.householdCode);
-        const pin = (document.getElementById("sync-pin-input")?.value || "").trim();
-        await connectCloudSync(null, code, pin);
-        render();
-      } else if (action === "copy-share-url") {
-        const url = el.dataset.url || "";
-        try {
-          const ta = document.createElement("textarea");
-          ta.value = url;
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand("copy");
-          ta.remove();
-          showToast("Lien du foyer copié !");
-        } catch { showToast("Impossible de copier le lien.", "amber"); }
-      } else if (action === "admin-refresh-households") {
-        fetchAdminHouseholds();
-      } else if (action === "admin-create-household") {
-        adminCreateHousehold(
-          document.getElementById("admin-new-household-code")?.value || "",
-          document.getElementById("admin-new-household-pin")?.value || ""
-        );
-      } else if (action === "admin-toggle-pin-visibility") {
-        const code = el.dataset.code;
-        const arr = state.adminRevealedPinCodes || [];
-        const i = arr.indexOf(code);
-        if (i >= 0) arr.splice(i, 1); else arr.push(code);
-        state.adminRevealedPinCodes = arr;
-        render();
-      } else if (action === "admin-start-edit-pin") {
-        state.adminEditingPinCode = el.dataset.code;
-        render();
-      } else if (action === "admin-cancel-edit-pin") {
-        state.adminEditingPinCode = null;
-        render();
-      } else if (action === "admin-save-pin") {
-        const code = el.dataset.code;
-        adminUpdateHouseholdPin(code, document.getElementById(`admin-edit-pin-input-${code}`)?.value || "");
-      } else if (action === "admin-switch-household") {
-        state.modal = null;
-        await connectCloudSync(null, el.dataset.code, el.dataset.pin || "");
-        render();
-      } else if (action === "admin-ask-delete-household") {
-        state.confirmDeleteHousehold = el.dataset.code;
-        render();
-      } else if (action === "admin-cancel-delete-household") {
-        state.confirmDeleteHousehold = null;
-        render();
-      } else if (action === "admin-confirm-delete-household") {
-        adminDeleteHousehold(el.dataset.code);
-      } else if (action === "admin-force-reload-all") {
-        if (fbDb && window.__FB_SDK__) {
-          const ts = Date.now();
-          await window.__FB_SDK__.setDoc(window.__FB_SDK__.doc(fbDb, "popote_global", "catalog"), { forceReloadAt: ts }, { merge: true });
-          showToast("Signal de rechargement envoyé !");
-        }
-      } else if (action === "admin-retrigger-event") {
-        if (fbDb && window.__FB_SDK__) {
-          const ts = Date.now();
-          await window.__FB_SDK__.setDoc(window.__FB_SDK__.doc(fbDb, "popote_global", "catalog"), { specialEventResetAt: ts }, { merge: true });
-          state.specialEventResetAt = ts;
-          state.modal = null;
-          maybeShowSpecialEventPopup();
-        }
-      } else if (action === "stats-set-period") {
-        state.statsPeriod = el.dataset.period || "all";
-        render();
-      } else if (action === "stats-set-view") {
-        state.statsViewMode = el.dataset.view || "overview";
-        render();
-      } else if (action === "stats-set-detail-tab") {
-        state.statsDetailTab = el.dataset.tab || "planning";
-        render();
-      } else if (action === "export-admin-stats-csv") {
-        exportAdminStatsCsv(state.adminHouseholds || [], state.statsPeriod || "all");
-      } else if (action === "preview-special-event") {
-        const ev = getActiveSpecialEventForToday();
-        if (ev) { state.specialEventPopup = ev; render(); }
-      } else if (action === "close-special-event") {
+      if (action === "close-special-event") {
+        if (target.id === "special-event-backdrop" && e.target.closest("[data-special-event-card]") && e.target.closest("[data-action]") === target) return;
         state.specialEventPopup = null;
         render();
-      } else if (action === "reset-to-admin-household") {
-        state.householdNotFound = false;
-        state.householdCode = ADMIN_HOUSEHOLD_CODE;
-        persistConfig();
-        await connectCloudSync(null, ADMIN_HOUSEHOLD_CODE, "");
-        render();
-      } else if (action === "submit-gate-pin") {
-        const pin = (document.getElementById("gate-pin-input")?.value || "").trim();
-        await connectCloudSync(null, state.pinRequiredCode, pin);
-        render();
-      } else if (action === "close-modal" || action === "close-modal-bg") {
-        state.modal = null;
-        render();
+        return;
       }
-    }
 
-    document.addEventListener("click", (e) => {
-      const target = e.target.closest("[data-action]");
-      if (target) handleAction(target, e);
+      if (action === "preview-special-event" || action === "admin-preview-special-event") {
+        const ev = getActiveSpecialEventForToday();
+        if (ev) { state.specialEventPopup = ev; state.modal = null; render(); }
+        else showToast("Aucun événement spécial aujourd'hui ou demain.");
+        return;
+      }
+
+      if (action === "admin-reset-special-event") {
+        if (!canManageRecipes()) return;
+        try {
+          const sdk = await waitForFirebaseSdk();
+          if (fbDb && sdk) {
+            const nowTs = Date.now();
+            state.specialEventResetAt = nowTs;
+            await sdk.setDoc(sdk.doc(fbDb, "popote_global", "catalog"), { specialEventResetAt: nowTs }, { merge: true });
+            showToast("Popup événement réactivé pour tous les foyers !");
+          }
+        } catch {
+          showToast("Impossible de réactiver le popup.", "amber");
+        }
+        return;
+      }
+
+      if (action === "admin-force-reload-all") {
+        if (!canManageRecipes()) return;
+        try {
+          const sdk = await waitForFirebaseSdk();
+          if (fbDb && sdk) {
+            const nowTs = Date.now();
+            state.forceReloadAt = nowTs;
+            try { sessionStorage.setItem("popote_last_force_reload_at", String(nowTs)); } catch {}
+            await sdk.setDoc(sdk.doc(fbDb, "popote_global", "catalog"), { forceReloadAt: nowTs }, { merge: true });
+            showToast("Rechargement envoyé à tous les appareils !");
+          }
+        } catch {
+          showToast("Impossible d'envoyer le rechargement.", "amber");
+        }
+        return;
+      }
+
+      if (action === "nav-tab") {
+        const tab = target.dataset.tab;
+        if (tab) {
+          state.activeTab = tab;
+          state.confirmRemoveMeal = null;
+          trackUsageEvent("tab_view", { tab });
+          render();
+        }
+        return;
+      }
+
+      if (action === "prev-week") {
+        state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, -7));
+        render(); return;
+      }
+      if (action === "next-week") {
+        state.selectedWeekMonday = toIsoDate(addDaysToIso(state.selectedWeekMonday, 7));
+        render(); return;
+      }
+      if (action === "today-week") {
+        state.selectedWeekMonday = CURRENT_MONDAY_ISO;
+        render(); return;
+      }
+      if (action === "scroll-to-today") {
+        const el = document.getElementById("today-day-card");
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      if (action === "print-week-menu") {
+        trackUsageEvent("pdf_export");
+        generateWeekMenuPdf(state.selectedWeekMonday);
+        return;
+      }
+      if (action === "autofill-dinners") { runAutofill("dinners"); return; }
+      if (action === "autofill-all") { runAutofill("all"); return; }
+
+      if (action === "open-pick-meal" || action === "open-today-cook-picker") {
+        openPickMealModal(Number(target.dataset.day), target.dataset.slot, target.dataset.openFree === "1");
+        return;
+      }
+
+      if (action === "reroll-single-meal") {
+        const dIdx = Number(target.dataset.day);
+        const sKey = target.dataset.slot;
+        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
+        const curEntry = state.weeklyPlans[state.selectedWeekMonday][`${dIdx}-${sKey}`];
+        const excl = new Set(curEntry?.recipeId ? [curEntry.recipeId] : []);
+        const ideas = buildSmartMealSuggestions(state.selectedWeekMonday, dIdx, sKey, excl);
+        if (ideas.length) {
+          const pick = ideas[Math.floor(Math.random() * Math.min(3, ideas.length))].recipe;
+          state.weeklyPlans[state.selectedWeekMonday][`${dIdx}-${sKey}`] = { recipeId: pick.id, guests: curEntry?.guests || TARGET_HOUSEHOLD_SERVINGS };
+          trackUsageEvent("reroll");
+          persistState(true);
+          render();
+        }
+        return;
+      }
+
+      if (action === "ask-remove-meal") {
+        state.confirmRemoveMeal = { dayIndex: Number(target.dataset.day), slotKey: target.dataset.slot };
+        render(); return;
+      }
+      if (action === "cancel-remove-meal") {
+        state.confirmRemoveMeal = null;
+        render(); return;
+      }
+      if (action === "confirm-remove-meal") {
+        const dIdx = Number(target.dataset.day);
+        const sKey = target.dataset.slot;
+        if (state.weeklyPlans[state.selectedWeekMonday]) {
+          delete state.weeklyPlans[state.selectedWeekMonday][`${dIdx}-${sKey}`];
+        }
+        state.confirmRemoveMeal = null;
+        persistState(true);
+        render(); return;
+      }
+
+      if (action === "toggle-favorite") {
+        const id = target.dataset.id;
+        if (!id) return;
+        const set = new Set(state.favoriteRecipeIds || []);
+        if (set.has(id)) { set.delete(id); showToast("Retiré des favoris."); }
+        else { set.add(id); showToast("Ajouté aux favoris ★"); }
+        state.favoriteRecipeIds = Array.from(set);
+        persistState(true);
+        render(); return;
+      }
+
+      if (action === "toggle-recipe-fav-switch") {
+        state.recipeFavoritesOnly = !state.recipeFavoritesOnly;
+        state.recipeVisibleLimit = 50;
+        render(); return;
+      }
+      if (action === "filter-cat") {
+        state.recipeCategoryFilter = target.dataset.cat || "Toutes";
+        state.recipeVisibleLimit = 50;
+        render(); return;
+      }
+      if (action === "clear-recipe-search") {
+        state.recipeSearchFilter = "";
+        state.recipeVisibleLimit = 50;
+        render(); return;
+      }
+      if (action === "load-more-recipes") {
+        state.recipeVisibleLimit = (Number(state.recipeVisibleLimit) || 50) + 50;
+        render(); return;
+      }
+
+      if (action === "open-detail") {
+        const id = target.dataset.id;
+        const guests = Number(target.dataset.guests) || TARGET_HOUSEHOLD_SERVINGS;
+        state.modal = { type: "detail", recipeId: id, guests, editing: false, confirmDelete: false };
+        trackUsageEvent("recipe_view");
+        render(); return;
+      }
+      if (action === "detail-change-guests" && state.modal?.type === "detail") {
+        const delta = Number(target.dataset.delta) || 0;
+        state.modal.guests = Math.max(1, Math.min(20, (Number(state.modal.guests) || 4) + delta));
+        render(); return;
+      }
+      if (action === "download-recipe-pdf") {
+        const rec = state.recipes.find((r) => r.id === target.dataset.id);
+        if (rec) { trackUsageEvent("pdf_export"); generateRecipePdf(rec); }
+        return;
+      }
+      if (action === "toggle-edit-recipe" && state.modal?.type === "detail") {
+        state.modal.editing = !state.modal.editing;
+        render(); return;
+      }
+      if (action === "save-full-recipe-edit") {
+        const id = target.dataset.id;
+        const idx = state.recipes.findIndex((r) => r.id === id);
+        if (idx >= 0) {
+          const title = document.getElementById("edit-recipe-title")?.value?.trim();
+          const image = document.getElementById("edit-recipe-image")?.value?.trim();
+          const catsRaw = document.getElementById("edit-recipe-cats")?.value || "";
+          const ingRaw = document.getElementById("edit-recipe-ingredients")?.value || "";
+          const stepsRaw = document.getElementById("edit-recipe-steps")?.value || "";
+          const parsedIngs = ingRaw.split(/\r?\n/).map(parseIngredientLine).filter(Boolean);
+          const parsedSteps = stepsRaw.split(/\r?\n\s*\r?\n/).map((t) => ({ text: t.trim(), timerMinutes: 0 })).filter((s) => s.text);
+          state.recipes[idx] = {
+            ...state.recipes[idx],
+            title: title || state.recipes[idx].title,
+            image: image || state.recipes[idx].image,
+            categories: catsRaw.split(",").map((c) => c.trim()).filter(Boolean),
+            ingredients: parsedIngs.length ? parsedIngs : state.recipes[idx].ingredients,
+            steps: parsedSteps.length ? parsedSteps : state.recipes[idx].steps
+          };
+          await persistRecipesCatalog();
+          state.modal.editing = false;
+          showToast("Recette mise à jour !");
+          render();
+        }
+        return;
+      }
+      if (action === "ask-delete-recipe" && state.modal?.type === "detail") {
+        state.modal.confirmDelete = true; render(); return;
+      }
+      if (action === "cancel-delete-recipe" && state.modal?.type === "detail") {
+        state.modal.confirmDelete = false; render(); return;
+      }
+      if (action === "confirm-delete-recipe") {
+        const id = target.dataset.id;
+        state.recipes = state.recipes.filter((r) => r.id !== id);
+        await persistRecipesCatalog();
+        state.modal = null;
+        showToast("Recette supprimée.");
+        render(); return;
+      }
+
+      if (action === "close-modal") { state.modal = null; render(); return; }
+      if (action === "close-modal-bg" && e.target === target) { state.modal = null; render(); return; }
+
+      if (action === "toggle-free-meal-panel" && state.modal?.type === "pickMeal") {
+        state.modal.freeExpanded = !state.modal.freeExpanded; render(); return;
+      }
+      if (action === "assign-free-meal" && state.modal?.type === "pickMeal") {
+        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
+        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
+          freeMeal: { label: target.dataset.label, icon: target.dataset.icon || "🍽️" }
+        };
+        trackUsageEvent("free_meal");
+        state.modal = null;
+        persistState(true);
+        render(); return;
+      }
+      if (action === "assign-custom-free-meal" && state.modal?.type === "pickMeal") {
+        const txt = document.getElementById("free-meal-text-input")?.value?.trim();
+        if (!txt) return;
+        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
+        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
+          freeMeal: { label: txt, icon: "🍽️" }
+        };
+        trackUsageEvent("free_meal");
+        state.modal = null;
+        persistState(true);
+        render(); return;
+      }
+      if (action === "reroll-suggestions" && state.modal?.type === "pickMeal") {
+        const excl = new Set((state.modal.suggestions || []).map((s) => s.recipe.id));
+        state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, state.modal.dayIndex, state.modal.slotKey, excl);
+        trackUsageEvent("reroll");
+        render(); return;
+      }
+      if (action === "toggle-pick-meal-fav-switch" && state.modal?.type === "pickMeal") {
+        state.modal.favoritesOnly = !state.modal.favoritesOnly; render(); return;
+      }
+      if (action === "filter-pick-meal-cat" && state.modal?.type === "pickMeal") {
+        state.modal.categoryFilter = target.dataset.cat || "Toutes"; render(); return;
+      }
+      if (action === "clear-pick-meal-search" && state.modal?.type === "pickMeal") {
+        state.modal.search = ""; render(); return;
+      }
+      if (action === "assign-meal" && state.modal?.type === "pickMeal") {
+        const recId = target.dataset.recipeId;
+        const guests = Number(document.getElementById("pick-meal-guests")?.value) || state.modal.guests || TARGET_HOUSEHOLD_SERVINGS;
+        if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
+        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = { recipeId: recId, guests };
+        state.modal = null;
+        persistState(true);
+        render(); return;
+      }
+
+      if (action === "start-cook") {
+        const id = target.dataset.id;
+        const guests = Number(target.dataset.guests) || TARGET_HOUSEHOLD_SERVINGS;
+        state.modal = null;
+        state.cookOverlay = {
+          recipeId: id,
+          guests,
+          mode: "list",
+          activeStep: 0,
+          checkedIng: [],
+          keepScreenAwake: true
+        };
+        trackUsageEvent("cook_start");
+        acquireScreenWakeLock(false);
+        render(); return;
+      }
+      if (action === "close-cook") {
+        state.cookOverlay = null;
+        releaseScreenWakeLock();
+        render(); return;
+      }
+      if (action === "toggle-cook-mode" && state.cookOverlay) {
+        state.cookOverlay.mode = state.cookOverlay.mode === "fiche" ? "list" : "fiche"; render(); return;
+      }
+      if (action === "toggle-cook-wakelock" && state.cookOverlay) {
+        state.cookOverlay.keepScreenAwake = state.cookOverlay.keepScreenAwake === false ? true : false;
+        if (state.cookOverlay.keepScreenAwake) acquireScreenWakeLock(true);
+        else releaseScreenWakeLock();
+        render(); return;
+      }
+      if (action === "cook-step-guests" && state.cookOverlay) {
+        state.cookOverlay.guests = Math.max(1, Math.min(20, (state.cookOverlay.guests || 4) + (Number(target.dataset.delta) || 0)));
+        render(); return;
+      }
+      if (action === "open-photo-mode") {
+        state.photoOverlay = {
+          previewUrl: "",
+          title: "",
+          targetRecipeId: "",
+          cameraActive: false,
+          analyzing: false,
+          errorMsg: "",
+          ingredients: [],
+          ingredientDraft: ""
+        };
+        render();
+        return;
+      }
+      if (action === "photo-clear-image" && state.photoOverlay) {
+        state.photoOverlay.previewUrl = "";
+        state.photoOverlay.errorMsg = "";
+        render();
+        return;
+      }
+      if (action === "photo-analyze" && state.photoOverlay?.previewUrl) {
+        state.photoOverlay.analyzing = true;
+        state.photoOverlay.errorMsg = "";
+        render();
+        try {
+          const detected = await analyzePhotoForIngredients(state.photoOverlay.previewUrl);
+          if (!state.photoOverlay) return;
+          const existingNames = new Set((state.photoOverlay.ingredients || []).map((i) => String(i.name || "").toLowerCase()));
+          const merged = [...(state.photoOverlay.ingredients || [])];
+          detected.forEach((item) => {
+            const key = String(item.name || "").toLowerCase();
+            if (key && !existingNames.has(key)) {
+              existingNames.add(key);
+              merged.push({ name: item.name, qtyText: "" });
+            }
+          });
+          state.photoOverlay.ingredients = merged;
+          showToast(`${detected.length} ingrédient(s) ajouté(s) à la liste.`);
+        } catch (err) {
+          if (state.photoOverlay) {
+            state.photoOverlay.errorMsg = sanitizeErrorMessage(err?.message, "Analyse impossible, vérifiez la clé API ou ajoutez manuellement.");
+          }
+        } finally {
+          if (state.photoOverlay) state.photoOverlay.analyzing = false;
+          render();
+        }
+        return;
+      }
+      if (action === "photo-add-ingredient" && state.photoOverlay) {
+        const nameEl = document.getElementById("photo-ingredient-name");
+        const nameVal = (nameEl ? nameEl.value : state.photoOverlay.ingredientDraft || "").trim();
+        if (!nameVal) {
+          showToast("Saisissez un nom d'ingrédient.", "amber");
+          return;
+        }
+        state.photoOverlay.ingredients = [...(state.photoOverlay.ingredients || []), { name: nameVal, qtyText: "" }];
+        state.photoOverlay.ingredientDraft = "";
+        render();
+        document.getElementById("photo-ingredient-name")?.focus();
+        return;
+      }
+      if (action === "photo-remove-ingredient" && state.photoOverlay) {
+        const idx = Number(target.dataset.idx);
+        if (!Number.isNaN(idx)) {
+          state.photoOverlay.ingredients = (state.photoOverlay.ingredients || []).filter((_, i) => i !== idx);
+          render();
+        }
+        return;
+      }
+      if (action === "photo-plan-recipe") {
+        const recipeId = target.dataset.recipeId;
+        const rec = state.recipes.find((r) => r.id === recipeId);
+        const selectEl = document.querySelector(`[data-photo-plan-select="${recipeId}"]`);
+        const slotVal = selectEl?.value || "";
+        const [mondayIso, dayStr, slotKey] = slotVal.split("|");
+        const dayIndex = Number(dayStr);
+
+        if (!rec || !mondayIso || Number.isNaN(dayIndex) || !slotKey) {
+          showToast("Sélectionnez un créneau libre.", "amber");
+          return;
+        }
+        if (!state.weeklyPlans[mondayIso]) state.weeklyPlans[mondayIso] = {};
+        const slotKeyFull = `${dayIndex}-${slotKey}`;
+        if (state.weeklyPlans[mondayIso][slotKeyFull]?.recipeId || state.weeklyPlans[mondayIso][slotKeyFull]?.freeMeal) {
+          showToast("Ce créneau est déjà occupé.", "amber");
+          render();
+          return;
+        }
+
+        state.weeklyPlans[mondayIso][slotKeyFull] = {
+          recipeId: rec.id,
+          guests: rec.servings || TARGET_HOUSEHOLD_SERVINGS
+        };
+        state.selectedWeekMonday = mondayIso;
+        persistState(true);
+        showToast(`« ${rec.title} » ajouté au planning (${DAYS[dayIndex]} ${slotKey === "lunch" ? "Midi" : "Soir"}) !`);
+        render();
+        return;
+      }
+      if (action === "photo-unplan-recipe") {
+        const mondayIso = target.dataset.monday;
+        const dayIndex = Number(target.dataset.day);
+        const slotKey = target.dataset.slot;
+        const recipeId = target.dataset.recipeId;
+        const rec = state.recipes.find((r) => r.id === recipeId);
+
+        if (mondayIso && !Number.isNaN(dayIndex) && slotKey && state.weeklyPlans[mondayIso]) {
+          delete state.weeklyPlans[mondayIso][`${dayIndex}-${slotKey}`];
+          persistState(true);
+          showToast(`« ${rec?.title || "Recette"} » retirée du planning.`);
+          render();
+        }
+        return;
+      }
+      if (action === "close-photo-mode" || (action === "close-photo-mode-bg" && e.target === target)) {
+        stopPhotoCameraStream();
+        state.photoOverlay = null;
+        render();
+        return;
+      }
+      if (action === "photo-start-camera") {
+        await startPhotoCameraStream();
+        return;
+      }
+      if (action === "photo-stop-camera") {
+        stopPhotoCameraStream();
+        render();
+        return;
+      }
+      if (action === "photo-capture-frame" && state.photoOverlay) {
+        const videoEl = document.getElementById("photo-camera-video");
+        if (videoEl && videoEl.videoWidth && videoEl.videoHeight) {
+          const canvas = document.createElement("canvas");
+          const scale = Math.min(1, 900 / Math.max(videoEl.videoWidth, videoEl.videoHeight));
+          canvas.width = Math.round(videoEl.videoWidth * scale);
+          canvas.height = Math.round(videoEl.videoHeight * scale);
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+            state.photoOverlay.previewUrl = canvas.toDataURL("image/jpeg", 0.82);
+            state.photoOverlay.errorMsg = "";
+          }
+        }
+        stopPhotoCameraStream();
+        render();
+        return;
+      }
+      if (action === "photo-save" && state.photoOverlay) {
+        const titleInput = document.getElementById("photo-title-input")?.value?.trim() || state.photoOverlay.title || "Photo de recette";
+        const targetId = document.getElementById("photo-target-recipe")?.value || state.photoOverlay.targetRecipeId || "";
+        const imgUrl = state.photoOverlay.previewUrl;
+        const overlayIngredients = Array.isArray(state.photoOverlay.ingredients) ? state.photoOverlay.ingredients : [];
+        if (!imgUrl) return;
+
+        const parsedIngredients = overlayIngredients.map((item) => {
+          const combined = item.qtyText ? `${item.qtyText} ${item.name}` : item.name;
+          return parseIngredientLine(combined) || {
+            name: item.name,
+            quantity: 1,
+            unit: item.qtyText || "pièce(s)",
+            aisle: guessAisle(item.name)
+          };
+        });
+
+        if (canManageRecipes()) {
+          if (targetId) {
+            const idx = state.recipes.findIndex((r) => r.id === targetId);
+            if (idx >= 0) {
+              state.recipes[idx] = {
+                ...state.recipes[idx],
+                image: imgUrl,
+                ingredients: parsedIngredients.length ? parsedIngredients : state.recipes[idx].ingredients
+              };
+              await persistRecipesCatalog();
+              showToast("Photo et ingrédients associés à la recette !");
+            }
+          } else {
+            const newRecipe = {
+              id: `rec-photo-${Date.now()}`,
+              title: titleInput,
+              subtitle: "Ajoutée en mode photo",
+              prepTime: 25,
+              servings: TARGET_HOUSEHOLD_SERVINGS,
+              categories: ["Familial"],
+              image: imgUrl,
+              ingredients: parsedIngredients,
+              steps: [{ text: "**Préparation**\n• Ajoutez vos étapes dans la fiche recette.", timerMinutes: 0 }]
+            };
+            state.recipes = [newRecipe, ...state.recipes];
+            await persistRecipesCatalog();
+            showToast("Nouvelle fiche recette créée avec photo et ingrédients !");
+          }
+        } else {
+          try {
+            localStorage.setItem(`popote_last_photo_${normalizeHouseholdCode(state.householdCode)}`, JSON.stringify({ title: titleInput, image: imgUrl, ingredients: overlayIngredients, savedAt: Date.now() }));
+          } catch {}
+          showToast("Photo et ingrédients enregistrés localement.");
+        }
+        stopPhotoCameraStream();
+        state.photoOverlay = null;
+        render();
+        return;
+      }
+
+      if (action === "open-store-mode") {
+        state.storeOverlay = { keepScreenAwake: true };
+        trackUsageEvent("store_open");
+        acquireScreenWakeLock(false);
+        render(); return;
+      }
+      if (action === "close-store-mode") {
+        state.storeOverlay = null;
+        releaseScreenWakeLock();
+        render(); return;
+      }
+      if (action === "toggle-store-wakelock" && state.storeOverlay) {
+        state.storeOverlay.keepScreenAwake = state.storeOverlay.keepScreenAwake === false ? true : false;
+        if (state.storeOverlay.keepScreenAwake) acquireScreenWakeLock(true);
+        else releaseScreenWakeLock();
+        render(); return;
+      }
+
+      if (action === "open-sync") {
+        state.modal = { type: "sync", syncTab: "household", syncDiagnostic: "", showPinField: false };
+        if (canManageRecipes()) fetchAdminHouseholds();
+        render(); return;
+      }
+      if (action === "switch-sync-tab" && state.modal?.type === "sync") {
+        state.modal.syncTab = target.dataset.tab || "household";
+        if ((state.modal.syncTab === "stats" || state.modal.syncTab === "households") && state.adminHouseholds.length === 0) fetchAdminHouseholds();
+        render(); return;
+      }
+      if (action === "toggle-sync-pin-field" && state.modal?.type === "sync") {
+        state.modal.showPinField = !state.modal.showPinField; render(); return;
+      }
+      if (action === "save-sync-config") {
+        const hVal = document.getElementById("sync-household-input")?.value;
+        const pVal = document.getElementById("sync-household-pin-input")?.value;
+        await connectCloudSync(state.firebaseConfigJson, hVal, pVal !== undefined ? pVal : null);
+        render(); return;
+      }
+      if (action === "gate-connect") {
+        const hVal = document.getElementById("gate-household-input")?.value;
+        const pVal = document.getElementById("gate-pin-input")?.value;
+        await connectCloudSync(state.firebaseConfigJson, hVal, pVal || "");
+        render(); return;
+      }
+      if (action === "pin-gate-submit") {
+        const pVal = document.getElementById("pin-gate-input")?.value || "";
+        await connectCloudSync(state.firebaseConfigJson, state.pinRequiredCode || state.householdCode, pVal);
+        render(); return;
+      }
+      if (action === "copy-share-link") {
+        const url = target.dataset.url || "";
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(() => showToast("Lien copié !")).catch(() => {});
+        else showToast("Lien prêt à être copié.");
+        return;
+      }
+      if (action === "admin-refresh-households") { fetchAdminHouseholds(); return; }
+      if (action === "admin-create-household") {
+        const c = document.getElementById("admin-new-household-input")?.value;
+        const p = document.getElementById("admin-new-household-pin-input")?.value;
+        await adminCreateHousehold(c, p);
+        return;
+      }
+      if (action === "admin-toggle-pin-reveal") {
+        const code = target.dataset.code;
+        const set = new Set(state.adminRevealedPinCodes || []);
+        if (set.has(code)) set.delete(code); else set.add(code);
+        state.adminRevealedPinCodes = Array.from(set);
+        render(); return;
+      }
+      if (action === "admin-toggle-edit-pin") {
+        const code = target.dataset.code;
+        state.adminEditingPinCode = state.adminEditingPinCode === code ? null : code;
+        render(); return;
+      }
+      if (action === "admin-save-pin") {
+        const code = target.dataset.code;
+        const val = document.getElementById(`admin-edit-pin-input-${code}`)?.value;
+        await adminUpdateHouseholdPin(code, val);
+        return;
+      }
+      if (action === "admin-ask-delete-household") {
+        state.confirmDeleteHousehold = target.dataset.code; render(); return;
+      }
+      if (action === "admin-cancel-delete-household") {
+        state.confirmDeleteHousehold = null; render(); return;
+      }
+      if (action === "admin-confirm-delete-household") {
+        await adminDeleteHousehold(target.dataset.code); return;
+      }
+      if (action === "stats-set-period") {
+        state.statsPeriod = target.dataset.period || "all"; render(); return;
+      }
+      if (action === "stats-set-view") {
+        state.statsViewMode = target.dataset.view || "overview"; render(); return;
+      }
+      if (action === "stats-set-detail-tab") {
+        state.statsDetailTab = target.dataset.detailTab || "planning"; render(); return;
+      }
+      if (action === "stats-pick-household") {
+        const c = target.dataset.code;
+        state.statsHouseholdFilter = state.statsHouseholdFilter === c ? "ALL" : c;
+        render(); return;
+      }
+      if (action === "stats-export-csv") {
+        exportAdminStatsCsv(state.adminHouseholds, state.statsPeriod || "all");
+        return;
+      }
     });
 
     document.addEventListener("change", (e) => {
-      if (e.target.id === "week-selector") { state.selectedWeekMonday = e.target.value; render(); }
-      else if (e.target.id === "jump-date-input" && e.target.value) { state.selectedWeekMonday = toIsoDate(getMondayOfDate(new Date(e.target.value + "T12:00:00"))); render(); }
-      else if (e.target.id === "shop-week1-selector") { state.shoppingWeek1Monday = e.target.value; render(); }
-      else if (e.target.id === "shop-week2-selector") { state.shoppingWeek2Monday = e.target.value; render(); }
-      else if (e.target.id === "pick-meal-guests" && state.modal?.type === "pickMeal") { state.modal.guests = Number(e.target.value) || 4; }
-      else if (e.target.id === "detail-guests-select" && state.modal?.type === "detail") { state.modal.guests = Number(e.target.value) || 4; render(); }
-      else if (e.target.id === "stats-household-filter") { state.statsHouseholdFilter = e.target.value; render(); }
+      if (e.target.id === "photo-file-input" && e.target.files && e.target.files[0] && state.photoOverlay) {
+        const file = e.target.files[0];
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const compressed = await compressDataUrlForRecipe(String(reader.result || ""));
+          if (!state.photoOverlay) return;
+          state.photoOverlay.previewUrl = compressed;
+          if (!state.photoOverlay.title) {
+            state.photoOverlay.title = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+          }
+          state.photoOverlay.errorMsg = "";
+          state.photoOverlay.analyzing = true;
+          stopPhotoCameraStream();
+          render();
+          try {
+            const detected = await analyzePhotoForIngredients(compressed);
+            if (!state.photoOverlay) return;
+            const existingNames = new Set((state.photoOverlay.ingredients || []).map((i) => String(i.name || "").toLowerCase()));
+            const merged = [...(state.photoOverlay.ingredients || [])];
+            detected.forEach((item) => {
+              const key = String(item.name || "").toLowerCase();
+              if (key && !existingNames.has(key)) {
+                existingNames.add(key);
+                merged.push({ name: item.name, qtyText: "" });
+              }
+            });
+            state.photoOverlay.ingredients = merged;
+          } catch {}
+          if (state.photoOverlay) state.photoOverlay.analyzing = false;
+          render();
+        };
+        reader.readAsDataURL(file);
+        return;
+      }
+      if (e.target.id === "week-selector") {
+        state.selectedWeekMonday = e.target.value; render();
+      } else if (e.target.id === "jump-date-input" && e.target.value) {
+        state.selectedWeekMonday = toIsoDate(getMondayOfDate(e.target.value)); render();
+      } else if (e.target.id === "shop-week1-selector") {
+        state.shoppingWeek1Monday = e.target.value;
+        state.shoppingWeek2Monday = toIsoDate(addDaysToIso(e.target.value, 7));
+        render();
+      } else if (e.target.id === "shop-week2-selector") {
+        state.shoppingWeek2Monday = e.target.value;
+        state.shoppingWeek1Monday = toIsoDate(addDaysToIso(e.target.value, -7));
+        render();
+      } else if (e.target.id === "stats-household-filter") {
+        state.statsHouseholdFilter = e.target.value; render();
+      }
     });
 
     document.addEventListener("input", (e) => {
-      if (e.target.id === "recipe-library-search") { state.recipeSearchFilter = e.target.value; state.recipeVisibleLimit = 50; render(); }
-      else if (e.target.id === "pick-meal-search" && state.modal?.type === "pickMeal") { state.modal.search = e.target.value; render(); }
-      else if (e.target.id === "free-meal-text-input" && state.modal?.type === "pickMeal") { state.modal.freeText = e.target.value; }
-      else if (e.target.id === "admin-new-household-code") { state.adminDraftHouseholdCode = e.target.value; }
-      else if (e.target.id === "admin-new-household-pin") { state.adminDraftHouseholdPin = e.target.value; }
+      if (e.target.id === "recipe-library-search") {
+        state.recipeSearchFilter = e.target.value;
+        state.recipeVisibleLimit = 50;
+        const pos = e.target.selectionStart;
+        render();
+        const el = document.getElementById("recipe-library-search");
+        if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+      } else if (e.target.id === "pick-meal-search" && state.modal?.type === "pickMeal") {
+        state.modal.search = e.target.value;
+        const pos = e.target.selectionStart;
+        render();
+        const el = document.getElementById("pick-meal-search");
+        if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+      } else if (e.target.id === "sync-household-input" && state.modal?.type === "sync") {
+        state.modal.householdDraft = e.target.value;
+      } else if (e.target.id === "sync-household-pin-input" && state.modal?.type === "sync") {
+        state.modal.pinDraft = e.target.value;
+      } else if (e.target.id === "photo-title-input" && state.photoOverlay) {
+        state.photoOverlay.title = e.target.value;
+      } else if (e.target.id === "photo-target-recipe" && state.photoOverlay) {
+        state.photoOverlay.targetRecipeId = e.target.value;
+      } else if (e.target.id === "photo-ingredient-name" && state.photoOverlay) {
+        state.photoOverlay.ingredientDraft = e.target.value;
+      }
     });
 
     window.addEventListener("resize", () => {
-      const next = detectMobileLandscape();
-      if (next !== state.isMobileLandscape) { state.isMobileLandscape = next; render(); }
+      const nextLandscape = detectMobileLandscape();
+      if (nextLandscape !== state.isMobileLandscape) {
+        state.isMobileLandscape = nextLandscape;
+        render();
+      }
     });
 
-    // Initialisation au chargement
+    // Initialisation
     render();
-    connectCloudSync().then(() => { render(); maybeShowSpecialEventPopup(); });
+    connectCloudSync().then(() => render());
   </script>
 </body>
 </html>
