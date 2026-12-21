@@ -6,6 +6,27 @@
   <title>Popote — Planning Familial</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    window.__FB_SDK__ = {
+      initializeApp,
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      deleteDoc,
+      onSnapshot,
+      collection,
+      getDocs
+    };
+    window.dispatchEvent(new Event("fb-sdk-ready"));
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -81,70 +102,335 @@
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col pb-6">
+<body class="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
   <div id="app" class="flex-1 flex flex-col"></div>
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-    window.__FB_SDK__ = {
-      initializeApp, getAuth, signInAnonymously, signInWithCustomToken,
-      getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, onSnapshot
-    };
-    window.dispatchEvent(new Event("fb-sdk-ready"));
-  </script>
-
   <script>
-    async function analyzePhotoForIngredients(dataUrl) {
+    const photoAnalysisCache = new Map();
+
+    function hashDataUrlQuick(str) {
+      const s = String(str || "");
+      let h = 2166136261;
+      const step = Math.max(1, Math.floor(s.length / 200));
+      for (let i = 0; i < s.length; i += step) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return `${s.length}_${(h >>> 0).toString(36)}`;
+    }
+
+    async function analyzePhotoForIngredients(dataUrl, onProgress = null) {
       const apiKey = cleanGeminiApiKeyValue(state.geminiApiKey || "");
       const base64Match = String(dataUrl || "").match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
 
-      if (apiKey && base64Match) {
-        const mimeType = base64Match[1];
-        const base64Data = base64Match[2];
-        const model = (state.geminiModelOverride || "gemini-2.5-flash").trim() || "gemini-2.5-flash";
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{
-              parts: [
-                { text: "Analyse cette photo de frigo ou de placard. Retourne UNIQUEMENT un tableau JSON de noms d'ingrédients visibles en français (ex: [\"Tomates\", \"Œufs\", \"Lait\"]). Pas de quantités, pas de texte autour." },
-                { inlineData: { mimeType, data: base64Data } }
-              ]
-            }]
-          })
-        });
-        if (!response.ok) {
-          throw new Error(`API Gemini (${response.status})`);
-        }
-        const json = await response.json();
-        const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-        const jsonMatch = rawText.match(/\[[\s\S]*\]/);
-        if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0]);
-          if (Array.isArray(parsed)) {
-            return parsed
-              .map((item) => String(item || "").replace(/^[•\-*\s]+/, "").trim())
-              .filter(Boolean)
-              .map((name) => ({ name, qtyText: "" }));
-          }
-        }
+      if (!apiKey) {
+        throw new Error("Aucune clé API Gemini configurée dans les paramètres admin.");
+      }
+      if (!base64Match) {
+        throw new Error("Format d'image invalide pour l'analyse.");
       }
 
-      const fallbackPresets = [
-        "Œufs", "Lait", "Beurre", "Tomates", "Carottes",
-        "Oignons", "Pâtes", "Riz", "Sauce soja", "Fromage râpé"
-      ];
-      const seed = String(dataUrl || "").length % fallbackPresets.length;
-      const picked = [];
-      for (let i = 0; i < 4; i++) {
-        picked.push({ name: fallbackPresets[(seed + i) % fallbackPresets.length], qtyText: "" });
+      const cacheKey = hashDataUrlQuick(dataUrl);
+      if (photoAnalysisCache.has(cacheKey)) {
+        if (onProgress) onProgress("Résultat récupéré depuis le cache.");
+        return photoAnalysisCache.get(cacheKey);
       }
-      return picked;
+
+      const mimeType = base64Match[1];
+      const base64Data = base64Match[2];
+      const preferredModel = (state.geminiModelOverride || "gemini-2.5-flash-lite").trim() || "gemini-2.5-flash-lite";
+      // Priorité aux modèles légers/rapides (Lite/Flash) pour réduire latence et TPM ; modèle plus lourd en secours
+      let candidateModels = Array.from(new Set([
+        preferredModel,
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash-lite",
+        "gemini-2.0-flash",
+        "gemini-2.5-flash",
+        "gemini-1.5-flash",
+        "gemini-1.5-flash-latest"
+      ]));
+
+      const requestText = "Liste tous les aliments et ingrédients visibles sur cette photo de frigo, placard ou plan de travail (légumes, fruits, œufs, lait, fromage, yaourt, beurre, viandes, poissons, herbes, etc.). Retourne uniquement un tableau JSON de noms génériques en français (ex: [\"Œufs\", \"Lait\", \"Poivron rouge\", \"Carottes\"]).";
+
+      const buildRequestBody = (includeThinkingOff) => JSON.stringify({
+        contents: [{
+          parts: [
+            { text: requestText },
+            { inlineData: { mimeType, data: base64Data } }
+          ]
+        }],
+        generationConfig: {
+          temperature: 0.1,
+          maxOutputTokens: 800,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "ARRAY",
+            items: { type: "STRING" }
+          },
+          ...(includeThinkingOff ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+        }
+      });
+
+      let response = null;
+      let lastStatus = 0;
+      let lastApiErrorMessage = "";
+
+      const tryModels = async (modelsList) => {
+        for (const model of modelsList) {
+          const cleanModel = String(model || "").replace(/^models\//, "").trim();
+          if (!cleanModel) continue;
+          if (onProgress) onProgress(`Analyse avec ${cleanModel}...`);
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const useThinkingOff = /^gemini-2\.5/i.test(cleanModel);
+          try {
+            response = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: buildRequestBody(useThinkingOff)
+            });
+          } catch (netErr) {
+            lastApiErrorMessage = netErr?.message || "Erreur réseau (fetch bloqué ou hors ligne).";
+            return false;
+          }
+          lastStatus = response.status;
+          if (response.ok) {
+            return true;
+          }
+          try {
+            const errJson = await response.clone().json();
+            if (errJson?.error?.message) {
+              lastApiErrorMessage = String(errJson.error.message);
+            }
+          } catch {}
+          // Si le modèle ne supporte pas thinkingConfig (400), on retente immédiatement sans
+          if (response.status === 400 && useThinkingOff && /thinking/i.test(lastApiErrorMessage)) {
+            response = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: buildRequestBody(false)
+            });
+            lastStatus = response.status;
+            if (response.ok) return true;
+          }
+          // Si le modèle est introuvable (404), son quota atteint (429) ou temporairement surchargé (500/502/503/504), on passe au modèle suivant
+          if (response.status === 429 || response.status === 500 || response.status === 502 || response.status === 503 || response.status === 504) {
+            if (onProgress) onProgress(`${response.status === 429 ? "Quota atteint" : "Modèle surchargé (" + response.status + ")"} sur ${cleanModel}, bascule...`);
+            await new Promise((r) => setTimeout(r, 350));
+            continue;
+          }
+          if (response.status !== 404) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const ok = await tryModels(candidateModels);
+      if (!ok && lastStatus === 404) {
+        if (onProgress) onProgress("Recherche d'un modèle Gemini compatible...");
+        try {
+          const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+          if (listRes.ok) {
+            const listData = await listRes.json();
+            const discovered = (listData?.models || [])
+              .filter((m) => {
+                const name = String(m.name || "");
+                return Array.isArray(m.supportedGenerationMethods)
+                  && m.supportedGenerationMethods.includes("generateContent")
+                  && /gemini/i.test(name)
+                  && !/(tts|audio|embedding|imagen|veo|aqa|whisper|robotics|live|native-audio)/i.test(name);
+              })
+              .map((m) => String(m.name || "").replace(/^models\//, ""))
+              .filter((n) => n && !candidateModels.includes(n));
+            if (discovered.length) {
+              await tryModels(discovered);
+            }
+          }
+        } catch {}
+      }
+
+      if (!response || !response.ok) {
+        const detail = lastApiErrorMessage ? ` (${lastApiErrorMessage})` : "";
+        throw new Error(`Erreur API Gemini (${lastStatus})${detail}`);
+      }
+
+      const json = await response.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const rawText = parts.map((p) => (typeof p?.text === "string" ? p.text : "")).join("\n").trim();
+      const cleanedRaw = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+      let parsed = [];
+      try {
+        const obj = JSON.parse(cleanedRaw);
+        if (Array.isArray(obj)) parsed = obj;
+        else if (obj && typeof obj === "object") {
+          const firstArr = Object.values(obj).find((v) => Array.isArray(v));
+          if (firstArr) parsed = firstArr;
+        }
+      } catch {
+        const m = cleanedRaw.match(/\[[\s\S]*\]/);
+        if (m) {
+          try { parsed = JSON.parse(m[0]); } catch {}
+        }
+      }
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        parsed = cleanedRaw
+          .replace(/[\[\]"]/g, "")
+          .split(/[\n,;]+/)
+          .map((s) => s.trim())
+          .filter((s) => s.length >= 2 && s.length <= 45 && !/^aucun/i.test(s));
+      }
+
+      const seen = new Set();
+      const result = parsed
+        .map((item) => String(item || "").replace(/^[•\-*\s]+/, "").trim())
+        .filter((name) => {
+          const k = name.toLowerCase();
+          if (!name || name.length < 2 || seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        })
+        .map((name) => ({ name: name.charAt(0).toUpperCase() + name.slice(1), qtyText: "" }));
+
+      if (result.length > 0) {
+        photoAnalysisCache.set(cacheKey, result);
+      }
+      return result;
+    }
+
+    // Analyse toutes les photos en UNE seule requête Gemini multi-images (beaucoup plus rapide et économe)
+    async function analyzeMultiplePhotosForIngredients(dataUrls, onProgress = null) {
+      const urls = (Array.isArray(dataUrls) ? dataUrls : []).filter(Boolean);
+      if (!urls.length) {
+        throw new Error("Ajoutez au moins une photo avant de lancer l'analyse.");
+      }
+      if (urls.length === 1) {
+        if (onProgress) onProgress("Analyse rapide de l'image...");
+        return analyzePhotoForIngredients(urls[0], onProgress);
+      }
+
+      const apiKey = cleanGeminiApiKeyValue(state.geminiApiKey || "");
+      if (!apiKey) {
+        throw new Error("Aucune clé API Gemini configurée dans les paramètres admin.");
+      }
+
+      const imageParts = [];
+      for (const url of urls) {
+        const match = String(url || "").match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+        if (match) {
+          imageParts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+        }
+      }
+      if (!imageParts.length) {
+        throw new Error("Format d'image invalide pour l'analyse.");
+      }
+
+      const cacheKey = hashDataUrlQuick(urls.join("|"));
+      if (photoAnalysisCache.has(cacheKey)) {
+        if (onProgress) onProgress("Résultat récupéré depuis le cache.");
+        return photoAnalysisCache.get(cacheKey);
+      }
+
+      const preferredModel = (state.geminiModelOverride || "gemini-2.5-flash-lite").trim() || "gemini-2.5-flash-lite";
+      const candidateModels = Array.from(new Set([
+        preferredModel,
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash-lite",
+        "gemini-2.0-flash",
+        "gemini-2.5-flash"
+      ]));
+
+      const requestText = `Liste tous les aliments et ingrédients visibles sur ces ${imageParts.length} photos de frigo/placard sans doublons. Retourne uniquement un tableau JSON de noms génériques en français (ex: ["Œufs", "Lait", "Carottes"]).`;
+
+      const buildBody = (includeThinkingOff) => JSON.stringify({
+        contents: [{
+          parts: [{ text: requestText }, ...imageParts]
+        }],
+        generationConfig: {
+          temperature: 0.1,
+          maxOutputTokens: 800,
+          responseMimeType: "application/json",
+          responseSchema: { type: "ARRAY", items: { type: "STRING" } },
+          ...(includeThinkingOff ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+        }
+      });
+
+      let response = null;
+      let lastStatus = 0;
+      let lastErr = "";
+
+      for (const model of candidateModels) {
+        const cleanModel = String(model || "").replace(/^models\//, "").trim();
+        if (!cleanModel) continue;
+        if (onProgress) onProgress(`Analyse groupée (${imageParts.length} photos) avec ${cleanModel}...`);
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const useThinkingOff = /^gemini-2\.5/i.test(cleanModel);
+        try {
+          response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: buildBody(useThinkingOff)
+          });
+        } catch (netErr) {
+          throw new Error(`Erreur réseau vers Gemini : ${netErr?.message || "fetch bloqué"}`);
+        }
+        lastStatus = response.status;
+        if (response.ok) break;
+        try {
+          const errJson = await response.clone().json();
+          if (errJson?.error?.message) lastErr = String(errJson.error.message);
+        } catch {}
+        if (response.status === 429 || response.status === 404 || response.status === 500 || response.status === 502 || response.status === 503 || response.status === 504) {
+          if (onProgress) onProgress(`Bascule après erreur ${response.status} sur ${cleanModel}...`);
+          await new Promise((r) => setTimeout(r, 350));
+          continue;
+        }
+        break;
+      }
+
+      if (!response || !response.ok) {
+        const detail = lastErr ? ` (${lastErr})` : "";
+        throw new Error(`Erreur API Gemini (${lastStatus})${detail}`);
+      }
+
+      const json = await response.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const rawText = parts.map((p) => (typeof p?.text === "string" ? p.text : "")).join("\n").trim();
+      const cleanedRaw = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+      let parsed = [];
+      try {
+        const obj = JSON.parse(cleanedRaw);
+        if (Array.isArray(obj)) parsed = obj;
+        else if (obj && typeof obj === "object") {
+          const firstArr = Object.values(obj).find((v) => Array.isArray(v));
+          if (firstArr) parsed = firstArr;
+        }
+      } catch {
+        const m = cleanedRaw.match(/\[[\s\S]*\]/);
+        if (m) {
+          try { parsed = JSON.parse(m[0]); } catch {}
+        }
+      }
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        parsed = cleanedRaw
+          .replace(/[\[\]"]/g, "")
+          .split(/[\n,;]+/)
+          .map((s) => s.trim())
+          .filter((s) => s.length >= 2 && s.length <= 45 && !/^aucun/i.test(s));
+      }
+
+      const seen = new Set();
+      const merged = parsed
+        .map((item) => String(item || "").replace(/^[•\-*\s]+/, "").trim())
+        .filter((name) => {
+          const k = name.toLowerCase();
+          if (!name || name.length < 2 || seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        })
+        .map((name) => ({ name: name.charAt(0).toUpperCase() + name.slice(1), qtyText: "" }));
+
+      if (merged.length > 0) photoAnalysisCache.set(cacheKey, merged);
+      return merged;
     }
 
     // =========================================================================
@@ -527,10 +813,9 @@
               } catch {}
               const dominantRgb = count > 0
                 ? [Math.round(rSum / count), Math.round(gSum / count), Math.round(bSum / count)]
-                : null;
-
+                : [79, 70, 229];
               resolve({
-                dataUrl: canvas.toDataURL("image/jpeg", 0.85),
+                dataUrl: canvas.toDataURL("image/jpeg", 0.86),
                 format: "JPEG",
                 width: w,
                 height: h,
@@ -1802,6 +2087,67 @@
       }, { merge: true });
     }
 
+    // =========================================================================
+    // CHIFFREMENT / DÉCHIFFREMENT DE LA CLÉ API GEMINI GLOBALE (AES-GCM)
+    // =========================================================================
+    const GEMINI_CRYPTO_SECRET = "POPOTE_GLOBAL_GEMINI_KEY_V1_2026";
+    const GEMINI_CRYPTO_SALT = "popote-shared-settings-salt";
+
+    async function deriveGeminiCryptoKey() {
+      const enc = new TextEncoder();
+      const keyMaterial = await crypto.subtle.importKey(
+        "raw",
+        enc.encode(GEMINI_CRYPTO_SECRET),
+        { name: "PBKDF2" },
+        false,
+        ["deriveKey"]
+      );
+      return crypto.subtle.deriveKey(
+        {
+          name: "PBKDF2",
+          salt: enc.encode(GEMINI_CRYPTO_SALT),
+          iterations: 100000,
+          hash: "SHA-256"
+        },
+        keyMaterial,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"]
+      );
+    }
+
+    async function encryptGeminiApiKey(plainKey) {
+      const clean = cleanGeminiApiKeyValue(plainKey);
+      if (!clean) return "";
+      const key = await deriveGeminiCryptoKey();
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const encoded = new TextEncoder().encode(clean);
+      const cipherBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoded);
+      const cipherBytes = new Uint8Array(cipherBuf);
+      const combined = new Uint8Array(iv.length + cipherBytes.length);
+      combined.set(iv, 0);
+      combined.set(cipherBytes, iv.length);
+      let binary = "";
+      combined.forEach((b) => { binary += String.fromCharCode(b); });
+      return btoa(binary);
+    }
+
+    async function decryptGeminiApiKey(encryptedBase64) {
+      if (!encryptedBase64 || typeof encryptedBase64 !== "string") return "";
+      try {
+        const key = await deriveGeminiCryptoKey();
+        const binary = atob(encryptedBase64);
+        const combined = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) combined[i] = binary.charCodeAt(i);
+        const iv = combined.slice(0, 12);
+        const cipherBytes = combined.slice(12);
+        const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, cipherBytes);
+        return cleanGeminiApiKeyValue(new TextDecoder().decode(plainBuf));
+      } catch {
+        return "";
+      }
+    }
+
     async function loadCatalogShardedFromFirestore(catalogData) {
       if (!fbDb || !window.__FB_SDK__) return [];
       const { doc, getDoc } = window.__FB_SDK__;
@@ -2524,6 +2870,13 @@
         state.recipes = activeRecipes;
         if (typeof catalogData.specialEventResetAt === "number") state.specialEventResetAt = catalogData.specialEventResetAt;
         if (typeof catalogData.forceReloadAt === "number") state.forceReloadAt = catalogData.forceReloadAt;
+        if (catalogData.geminiApiKeyEncrypted) {
+          const decryptedKey = await decryptGeminiApiKey(catalogData.geminiApiKeyEncrypted);
+          if (decryptedKey) {
+            state.geminiApiKey = decryptedKey;
+            persistConfig();
+          }
+        }
         if (householdSnap.exists()) {
           state.weeklyPlans = (householdData.weeklyPlans && typeof householdData.weeklyPlans === "object") ? JSON.parse(JSON.stringify(householdData.weeklyPlans)) : {};
           state.shoppingList = Array.isArray(householdData.shoppingList) ? JSON.parse(JSON.stringify(householdData.shoppingList)) : [];
@@ -2572,6 +2925,11 @@
               setTimeout(() => { window.location.reload(); }, 400);
               return;
             }
+          }
+          if (typeof remote.geminiApiKeyEncrypted === "string") {
+            const decryptedKey = remote.geminiApiKeyEncrypted ? await decryptGeminiApiKey(remote.geminiApiKeyEncrypted) : "";
+            state.geminiApiKey = decryptedKey;
+            persistConfig();
           }
           const remoteRecipes = await loadCatalogShardedFromFirestore(remote);
           if (Array.isArray(remoteRecipes) && remoteRecipes.length) {
@@ -3513,7 +3871,7 @@
           const ingLines = (rec.ingredients || []).map((i) => `${formatQty(i.quantity)} ${i.unit || ""} ${i.name}`.replace(/\s+/g, " ").trim()).join("\n");
           const stepLines = (rec.steps || []).map((s) => s.text).join("\n\n");
           return `
-            <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+            <div data-action="close-modal-bg" class="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
               <div class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
                 <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
                   <h3 class="font-extrabold text-lg text-slate-900">✏️ Modifier la recette</h3>
@@ -3535,7 +3893,7 @@
         }
 
         return `
-          <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
+          <div data-action="close-modal-bg" class="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
             <div class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
               <div class="landscape-detail-hero relative h-44 sm:h-52 bg-slate-200 shrink-0">
                 <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" onerror="this.src='https://placehold.co/900x400/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
@@ -3609,6 +3967,7 @@
         const activeSyncTab = isAdmin ? (state.modal.syncTab || "household") : "household";
         const isStatsTab = activeSyncTab === "stats" && isAdmin;
         const isHouseholdsTab = activeSyncTab === "households" && isAdmin;
+        const isSettingsTab = activeSyncTab === "settings" && isAdmin;
         const shareUrl = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(state.householdCode)}`;
         const showHouseholdPinInput = state.modal.showPinField || state.pinRequired;
 
@@ -3719,7 +4078,7 @@
             <div class="landscape-modal-box bg-white rounded-3xl ${isStatsTab ? "max-w-3xl" : "max-w-xl"} w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-indigo-100">
               <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                 <div>
-                  <h3 class="font-extrabold text-lg text-slate-900">${isStatsTab ? "Statistiques d'utilisation" : isHouseholdsTab ? "Administration des foyers" : "Paramètres du foyer"}</h3>
+                  <h3 class="font-extrabold text-lg text-slate-900">${isStatsTab ? "Statistiques d'utilisation" : isHouseholdsTab ? "Administration des foyers" : isSettingsTab ? "Paramètres globaux" : "Paramètres du foyer"}</h3>
                   <p class="text-xs text-slate-500">Foyer actif : <strong class="text-indigo-700">${escapeHtml(state.householdCode)}</strong></p>
                 </div>
                 <button type="button" data-action="close-modal" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
@@ -3729,32 +4088,53 @@
                   <button type="button" data-action="switch-sync-tab" data-tab="household" class="px-3.5 py-2 rounded-t-xl text-xs font-extrabold border-b-2 whitespace-nowrap transition ${activeSyncTab === "household" ? "border-indigo-600 text-indigo-700 bg-white" : "border-transparent text-slate-500 hover:text-slate-700"}">🏠 Foyer</button>
                   <button type="button" data-action="switch-sync-tab" data-tab="households" class="px-3.5 py-2 rounded-t-xl text-xs font-extrabold border-b-2 whitespace-nowrap transition ${isHouseholdsTab ? "border-indigo-600 text-indigo-700 bg-white" : "border-transparent text-slate-500 hover:text-slate-700"}">👑 Foyers</button>
                   <button type="button" data-action="switch-sync-tab" data-tab="stats" class="px-3.5 py-2 rounded-t-xl text-xs font-extrabold border-b-2 whitespace-nowrap transition ${isStatsTab ? "border-indigo-600 text-indigo-700 bg-white" : "border-transparent text-slate-500 hover:text-slate-700"}">📊 Statistiques</button>
+                  <button type="button" data-action="switch-sync-tab" data-tab="settings" class="px-3.5 py-2 rounded-t-xl text-xs font-extrabold border-b-2 whitespace-nowrap transition ${isSettingsTab ? "border-indigo-600 text-indigo-700 bg-white" : "border-transparent text-slate-500 hover:text-slate-700"}">⚙️ Paramètres</button>
                 </div>
               ` : ""}
               <div class="p-5 overflow-y-auto space-y-5 text-sm">
-                ${isHouseholdsTab ? `
-                  <div class="p-4 rounded-2xl border-2 border-indigo-200 bg-white space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                      <div>
-                        <h4 class="font-extrabold text-sm text-indigo-950">👑 Administration des foyers</h4>
-                        <p class="text-[11px] text-slate-500">Créez et gérez les codes PIN de chaque foyer.</p>
+                ${isSettingsTab ? `
+                  <div class="p-4 rounded-2xl border-2 border-indigo-200 bg-white space-y-4">
+                    <div>
+                      <h4 class="font-extrabold text-sm text-indigo-950">🔑 Clé API Gemini (partagée tous foyers)</h4>
+                      <p class="text-[11px] text-slate-500 mt-0.5">La clé est chiffrée (AES-GCM) avant son enregistrement en base de données globale et automatiquement utilisée par tous les foyers (notamment en Mode Photo).</p>
+                    </div>
+                    <div class="p-3 rounded-xl border ${state.geminiApiKey ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-amber-50 border-amber-200 text-amber-900"} text-xs font-bold flex items-center justify-between gap-2">
+                      <span>${state.geminiApiKey ? "✅ Une clé API Gemini est actuellement configurée et chiffrée." : "⚠️ Aucune clé API Gemini configurée."}</span>
+                    </div>
+                    <div class="space-y-2">
+                      <label for="admin-gemini-key-input" class="block text-xs font-bold text-slate-700">Clé API Gemini</label>
+                      <div class="flex flex-col sm:flex-row gap-2">
+                        <input id="admin-gemini-key-input" type="${state.modal.showGeminiKey ? "text" : "password"}" value="${escapeHtml(state.modal.geminiKeyDraft !== undefined ? state.modal.geminiKeyDraft : (state.geminiApiKey || ""))}" placeholder="AIza..." class="flex-1 h-10 rounded-xl border border-indigo-200 bg-slate-50/60 px-3 text-xs font-mono text-slate-900 focus:outline-none focus:border-indigo-500" />
+                        <button type="button" data-action="admin-toggle-gemini-key-visibility" class="h-10 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold shrink-0">${state.modal.showGeminiKey ? "🙈 Masquer" : "👁️ Afficher"}</button>
                       </div>
-                      <button type="button" data-action="admin-refresh-households" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">🔄 Actualiser</button>
                     </div>
-                    <div class="flex flex-col sm:flex-row gap-2">
-                      <input id="admin-new-household-input" type="text" value="${escapeHtml(state.adminDraftHouseholdCode || "")}" placeholder="Ex: FAMILLE-DUPONT" class="flex-1 h-9 rounded-xl border border-slate-200 px-3 text-xs font-bold uppercase" />
-                      <input id="admin-new-household-pin-input" type="password" value="${escapeHtml(state.adminDraftHouseholdPin || "")}" placeholder="Code PIN *" required class="sm:w-28 h-9 rounded-xl border border-slate-200 px-3 text-xs text-center font-bold" />
-                      <button type="button" data-action="admin-create-household" class="h-9 px-3.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0">+ Créer</button>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                      ${state.geminiApiKey ? `<button type="button" data-action="admin-clear-gemini-key" class="h-9 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold transition">🗑️ Supprimer la clé</button>` : `<span></span>`}
+                      <button type="button" data-action="admin-save-gemini-key" class="h-10 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs font-extrabold shadow-sm transition">🔐 Chiffrer & Enregistrer</button>
                     </div>
-                    ${state.adminError ? `<p class="text-xs text-rose-600 font-semibold">${escapeHtml(state.adminError)}</p>` : ""}
-                    <div class="space-y-1.5 max-h-64 overflow-y-auto pr-1">
-                      ${state.adminLoading ? `<div class="text-xs text-slate-400 text-center py-3">Chargement des foyers...</div>` : state.adminHouseholds.map((h) => {
+                  </div>
+                ` : isHouseholdsTab ? `
+                  <div class="space-y-4">
+                    <div class="p-4 rounded-2xl border-2 border-indigo-200 bg-indigo-50/40 space-y-3">
+                      <div class="flex items-center justify-between gap-2">
+                        <h4 class="font-extrabold text-sm text-indigo-950">➕ Créer un nouveau foyer</h4>
+                        <button type="button" data-action="admin-refresh-households" title="Actualiser la liste" class="h-8 px-2.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 text-xs font-bold hover:bg-indigo-50 transition">🔄 Actualiser</button>
+                      </div>
+                      <div class="flex flex-col sm:flex-row gap-2">
+                        <input id="admin-new-household-input" type="text" value="${escapeHtml(state.adminDraftHouseholdCode || "")}" placeholder="FAMILLE-DUPONT" class="flex-1 h-10 rounded-xl border border-indigo-200 bg-white px-3 text-xs font-bold uppercase text-indigo-900" />
+                        <input id="admin-new-household-pin-input" type="text" value="${escapeHtml(state.adminDraftHouseholdPin || "")}" placeholder="Code PIN *" class="sm:w-32 h-10 rounded-xl border border-indigo-200 bg-white px-3 text-xs font-bold text-center text-indigo-900" />
+                        <button type="button" data-action="admin-create-household" class="h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-105 text-white text-xs font-bold shadow-sm shrink-0">Créer</button>
+                      </div>
+                    </div>
+                    ${state.adminError ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">${escapeHtml(state.adminError)}</div>` : ""}
+                    <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
+                      ${state.adminLoading ? `<div class="p-6 text-center text-xs text-slate-500 font-semibold">Chargement des foyers...</div>` : state.adminHouseholds.map((h) => {
+                        const isPinRevealed = (state.adminRevealedPinCodes || []).includes(h.code);
                         const isEditingPin = state.adminEditingPinCode === h.code;
                         const isConfirmDel = state.confirmDeleteHousehold === h.code;
-                        const isPinRevealed = Array.isArray(state.adminRevealedPinCodes) && state.adminRevealedPinCodes.includes(h.code);
                         const hShare = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(h.code)}`;
                         return `
-                          <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                          <div class="p-3 rounded-2xl border border-slate-200 bg-white space-y-2">
                             <div class="flex flex-wrap items-center justify-between gap-2">
                               <div class="min-w-0">
                                 <div class="flex items-center gap-1.5">
@@ -4142,7 +4522,8 @@
 
     function renderPhotoOverlay() {
       if (!state.photoOverlay) return "";
-      const { previewUrl, title, targetRecipeId, cameraActive, errorMsg, analyzing = false, ingredients = [], ingredientDraft = "" } = state.photoOverlay;
+      const { previewUrl, photos = [], title, targetRecipeId, cameraActive, errorMsg, analyzing = false, analysisStep = "", ingredients = [], ingredientDraft = "" } = state.photoOverlay;
+      const photoList = Array.isArray(photos) && photos.length ? photos : (previewUrl ? [previewUrl] : []);
       const isAdmin = canManageRecipes();
 
       const normalizeMatchText = (raw) => String(raw || "")
@@ -4276,27 +4657,34 @@
               <button type="button" data-action="close-photo-mode" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
             </div>
 
-            <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-5 text-sm min-w-0">
+            <div id="photo-overlay-scroll" class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-5 text-sm min-w-0">
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 items-stretch min-w-0">
-                <!-- Zone gauche : photo frigo / placard + analyse -->
+                <!-- Zone gauche : photo frigo / placard + miniatures + analyse -->
                 <div class="space-y-3 rounded-2xl border border-indigo-100 bg-slate-50/70 p-3.5 min-w-0 overflow-hidden flex flex-col">
                   <div class="flex items-center justify-between gap-2 shrink-0">
-                    <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-800">📷 Frigo / Placard</span>
-                    ${previewUrl ? `<button type="button" data-action="photo-clear-image" class="text-[11px] font-bold text-rose-600 hover:underline shrink-0">Retirer</button>` : ""}
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-800">📷 Frigo / Placard (${photoList.length})</span>
+                    ${photoList.length > 0 ? `<button type="button" data-action="photo-clear-image" class="text-[11px] font-bold text-rose-600 hover:underline shrink-0">Tout retirer</button>` : ""}
                   </div>
-                  <div class="relative rounded-2xl border-2 border-dashed border-indigo-200 bg-slate-950 overflow-hidden flex-1 min-h-[240px] flex items-center justify-center">
-                    <video id="photo-camera-video" autoplay playsinline muted class="${cameraActive ? "block" : "hidden"} w-full h-full max-h-72 object-cover"></video>
-                    ${!cameraActive && previewUrl ? `
-                      <img src="${escapeHtml(previewUrl)}" alt="Aperçu photo" class="w-full h-full max-h-72 object-cover" />
+                  <div class="relative rounded-2xl border-2 border-dashed border-indigo-200 bg-slate-950 overflow-hidden flex-1 min-h-[200px] flex flex-col justify-center">
+                    <video id="photo-camera-video" autoplay playsinline muted class="${cameraActive ? "block" : "hidden"} w-full h-full max-h-64 object-cover"></video>
+                    ${!cameraActive && photoList.length > 0 ? `
+                      <div class="p-3 w-full h-full flex flex-wrap gap-2.5 content-start overflow-y-auto max-h-64">
+                        ${photoList.map((url, idx) => `
+                          <div class="relative group w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden border-2 border-white/25 bg-slate-900 shrink-0 shadow-md">
+                            <img src="${escapeHtml(url)}" alt="Photo ${idx + 1}" class="w-full h-full object-cover" />
+                            <button type="button" data-action="photo-remove-thumb" data-idx="${idx}" title="Retirer cette photo" aria-label="Retirer cette photo" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-slate-950/80 hover:bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center transition shadow">✕</button>
+                          </div>
+                        `).join("")}
+                      </div>
                     ` : ""}
-                    ${!cameraActive && !previewUrl ? `
+                    ${!cameraActive && photoList.length === 0 ? `
                       <div class="p-6 text-center text-slate-300 space-y-2">
                         <div class="text-3xl">🧊</div>
-                        <div class="text-xs font-semibold">Prenez ou importez une photo du frigo / placard</div>
+                        <div class="text-xs font-semibold">Ajoutez une ou plusieurs photos du frigo / placard</div>
                       </div>
                     ` : ""}
                   </div>
-
+                  ${analyzing && analysisStep ? `<div id="photo-analysis-step-banner" class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold flex items-center gap-2 shrink-0"><span class="inline-block w-3.5 h-3.5 rounded-full border-2 border-indigo-600 border-t-transparent animate-spin shrink-0"></span><span id="photo-analysis-step-text" class="truncate">${escapeHtml(analysisStep)}</span></div>` : ""}
                   ${errorMsg ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold shrink-0">${escapeHtml(errorMsg)}</div>` : ""}
 
                   <div class="flex flex-wrap items-center gap-2 shrink-0">
@@ -4304,12 +4692,12 @@
                       <button type="button" data-action="photo-capture-frame" class="flex-1 h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-sm">📸 Capturer</button>
                       <button type="button" data-action="photo-stop-camera" class="h-10 px-4 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs sm:text-sm">Arrêter</button>
                     ` : `
-                      <button type="button" data-action="photo-start-camera" class="flex-1 h-10 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm shadow-sm">📷 Caméra</button>
-                      <label class="flex-1 h-10 px-4 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-xs sm:text-sm flex items-center justify-center cursor-pointer transition">
+                      <button type="button" data-action="photo-start-camera" class="flex-1 h-10 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm shadow-sm">📷 Caméra</button>
+                      <label class="flex-1 h-10 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-xs sm:text-sm flex items-center justify-center cursor-pointer transition">
                         <span>🖼️ Importer</span>
-                        <input id="photo-file-input" type="file" accept="image/*" capture="environment" class="hidden" />
+                        <input id="photo-file-input" type="file" accept="image/*" multiple class="hidden" />
                       </label>
-                      <button type="button" data-action="photo-analyze" ${!previewUrl || analyzing ? "disabled" : ""} class="h-10 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white font-bold text-xs sm:text-sm shadow-sm shrink-0">${analyzing ? "⏳..." : "🔍 Analyser"}</button>
+                      <button type="button" data-action="photo-analyze" ${photoList.length === 0 || analyzing ? "disabled" : ""} class="h-10 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white font-bold text-xs sm:text-sm shadow-sm shrink-0">${analyzing ? "⏳ Analyse..." : `🔍 Analyser${photoList.length > 1 ? ` (${photoList.length})` : ""}`}</button>
                     `}
                   </div>
                 </div>
@@ -4545,7 +4933,7 @@
       }
     }
 
-    function compressDataUrlForRecipe(dataUrl, maxSide = 900) {
+    function compressDataUrlForRecipe(dataUrl, maxSide = 768) {
       return new Promise((resolve) => {
         try {
           const img = new Image();
@@ -4559,7 +4947,7 @@
             const ctx = canvas.getContext("2d");
             if (!ctx) return resolve(dataUrl);
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            resolve(canvas.toDataURL("image/jpeg", 0.82));
+            resolve(canvas.toDataURL("image/jpeg", 0.78));
           };
           img.onerror = () => resolve(dataUrl);
           img.src = dataUrl;
@@ -4789,6 +5177,10 @@
       if (action === "open-detail") {
         const id = target.dataset.id;
         const guests = Number(target.dataset.guests) || TARGET_HOUSEHOLD_SERVINGS;
+        if (state.photoOverlay) {
+          const photoScrollEl = document.getElementById("photo-overlay-scroll");
+          if (photoScrollEl) state.photoOverlay.savedScrollTop = photoScrollEl.scrollTop;
+        }
         state.modal = { type: "detail", recipeId: id, guests, editing: false, confirmDelete: false };
         trackUsageEvent("recipe_view");
         render(); return;
@@ -4816,15 +5208,16 @@
           const catsRaw = document.getElementById("edit-recipe-cats")?.value || "";
           const ingRaw = document.getElementById("edit-recipe-ingredients")?.value || "";
           const stepsRaw = document.getElementById("edit-recipe-steps")?.value || "";
-          const parsedIngs = ingRaw.split(/\r?\n/).map(parseIngredientLine).filter(Boolean);
-          const parsedSteps = stepsRaw.split(/\r?\n\s*\r?\n/).map((t) => ({ text: t.trim(), timerMinutes: 0 })).filter((s) => s.text);
+          const ingredients = ingRaw.split(/\r?\n/).map(parseIngredientLine).filter(Boolean);
+          const steps = stepsRaw.split(/\n\s*\n/).map((t) => ({ text: t.trim(), timerMinutes: 0 })).filter((s) => s.text);
+          const categories = filterCulinaryCategories(catsRaw.split(",").map((c) => c.trim()).filter(Boolean));
           state.recipes[idx] = {
             ...state.recipes[idx],
             title: title || state.recipes[idx].title,
             image: image || state.recipes[idx].image,
-            categories: catsRaw.split(",").map((c) => c.trim()).filter(Boolean),
-            ingredients: parsedIngs.length ? parsedIngs : state.recipes[idx].ingredients,
-            steps: parsedSteps.length ? parsedSteps : state.recipes[idx].steps
+            categories: categories.length ? categories : state.recipes[idx].categories,
+            ingredients: ingredients.length ? ingredients : state.recipes[idx].ingredients,
+            steps: steps.length ? steps : state.recipes[idx].steps
           };
           await persistRecipesCatalog();
           state.modal.editing = false;
@@ -4848,8 +5241,24 @@
         render(); return;
       }
 
-      if (action === "close-modal") { state.modal = null; render(); return; }
-      if (action === "close-modal-bg" && e.target === target) { state.modal = null; render(); return; }
+      if (action === "close-modal") {
+        state.modal = null;
+        render();
+        if (state.photoOverlay && typeof state.photoOverlay.savedScrollTop === "number") {
+          const photoScrollEl = document.getElementById("photo-overlay-scroll");
+          if (photoScrollEl) photoScrollEl.scrollTop = state.photoOverlay.savedScrollTop;
+        }
+        return;
+      }
+      if (action === "close-modal-bg" && e.target === target) {
+        state.modal = null;
+        render();
+        if (state.photoOverlay && typeof state.photoOverlay.savedScrollTop === "number") {
+          const photoScrollEl = document.getElementById("photo-overlay-scroll");
+          if (photoScrollEl) photoScrollEl.scrollTop = state.photoOverlay.savedScrollTop;
+        }
+        return;
+      }
 
       if (action === "toggle-free-meal-panel" && state.modal?.type === "pickMeal") {
         state.modal.freeExpanded = !state.modal.freeExpanded; render(); return;
@@ -4938,10 +5347,12 @@
       if (action === "open-photo-mode") {
         state.photoOverlay = {
           previewUrl: "",
+          photos: [],
           title: "",
           targetRecipeId: "",
           cameraActive: false,
           analyzing: false,
+          analysisStep: "",
           errorMsg: "",
           ingredients: [],
           ingredientDraft: ""
@@ -4951,34 +5362,70 @@
       }
       if (action === "photo-clear-image" && state.photoOverlay) {
         state.photoOverlay.previewUrl = "";
+        state.photoOverlay.photos = [];
         state.photoOverlay.errorMsg = "";
         render();
         return;
       }
-      if (action === "photo-analyze" && state.photoOverlay?.previewUrl) {
+      if (action === "photo-remove-thumb" && state.photoOverlay) {
+        const idx = Number(target.dataset.idx);
+        const list = Array.isArray(state.photoOverlay.photos) ? state.photoOverlay.photos : [];
+        if (!Number.isNaN(idx) && idx >= 0 && idx < list.length) {
+          list.splice(idx, 1);
+          state.photoOverlay.photos = list;
+          state.photoOverlay.previewUrl = list[0] || "";
+          render();
+        }
+        return;
+      }
+      if (action === "photo-analyze" && state.photoOverlay) {
+        const urls = Array.isArray(state.photoOverlay.photos) && state.photoOverlay.photos.length
+          ? state.photoOverlay.photos
+          : (state.photoOverlay.previewUrl ? [state.photoOverlay.previewUrl] : []);
+        if (!urls.length) return;
         state.photoOverlay.analyzing = true;
+        state.photoOverlay.analysisStep = "Initialisation de l'analyse...";
         state.photoOverlay.errorMsg = "";
         render();
         try {
-          const detected = await analyzePhotoForIngredients(state.photoOverlay.previewUrl);
+          const detected = await analyzeMultiplePhotosForIngredients(urls, (stepMsg) => {
+            if (state.photoOverlay) {
+              state.photoOverlay.analysisStep = stepMsg;
+              const stepTextEl = document.getElementById("photo-analysis-step-text");
+              if (stepTextEl) {
+                stepTextEl.textContent = stepMsg;
+              }
+            }
+          });
           if (!state.photoOverlay) return;
           const existingNames = new Set((state.photoOverlay.ingredients || []).map((i) => String(i.name || "").toLowerCase()));
           const merged = [...(state.photoOverlay.ingredients || [])];
+          let addedCount = 0;
           detected.forEach((item) => {
             const key = String(item.name || "").toLowerCase();
             if (key && !existingNames.has(key)) {
               existingNames.add(key);
               merged.push({ name: item.name, qtyText: "" });
+              addedCount += 1;
             }
           });
           state.photoOverlay.ingredients = merged;
-          showToast(`${detected.length} ingrédient(s) ajouté(s) à la liste.`);
+          if (detected.length === 0) {
+            state.photoOverlay.errorMsg = "Aucun ingrédient n'a été clairement reconnu sur les photos.";
+            showToast("Aucun ingrédient détecté.", "amber");
+          } else {
+            showToast(`${addedCount} ingrédient(s) ajouté(s) depuis ${urls.length} photo(s).`);
+          }
         } catch (err) {
           if (state.photoOverlay) {
-            state.photoOverlay.errorMsg = sanitizeErrorMessage(err?.message, "Analyse impossible, vérifiez la clé API ou ajoutez manuellement.");
+            const rawMsg = err?.message || String(err || "");
+            state.photoOverlay.errorMsg = rawMsg.trim() || "Erreur inconnue lors de l'analyse.";
           }
         } finally {
-          if (state.photoOverlay) state.photoOverlay.analyzing = false;
+          if (state.photoOverlay) {
+            state.photoOverlay.analyzing = false;
+            state.photoOverlay.analysisStep = "";
+          }
           render();
         }
         return;
@@ -5068,13 +5515,16 @@
         const videoEl = document.getElementById("photo-camera-video");
         if (videoEl && videoEl.videoWidth && videoEl.videoHeight) {
           const canvas = document.createElement("canvas");
-          const scale = Math.min(1, 900 / Math.max(videoEl.videoWidth, videoEl.videoHeight));
+          const scale = Math.min(1, 768 / Math.max(videoEl.videoWidth, videoEl.videoHeight));
           canvas.width = Math.round(videoEl.videoWidth * scale);
           canvas.height = Math.round(videoEl.videoHeight * scale);
           const ctx = canvas.getContext("2d");
           if (ctx) {
             ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-            state.photoOverlay.previewUrl = canvas.toDataURL("image/jpeg", 0.82);
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.75);
+            const nextPhotos = Array.isArray(state.photoOverlay.photos) ? [...state.photoOverlay.photos, dataUrl] : [dataUrl];
+            state.photoOverlay.photos = nextPhotos;
+            state.photoOverlay.previewUrl = nextPhotos[0] || "";
             state.photoOverlay.errorMsg = "";
           }
         }
@@ -5167,6 +5617,59 @@
         if ((state.modal.syncTab === "stats" || state.modal.syncTab === "households") && state.adminHouseholds.length === 0) fetchAdminHouseholds();
         render(); return;
       }
+      if (action === "admin-toggle-gemini-key-visibility" && state.modal?.type === "sync") {
+        state.modal.showGeminiKey = !state.modal.showGeminiKey;
+        render(); return;
+      }
+      if (action === "admin-save-gemini-key" && state.modal?.type === "sync") {
+        if (!canManageRecipes()) return;
+        const rawKey = document.getElementById("admin-gemini-key-input")?.value || "";
+        const cleanKey = cleanGeminiApiKeyValue(rawKey);
+        if (!cleanKey) {
+          showToast("Veuillez saisir une clé API Gemini valide.", "amber");
+          return;
+        }
+        try {
+          const encrypted = await encryptGeminiApiKey(cleanKey);
+          const sdk = await waitForFirebaseSdk();
+          if (fbDb && sdk) {
+            await sdk.setDoc(
+              sdk.doc(fbDb, "popote_global", "catalog"),
+              { geminiApiKeyEncrypted: encrypted, updatedAt: new Date().toISOString() },
+              { merge: true }
+            );
+          }
+          state.geminiApiKey = cleanKey;
+          state.modal.geminiKeyDraft = cleanKey;
+          persistConfig();
+          showToast("🔐 Clé API Gemini chiffrée et partagée avec tous les foyers !");
+          render();
+        } catch (err) {
+          showToast(sanitizeErrorMessage(err?.message, "Erreur lors du chiffrement ou de la sauvegarde."), "amber");
+        }
+        return;
+      }
+      if (action === "admin-clear-gemini-key" && state.modal?.type === "sync") {
+        if (!canManageRecipes()) return;
+        try {
+          const sdk = await waitForFirebaseSdk();
+          if (fbDb && sdk) {
+            await sdk.setDoc(
+              sdk.doc(fbDb, "popote_global", "catalog"),
+              { geminiApiKeyEncrypted: "", updatedAt: new Date().toISOString() },
+              { merge: true }
+            );
+          }
+          state.geminiApiKey = "";
+          state.modal.geminiKeyDraft = "";
+          persistConfig();
+          showToast("Clé API Gemini supprimée.");
+          render();
+        } catch (err) {
+          showToast(sanitizeErrorMessage(err?.message, "Impossible de supprimer la clé."), "amber");
+        }
+        return;
+      }
       if (action === "toggle-sync-pin-field" && state.modal?.type === "sync") {
         state.modal.showPinField = !state.modal.showPinField; render(); return;
       }
@@ -5248,38 +5751,31 @@
     });
 
     document.addEventListener("change", (e) => {
-      if (e.target.id === "photo-file-input" && e.target.files && e.target.files[0] && state.photoOverlay) {
-        const file = e.target.files[0];
-        const reader = new FileReader();
-        reader.onload = async () => {
-          const compressed = await compressDataUrlForRecipe(String(reader.result || ""));
+      if (e.target.id === "photo-file-input" && e.target.files && e.target.files.length > 0 && state.photoOverlay) {
+        const files = Array.from(e.target.files);
+        e.target.value = "";
+        stopPhotoCameraStream();
+        state.photoOverlay.errorMsg = "";
+        Promise.all(files.map((file) => new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = async () => {
+            const compressed = await compressDataUrlForRecipe(String(reader.result || ""));
+            resolve(compressed);
+          };
+          reader.onerror = () => resolve("");
+          reader.readAsDataURL(file);
+        }))).then((results) => {
           if (!state.photoOverlay) return;
-          state.photoOverlay.previewUrl = compressed;
-          if (!state.photoOverlay.title) {
-            state.photoOverlay.title = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+          const valid = results.filter(Boolean);
+          if (!valid.length) return;
+          const nextPhotos = Array.isArray(state.photoOverlay.photos) ? [...state.photoOverlay.photos, ...valid] : [...valid];
+          state.photoOverlay.photos = nextPhotos;
+          state.photoOverlay.previewUrl = nextPhotos[0] || "";
+          if (!state.photoOverlay.title && files[0]?.name) {
+            state.photoOverlay.title = files[0].name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
           }
-          state.photoOverlay.errorMsg = "";
-          state.photoOverlay.analyzing = true;
-          stopPhotoCameraStream();
           render();
-          try {
-            const detected = await analyzePhotoForIngredients(compressed);
-            if (!state.photoOverlay) return;
-            const existingNames = new Set((state.photoOverlay.ingredients || []).map((i) => String(i.name || "").toLowerCase()));
-            const merged = [...(state.photoOverlay.ingredients || [])];
-            detected.forEach((item) => {
-              const key = String(item.name || "").toLowerCase();
-              if (key && !existingNames.has(key)) {
-                existingNames.add(key);
-                merged.push({ name: item.name, qtyText: "" });
-              }
-            });
-            state.photoOverlay.ingredients = merged;
-          } catch {}
-          if (state.photoOverlay) state.photoOverlay.analyzing = false;
-          render();
-        };
-        reader.readAsDataURL(file);
+        });
         return;
       }
       if (e.target.id === "week-selector") {
@@ -5317,6 +5813,8 @@
         state.modal.householdDraft = e.target.value;
       } else if (e.target.id === "sync-household-pin-input" && state.modal?.type === "sync") {
         state.modal.pinDraft = e.target.value;
+      } else if (e.target.id === "admin-gemini-key-input" && state.modal?.type === "sync") {
+        state.modal.geminiKeyDraft = e.target.value;
       } else if (e.target.id === "photo-title-input" && state.photoOverlay) {
         state.photoOverlay.title = e.target.value;
       } else if (e.target.id === "photo-target-recipe" && state.photoOverlay) {
