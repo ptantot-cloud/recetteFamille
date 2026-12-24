@@ -5265,6 +5265,7 @@
       }
       if (action === "generate-shopping") {
         generateShoppingFromSelectedKeys();
+        state.shoppingMealSelectorExpanded = false;
         render(); return;
       }
       if (action === "quick-add-shop-btn") {
