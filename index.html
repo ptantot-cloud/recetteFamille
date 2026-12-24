@@ -2472,15 +2472,19 @@
       return merged;
     }
 
+    function persistLocalState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        recipes: state.recipes,
+        weeklyPlans: state.weeklyPlans,
+        shoppingList: state.shoppingList,
+        savedShoppingLists: state.savedShoppingLists || [],
+        favoriteRecipeIds: state.favoriteRecipeIds || []
+      }));
+    }
+
     async function persistRecipesCatalog() {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          recipes: state.recipes,
-          weeklyPlans: state.weeklyPlans,
-          shoppingList: state.shoppingList,
-          savedShoppingLists: state.savedShoppingLists || [],
-          favoriteRecipeIds: state.favoriteRecipeIds || []
-        }));
+        persistLocalState();
       } catch {}
 
       if (fbDb && !isApplyingRemoteSnapshot && window.__FB_SDK__) {
@@ -2494,13 +2498,7 @@
 
     async function persistState(pushRemote = true, options = {}) {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          recipes: state.recipes,
-          weeklyPlans: state.weeklyPlans,
-          shoppingList: state.shoppingList,
-          savedShoppingLists: state.savedShoppingLists || [],
-          favoriteRecipeIds: state.favoriteRecipeIds || []
-        }));
+        persistLocalState();
       } catch {}
 
       if (pushRemote && fbDb && !isApplyingRemoteSnapshot && window.__FB_SDK__) {
@@ -4112,6 +4110,36 @@
             </div>
           </div>
 
+          <div class="rounded-2xl border-2 border-sky-200 bg-sky-50/35 shadow-sm overflow-hidden">
+            <div class="px-4 py-2.5 bg-sky-100/75 border-b border-sky-200/80 flex items-center justify-between gap-2">
+              <div class="font-extrabold text-sm text-sky-950">${renderIcon("save", "mr-1 inline h-4 w-4")}Listes enregistrées hors connexion</div>
+              <span class="px-2 py-0.5 rounded-full bg-sky-700 text-white text-[11px] font-bold">${(state.savedShoppingLists || []).length}</span>
+            </div>
+            <div class="p-4 bg-white/90 space-y-3">
+              <p class="text-xs text-slate-600">Enregistrez une copie sur cet appareil pour la retrouver en magasin, même sans connexion.</p>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="saved-shopping-list-name" type="text" maxlength="60" placeholder="Nom de la liste (facultatif)" aria-label="Nom de la liste enregistrée" class="flex-1 min-w-0 h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" />
+                <button type="button" data-action="save-shopping-list" ${totalItems ? "" : "disabled"} class="h-10 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-bold inline-flex items-center justify-center gap-2">${renderIcon("save", "h-4 w-4")}Enregistrer la liste actuelle</button>
+              </div>
+              ${(state.savedShoppingLists || []).length ? `
+                <div class="space-y-2 pt-1">
+                  ${(state.savedShoppingLists || []).map((savedList) => `
+                    <div class="rounded-xl border border-sky-100 bg-sky-50/60 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="font-bold text-sm text-slate-800 truncate">${escapeHtml(savedList.name || "Liste enregistrée")}</div>
+                        <div class="text-xs text-slate-500">${(Array.isArray(savedList.items) ? savedList.items.length : 0)} article(s)${savedList.savedAt ? ` · ${new Date(savedList.savedAt).toLocaleDateString("fr-FR")}` : ""}</div>
+                      </div>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <button type="button" data-action="open-saved-shopping-list" data-id="${escapeHtml(savedList.id || "")}" class="h-9 px-3 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold inline-flex items-center gap-1.5">${renderIcon("cart", "h-4 w-4")}Mode Magasin</button>
+                        <button type="button" data-action="delete-saved-shopping-list" data-id="${escapeHtml(savedList.id || "")}" title="Supprimer cette liste enregistrée" aria-label="Supprimer ${escapeHtml(savedList.name || "la liste enregistrée")}" class="h-9 w-9 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 flex items-center justify-center">${renderIcon("delete-forever", "h-4 w-4")}</button>
+                      </div>
+                    </div>
+                  `).join("")}
+                </div>
+              ` : `<p class="text-xs text-slate-400 text-center py-2">Aucune liste enregistrée sur cet appareil.</p>`}
+            </div>
+          </div>
+
           <div class="rounded-2xl border-2 border-emerald-200 bg-emerald-50/25 shadow-sm overflow-hidden">
             <div class="px-4 py-2.5 bg-emerald-100/75 border-b border-emerald-200/80 font-extrabold text-sm text-emerald-950">${renderIcon("shopping_basket", "mr-1 inline h-4 w-4")}Liste de courses <span class="shopping-item-count">(${totalItems})</span></div>
             <div class="p-4 bg-white/90 space-y-4">
@@ -5046,11 +5074,15 @@
     function renderStoreOverlay() {
       if (!state.storeOverlay) return "";
       const { keepScreenAwake, wakeLockBadgeText } = state.storeOverlay;
-      const total = state.shoppingList.length;
-      const remaining = state.shoppingList.filter((i) => !i.checked).length;
+      const savedList = state.storeOverlay.listId
+        ? (state.savedShoppingLists || []).find((list) => list.id === state.storeOverlay.listId)
+        : null;
+      const shoppingList = state.storeOverlay.listId ? (savedList?.items || []) : state.shoppingList;
+      const total = shoppingList.length;
+      const remaining = shoppingList.filter((i) => !i.checked).length;
       const grouped = {};
       AISLE_ORDER.forEach((a) => { grouped[a] = []; });
-      state.shoppingList.forEach((item) => {
+      shoppingList.forEach((item) => {
         const computedAisle = guessAisle(item.name);
         const a = grouped[computedAisle] ? computedAisle : (grouped[item.aisle] ? item.aisle : "Fruits & Légumes");
         grouped[a].push(item);
@@ -5063,7 +5095,7 @@
             <div class="flex items-center gap-2.5">
               <button type="button" data-action="close-store-mode" title="Fermer le mode magasin" aria-label="Fermer le mode magasin" class="h-9 w-9 rounded-xl bg-white/20 text-white flex items-center justify-center transition hover:bg-white/30">${renderIcon("close")}</button>
               <div>
-                <h2 class="font-extrabold text-sm sm:text-base leading-tight">${renderIcon("cart", "mr-1 inline h-4 w-4")}Mode Magasin</h2>
+                <h2 class="font-extrabold text-sm sm:text-base leading-tight">${renderIcon("cart", "mr-1 inline h-4 w-4")}Mode Magasin${savedList ? ` · ${escapeHtml(savedList.name || "Liste enregistrée")}` : ""}</h2>
                 <p class="shopping-item-count text-[11px] text-indigo-100">${remaining} article(s) restant(s) sur ${total}</p>
               </div>
             </div>
@@ -5790,8 +5822,57 @@
         showToast(`« ${parsed.name} » ajouté à la liste.`);
         render(); return;
       }
+      if (action === "save-shopping-list") {
+        if (!state.shoppingList.length) {
+          showToast("La liste actuelle est vide.", "amber");
+          return;
+        }
+        const name = document.getElementById("saved-shopping-list-name")?.value?.trim()
+          || `Courses du ${new Date().toLocaleDateString("fr-FR")}`;
+        const savedList = {
+          id: `saved-shop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          name,
+          savedAt: new Date().toISOString(),
+          items: JSON.parse(JSON.stringify(state.shoppingList))
+        };
+        const previousSavedLists = state.savedShoppingLists || [];
+        state.savedShoppingLists = [...(state.savedShoppingLists || []), savedList];
+        try {
+          persistLocalState();
+        } catch {
+          state.savedShoppingLists = previousSavedLists;
+          showToast("Impossible d’enregistrer la liste sur cet appareil (espace de stockage indisponible).", "amber");
+          return;
+        }
+        await persistState(true);
+        showToast(`« ${name} » enregistrée sur cet appareil.`);
+        render(); return;
+      }
+      if (action === "open-saved-shopping-list") {
+        const savedList = (state.savedShoppingLists || []).find((list) => list.id === target.dataset.id);
+        if (!savedList) {
+          showToast("Cette liste enregistrée est introuvable.", "amber");
+          return;
+        }
+        state.storeOverlay = { keepScreenAwake: true, listId: savedList.id };
+        trackUsageEvent("store_open");
+        acquireScreenWakeLock(false);
+        render(); return;
+      }
+      if (action === "delete-saved-shopping-list") {
+        state.savedShoppingLists = (state.savedShoppingLists || []).filter((list) => list.id !== target.dataset.id);
+        await persistState(true);
+        showToast("Liste enregistrée supprimée.");
+        render(); return;
+      }
       if (action === "toggle-shop-item") {
-        const item = state.shoppingList.find((entry) => entry.id === target.dataset.id);
+        const activeSavedList = state.storeOverlay?.listId
+          ? (state.savedShoppingLists || []).find((list) => list.id === state.storeOverlay.listId)
+          : null;
+        const activeShoppingList = state.storeOverlay?.listId
+          ? (Array.isArray(activeSavedList?.items) ? activeSavedList.items : [])
+          : state.shoppingList;
+        const item = activeShoppingList.find((entry) => entry.id === target.dataset.id);
         if (item) {
           item.checked = !item.checked;
           await persistState(true);
