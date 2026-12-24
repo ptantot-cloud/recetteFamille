@@ -4236,41 +4236,30 @@
                           ${state.adminHouseholds.map((h) => {
                         const isPinRevealed = (state.adminRevealedPinCodes || []).includes(h.code);
                         const isEditingPin = state.adminEditingPinCode === h.code;
-                        const isConfirmDel = state.confirmDeleteHousehold === h.code;
                         const hShare = `${window.location.origin}${window.location.pathname}?foyer=${encodeURIComponent(h.code)}`;
                         return `
                           <article class="rounded-xl border border-slate-200 bg-white p-3">
-                            <div class="flex items-start gap-3">
+                            <div class="flex items-start justify-between gap-3">
                               <div class="min-w-0 flex-1 space-y-1.5">
-                                <div class="flex flex-wrap items-center gap-1.5">
+                                <div class="flex min-w-0 items-center gap-1.5">
                                   ${h.code === ADMIN_HOUSEHOLD_CODE ? `<svg class="h-4 w-4 shrink-0 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 8 5 4 5-7 5 7 5-4-2 12H4L2 8Z"/><path d="M4 20h16"/></svg>` : ""}
-                                  <span class="font-semibold text-sm text-slate-800 break-all">${escapeHtml(h.code)}</span>
-                                  ${h.hasPin ? `
-                                    <button type="button" data-action="admin-toggle-pin-reveal" data-code="${escapeHtml(h.code)}" title="${isPinRevealed ? "Masquer le PIN" : "Afficher le PIN"}" aria-label="${isPinRevealed ? "Masquer le PIN" : "Afficher le PIN"}" class="inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition">
-                                      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="8.5" r="3.5"/><path d="m10 11 10 10m-4-4 2-2m-5-1 2-2"/></svg>
-                                    </button>
-                                    ${isPinRevealed ? `<span class="font-mono text-xs font-medium text-slate-600">${escapeHtml(h.pin)}</span>` : ""}
-                                  ` : `<span class="text-[11px] text-slate-400">Sans PIN</span>`}
+                                  <span class="min-w-0 truncate font-semibold text-sm text-slate-800">${escapeHtml(h.code)}</span>
                                 </div>
-                                <div class="text-xs text-slate-500">${h.plansCount} repas <span class="mx-1 text-slate-300">·</span> ${h.favCount} favoris <span class="mx-1 text-slate-300">·</span> ${h.shoppingCount} articles</div>
+                                <div class="text-xs text-slate-500">${h.plansCount} repas <span class="mx-1 text-slate-300">·</span> ${h.favCount} favoris <span class="mx-1 text-slate-300">·</span> ${h.shoppingCount} articles <span class="mx-1 text-slate-300">·</span> ${h.hasPin ? `PIN : <span class="font-mono">${isPinRevealed ? escapeHtml(h.pin) : "••••"}</span>` : "Sans PIN"}</div>
                               </div>
-                              <div class="flex shrink-0 flex-col items-center gap-1">
+                              <div class="flex shrink-0 items-center gap-1">
                                 <button type="button" data-action="copy-share-link" data-url="${escapeHtml(hShare)}" title="Copier le lien du foyer" aria-label="Copier le lien du foyer" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition">
                                   <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 2.93l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 21.07l1.71-1.71"/></svg>
                                 </button>
+                                ${h.hasPin ? `<button type="button" data-action="admin-toggle-pin-reveal" data-code="${escapeHtml(h.code)}" title="${isPinRevealed ? "Masquer le PIN" : "Afficher le PIN"}" aria-label="${isPinRevealed ? "Masquer le PIN" : "Afficher le PIN"}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition">
+                                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="8.5" r="3.5"/><path d="m10 11 10 10m-4-4 2-2m-5-1 2-2"/></svg>
+                                </button>` : ""}
                                 <button type="button" data-action="admin-toggle-edit-pin" data-code="${escapeHtml(h.code)}" title="${isEditingPin ? "Annuler la modification du PIN" : "Modifier le PIN"}" aria-label="${isEditingPin ? "Annuler la modification du PIN" : "Modifier le PIN"}" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition">
                                   ${isEditingPin ? `<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>` : `<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 4 4 4L8 20l-5 1 1-5L16 4Z"/><path d="m14 6 4 4"/></svg>`}
                                 </button>
-                                ${h.code !== ADMIN_HOUSEHOLD_CODE ? (isConfirmDel ? `
-                                  <button type="button" data-action="admin-confirm-delete-household" data-code="${escapeHtml(h.code)}" title="Confirmer la suppression" aria-label="Confirmer la suppression" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50 transition">
-                                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-                                  </button>
-                                  <button type="button" data-action="admin-cancel-delete-household" title="Annuler la suppression" aria-label="Annuler la suppression" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition">
-                                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>
-                                  </button>
-                                ` : `<button type="button" data-action="admin-ask-delete-household" data-code="${escapeHtml(h.code)}" title="Supprimer le foyer" aria-label="Supprimer le foyer" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition">
+                                ${h.code !== ADMIN_HOUSEHOLD_CODE ? `<button type="button" data-action="admin-ask-delete-household" data-code="${escapeHtml(h.code)}" title="Supprimer le foyer" aria-label="Supprimer le foyer" class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition">
                                   <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2m3 0-1 14H6L5 6"/><path d="M10 11v5m4-5v5"/></svg>
-                                </button>`) : ""}
+                                </button>` : ""}
                               </div>
                             </div>
                             ${isEditingPin ? `
@@ -5007,6 +4996,28 @@
       return `<div class="no-print fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl ${bg} text-white text-xs sm:text-sm font-bold shadow-xl animate-fade max-w-[92vw] text-center">${escapeHtml(state.toast.message)}</div>`;
     }
 
+    function renderAdminDeleteHouseholdConfirmation() {
+      const code = state.confirmDeleteHousehold;
+      if (!code) return "";
+      return `
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <section role="alertdialog" aria-modal="true" aria-labelledby="admin-delete-household-title" aria-describedby="admin-delete-household-message" class="w-full max-w-md rounded-2xl border border-rose-100 bg-white p-5 shadow-2xl">
+            <div class="flex items-start gap-3">
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-100 text-xl text-rose-700" aria-hidden="true">!</div>
+              <div class="min-w-0">
+                <h3 id="admin-delete-household-title" class="font-extrabold text-lg text-slate-900">Supprimer ce foyer ?</h3>
+                <p id="admin-delete-household-message" class="mt-2 text-sm leading-relaxed text-slate-600">Le foyer « <strong class="break-all text-slate-900">${escapeHtml(code)}</strong> » et ses données seront supprimés définitivement. Cette action est irréversible.</p>
+              </div>
+            </div>
+            <div class="mt-5 flex justify-end gap-2">
+              <button type="button" data-action="admin-cancel-delete-household" class="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-200">Annuler</button>
+              <button type="button" data-action="admin-confirm-delete-household" data-code="${escapeHtml(code)}" class="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-rose-700">Supprimer le foyer</button>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
     function render() {
       const appEl = document.getElementById("app");
       if (!appEl) return;
@@ -5030,6 +5041,7 @@
         ${renderHeader()}
         <main class="flex-1 pb-8">${bodyView}</main>
         ${renderModal()}
+        ${renderAdminDeleteHouseholdConfirmation()}
         ${renderCookOverlay()}
         ${renderStoreOverlay()}
         ${renderPhotoOverlay()}
