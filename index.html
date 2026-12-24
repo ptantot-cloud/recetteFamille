@@ -4266,7 +4266,7 @@
             <div class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-indigo-100">
               <div class="px-4 py-3 sm:px-5 sm:py-4 border-b border-slate-100 space-y-1">
                 <div class="flex items-center justify-between gap-2">
-                  <h3 class="font-extrabold text-base sm:text-lg text-slate-900 truncate">${DAYS[dayIndex]} · ${slotObj.icon} ${slotObj.label}</h3>
+                  <h3 class="font-extrabold text-base sm:text-lg text-slate-900 truncate">${DAYS[dayIndex]} · ${slotObj.label}</h3>
                   <div class="flex items-center gap-2 shrink-0">
                     <div class="flex items-center gap-1.5">
                       <label for="pick-meal-guests" class="hidden sm:inline text-xs font-bold text-slate-500">Convives :</label>
@@ -4294,9 +4294,9 @@
                           </button>
                         `).join("")}
                       </div>
-                      <div class="flex gap-2">
-                        <input id="free-meal-text-input" type="text" value="${escapeHtml(freeText)}" placeholder="Ou saisir un repas libre..." class="flex-1 h-10 rounded-xl border border-indigo-200 px-3 text-sm focus:outline-none focus:border-indigo-500" />
-                        <button type="button" data-action="assign-custom-free-meal" class="h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs font-bold">Valider</button>
+                      <div class="flex min-w-0 gap-2">
+                        <input id="free-meal-text-input" type="text" value="${escapeHtml(freeText)}" placeholder="Ou saisir un repas libre..." class="flex-1 min-w-0 h-10 rounded-xl border border-indigo-200 px-3 text-sm focus:outline-none focus:border-indigo-500" />
+                        <button type="button" data-action="assign-custom-free-meal" title="Valider le repas libre" aria-label="Valider le repas libre" class="h-10 w-10 shrink-0 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white flex items-center justify-center">${renderIcon("check", "h-5 w-5")}</button>
                       </div>
                     </div>
                   ` : ""}
