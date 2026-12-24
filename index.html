@@ -3758,7 +3758,7 @@
                           <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" loading="lazy" onerror="this.src='https://placehold.co/600x360/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
                           <span class="absolute top-1 left-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-950/60 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${renderMealIcon(slot.icon, "h-3 w-3")} ${slot.label}</span>
                           <span title="Cuisinée ou programmée ${cookCounts[rec.id] || 0} fois récemment" class="absolute bottom-1 left-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-900/55 text-white border-white/25 inline-flex items-center justify-center gap-1">
-                            ${renderRabbitHatIcon("h-4 w-4 shrink-0 text-indigo-300")}
+                            ${renderIcon("chef", "h-4 w-4 shrink-0 text-indigo-300")}
                             <span>${cookCounts[rec.id] || 0}×</span>
                           </span>
                           <span class="absolute bottom-1 right-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-900/55 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${renderIcon("timer", "h-3 w-3")} ${rec.prepTime || 30}m</span>
