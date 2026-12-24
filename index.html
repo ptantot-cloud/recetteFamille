@@ -4088,7 +4088,7 @@
 
           <div class="rounded-2xl border-2 border-indigo-200 bg-indigo-50/35 shadow-sm overflow-hidden">
             <div class="px-4 py-2.5 bg-indigo-100/75 border-b border-indigo-200/80 flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2 font-extrabold text-sm text-indigo-950">${renderIcon("restaurant")}<span>Choix des menus</span><span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold">${state.selectedShoppingMealKeys.size}</span></div>
+              <div class="flex items-center gap-2 font-extrabold text-sm text-indigo-950">${renderIcon("restaurant")}<span>Choix des menus</span></div>
               <button type="button" data-action="toggle-shopping-meal-picker" aria-expanded="${!state.shoppingMealPickerCollapsed}" class="h-8 px-3 rounded-lg bg-white/80 hover:bg-white border border-indigo-200 text-indigo-800 text-xs font-bold inline-flex items-center gap-1.5">${state.shoppingMealPickerCollapsed ? "Modifier" : "Réduire"}${renderIcon(state.shoppingMealPickerCollapsed ? "chevron-down" : "chevron-up", "h-4 w-4")}</button>
             </div>
             <div class="p-4 bg-white/90 space-y-4 ${state.shoppingMealPickerCollapsed ? "hidden" : ""}">
@@ -4115,7 +4115,7 @@
           </div>
 
           <div class="rounded-2xl border-2 border-indigo-200 bg-indigo-50/35 shadow-sm overflow-hidden">
-            <div class="px-4 py-2.5 bg-indigo-100/75 border-b border-indigo-200/80 font-extrabold text-sm text-indigo-950">${renderIcon("shopping_basket", "mr-1 inline h-4 w-4")}Liste de courses <span class="shopping-item-count">(${totalItems})</span></div>
+            <div class="px-4 py-2.5 bg-indigo-100/75 border-b border-indigo-200/80 font-extrabold text-sm text-indigo-950">${renderIcon("shopping_basket", "mr-1 inline h-4 w-4")}Liste de courses</div>
             <div class="p-4 bg-white/90 space-y-4">
               <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 flex flex-col gap-2">
                 <div class="flex items-center gap-2">
