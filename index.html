@@ -3447,10 +3447,10 @@
     }
 
     const APP_THEMES = Object.freeze({
-      popote: { label: "Popote", metaColor: "#7e2bb4", swatch: "#a855f7" },
-      ocean: { label: "Océan", metaColor: "#0369a1", swatch: "#0ea5e9" },
-      forest: { label: "Forêt", metaColor: "#15803d", swatch: "#22c55e" },
-      sunset: { label: "Soleil", metaColor: "#c2410c", swatch: "#f97316" }
+      popote: { label: "Popote", metaColor: "#7e2bb4", swatch: "#a855f7", icon: "./icons/icon-192.png" },
+      ocean: { label: "Océan", metaColor: "#0369a1", swatch: "#0ea5e9", icon: "./icons/icon-192-ocean.png" },
+      forest: { label: "Forêt", metaColor: "#15803d", swatch: "#22c55e", icon: "./icons/icon-192-forest.png" },
+      sunset: { label: "Soleil", metaColor: "#c2410c", swatch: "#f97316", icon: "./icons/icon-192-sunset.png" }
     });
     const APP_ICON_STYLES = Object.freeze({
       rounded: { label: "Arrondi", fontClass: "material-symbols-rounded" },
@@ -3469,6 +3469,7 @@
       document.body.dataset.theme = theme;
       document.body.dataset.iconStyle = iconStyle;
       document.querySelector('meta[name="theme-color"]')?.setAttribute("content", APP_THEMES[theme].metaColor);
+      document.getElementById("app-logo")?.setAttribute("src", APP_THEMES[theme].icon);
     }
     const APP_ICON_SIZES = {
       mainBar: "h-5 w-5"
@@ -3570,11 +3571,11 @@
     function renderRabbitHatIcon(className = "h-4 w-4") {
       return `<svg class="${className}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
         <path d="M9 14h14v12H9z" fill="currentColor" />
-        <path d="M12.5 14c-2.2-4.7-1.6-10 0-10.2 2.2-.3 3.4 5.7 3.6 9.2M19.5 14c2.2-4.7 1.6-10 0-10.2-2.2-.3-3.4 5.7-3.6 9.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="#fff" />
-        <path d="M11 20a5 5 0 0 1 10 0v3H11z" fill="#fff" stroke="currentColor" stroke-width="1.6" />
-        <circle cx="14.5" cy="19" r=".65" fill="currentColor" />
-        <circle cx="17.5" cy="19" r=".65" fill="currentColor" />
-        <path d="M13 26h6" stroke="#fff" stroke-width="1.8" stroke-linecap="round" />
+        <path d="M12.5 14c-2.2-4.7-1.6-10 0-10.2 2.2-.3 3.4 5.7 3.6 9.2M19.5 14c2.2-4.7 1.6-10 0-10.2-2.2-.3-3.4 5.7-3.6 9.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="var(--app-highlight-100)" />
+        <path d="M11 20a5 5 0 0 1 10 0v3H11z" fill="var(--app-highlight-100)" stroke="currentColor" stroke-width="1.6" />
+        <circle cx="14.5" cy="19" r=".65" fill="var(--app-accent-700)" />
+        <circle cx="17.5" cy="19" r=".65" fill="var(--app-accent-700)" />
+        <path d="M13 26h6" stroke="var(--app-highlight-700)" stroke-width="1.8" stroke-linecap="round" />
         <path d="M5 26h22l-2 3H7z" fill="currentColor" />
       </svg>`;
     }
@@ -3614,11 +3615,11 @@
             <div class="flex items-center gap-2 sm:gap-3 lg:gap-5 min-w-0 flex-1 overflow-x-auto no-scrollbar">
               <div class="flex items-center gap-2 shrink-0">
                 <div class="flex items-center gap-1.5">
-                  <img src="./icons/icon-192.png" alt="" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl shadow-sm" />
+                  <img id="app-logo" src="${APP_THEMES[normalizeHouseholdTheme(state.householdTheme)].icon}" alt="" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl shadow-sm" />
                   <span class="font-extrabold text-xs sm:text-sm tracking-tight leading-none whitespace-nowrap">Popote</span>
                 </div>
               </div>
-              <nav role="tablist" class="flex items-center p-1 rounded-xl sm:rounded-2xl bg-slate-100/90 border border-slate-200/70 gap-1 shrink-0">
+              <nav role="tablist" class="flex items-center p-1 rounded-xl sm:rounded-2xl bg-indigo-50/70 border border-indigo-200/70 gap-1 shrink-0">
                 ${tabs.map((t) => {
                   const active = state.activeTab === t.id;
                   return `
@@ -3682,11 +3683,11 @@
               <span class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1">${renderIcon("restaurant")} ${plannedCount}/14</span>
               <button type="button" data-action="print-week-menu" title="Télécharger le PDF de la semaine" aria-label="Télécharger le PDF de la semaine" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 shadow-xs flex items-center justify-center transition">${renderIcon("printer", "h-4 w-4")}</button>
               ${!isCurrentWeek ? `<button type="button" data-action="today-week" title="Revenir à la semaine en cours" aria-label="Revenir à la semaine en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 shadow-xs flex items-center justify-center transition">${renderIcon("calendar-check", "h-4 w-4")}</button>` : `<button type="button" data-action="scroll-to-today" title="Aller au jour en cours" aria-label="Aller au jour en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100 hover:bg-indigo-200 border border-indigo-200 text-indigo-700 flex items-center justify-center active:scale-95 transition">${renderIcon("calendar-check", "h-4 w-4")}</button>`}
-              <button type="button" data-action="autofill-dinners" title="Compléter automatiquement les repas du soir" aria-label="Compléter automatiquement les repas du soir" class="h-9 px-2.5 sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
-                <span class="h-6 w-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">${renderIcon("magic-wand", "h-6 w-6 magic-wand-filled")}</span><span class="${isLandscape ? "inline" : "hidden sm:inline"}">Soirs</span>
+              <button type="button" data-action="autofill-dinners" title="Compléter automatiquement les repas du soir" aria-label="Compléter automatiquement les repas du soir" class="h-9 px-2.5 sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 border border-indigo-700 text-white text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
+                ${renderIcon("magic-wand", "h-6 w-6 magic-wand-filled shrink-0")}<span class="${isLandscape ? "inline" : "hidden sm:inline"}">Soirs</span>
               </button>
-              <button type="button" data-action="autofill-all" title="Compléter automatiquement tous les repas (midis et soirs)" aria-label="Compléter automatiquement tous les repas, midis et soirs" class="h-9 px-2.5 sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-white hover:bg-violet-50 border border-violet-200 text-violet-800 text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
-                <span class="h-6 w-6 rounded-lg bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">${renderRabbitHatIcon("h-6 w-6")}</span><span class="${isLandscape ? "inline" : "hidden sm:inline"}">Tous les repas</span>
+              <button type="button" data-action="autofill-all" title="Compléter automatiquement tous les repas (midis et soirs)" aria-label="Compléter automatiquement tous les repas, midis et soirs" class="h-9 px-2.5 sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-violet-600 hover:bg-violet-700 border border-violet-700 text-white text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
+                ${renderRabbitHatIcon("h-6 w-6 shrink-0")}<span class="${isLandscape ? "inline" : "hidden sm:inline"}">Tous les repas</span>
               </button>
             </div>
           </div>

@@ -1,8 +1,11 @@
-const CACHE_NAME = "popote-app-shell-v3";
+const CACHE_NAME = "popote-app-shell-v4";
 const APP_SHELL = [
   "./index.html",
   "./manifest.json",
   "./icons/icon-192.png",
+  "./icons/icon-192-ocean.png",
+  "./icons/icon-192-forest.png",
+  "./icons/icon-192-sunset.png",
   "./icons/icon-512.png"
 ];
 
