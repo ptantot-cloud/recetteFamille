@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Popote — Planning Familial</title>
-  <meta name="theme-color" content="#4f46e5" />
+  <meta name="theme-color" content="#7e2bb4" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Popote" />
   <link rel="manifest" href="./manifest.json" />
@@ -36,6 +36,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
   <style>
     body { font-family: "Inter", system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -61,9 +62,187 @@
     button { cursor: pointer; }
     button:disabled { cursor: not-allowed; }
     button:focus-visible {
-      outline: 2px solid #6366f1 !important;
+      outline: 2px solid var(--app-accent-500, #9333ea) !important;
       outline-offset: 2px !important;
     }
+
+    .material-symbols-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: normal;
+      font-style: normal;
+      line-height: 1;
+      white-space: nowrap;
+      direction: ltr;
+      font-feature-settings: "liga";
+      -webkit-font-feature-settings: "liga";
+      -webkit-font-smoothing: antialiased;
+      font-size: 1.25rem;
+      font-variation-settings: "FILL" 0, "wght" 500, "GRAD" 0, "opsz" 24;
+    }
+    .material-symbols-icon.material-symbols-outlined { font-family: "Material Symbols Outlined"; }
+    .material-symbols-icon.material-symbols-rounded { font-family: "Material Symbols Rounded"; }
+    .material-symbols-icon.material-symbols-sharp { font-family: "Material Symbols Sharp"; }
+    .material-symbols-icon.h-3.w-3 { font-size: 0.75rem; }
+    .material-symbols-icon.h-3\.5.w-3\.5 { font-size: 0.875rem; }
+    .material-symbols-icon.h-4.w-4 { font-size: 1rem; }
+    .material-symbols-icon.h-5.w-5 { font-size: 1.25rem; }
+    .material-symbols-icon.h-8.w-8 { font-size: 2rem; }
+    .material-symbols-icon.h-10.w-10 { font-size: 2.5rem; }
+    .material-symbols-icon.h-20.w-20 { font-size: 5rem; }
+    .material-symbols-icon.h-12.w-12 { font-size: 3rem; }
+
+    body[data-theme="popote"] {
+      --app-accent-50: #fbf5ff; --app-accent-100: #f3e8ff; --app-accent-200: #e9d5ff;
+      --app-accent-300: #d8b4fe; --app-accent-400: #c084fc; --app-accent-500: #a855f7;
+      --app-accent-600: #9333ea; --app-accent-700: #7e22ce; --app-accent-800: #6b21a8;
+      --app-accent-900: #581c87; --app-accent-950: #3b0764; --app-accent-meta: #7e2bb4;
+      --app-highlight-50: #fdf4ff; --app-highlight-100: #fae8ff; --app-highlight-200: #f5d0fe;
+      --app-highlight-300: #f0abfc; --app-highlight-400: #e879f9; --app-highlight-500: #d946ef;
+      --app-highlight-600: #c026d3; --app-highlight-700: #a21caf; --app-highlight-800: #86198f;
+      --app-highlight-900: #701a75; --app-highlight-950: #4a044e;
+    }
+    body[data-theme="ocean"] {
+      --app-accent-50: #f0f9ff; --app-accent-100: #e0f2fe; --app-accent-200: #bae6fd;
+      --app-accent-300: #7dd3fc; --app-accent-400: #38bdf8; --app-accent-500: #0ea5e9;
+      --app-accent-600: #0284c7; --app-accent-700: #0369a1; --app-accent-800: #075985;
+      --app-accent-900: #0c4a6e; --app-accent-950: #082f49; --app-accent-meta: #0369a1;
+      --app-highlight-50: #ecfeff; --app-highlight-100: #cffafe; --app-highlight-200: #a5f3fc;
+      --app-highlight-300: #67e8f9; --app-highlight-400: #22d3ee; --app-highlight-500: #06b6d4;
+      --app-highlight-600: #0891b2; --app-highlight-700: #0e7490; --app-highlight-800: #155e75;
+      --app-highlight-900: #164e63; --app-highlight-950: #083344;
+    }
+    body[data-theme="forest"] {
+      --app-accent-50: #f0fdf4; --app-accent-100: #dcfce7; --app-accent-200: #bbf7d0;
+      --app-accent-300: #86efac; --app-accent-400: #4ade80; --app-accent-500: #22c55e;
+      --app-accent-600: #16a34a; --app-accent-700: #15803d; --app-accent-800: #166534;
+      --app-accent-900: #14532d; --app-accent-950: #052e16; --app-accent-meta: #15803d;
+      --app-highlight-50: #f7fee7; --app-highlight-100: #ecfccb; --app-highlight-200: #d9f99d;
+      --app-highlight-300: #bef264; --app-highlight-400: #a3e635; --app-highlight-500: #84cc16;
+      --app-highlight-600: #65a30d; --app-highlight-700: #4d7c0f; --app-highlight-800: #3f6212;
+      --app-highlight-900: #365314; --app-highlight-950: #1a2e05;
+    }
+    body[data-theme="sunset"] {
+      --app-accent-50: #fff7ed; --app-accent-100: #ffedd5; --app-accent-200: #fed7aa;
+      --app-accent-300: #fdba74; --app-accent-400: #fb923c; --app-accent-500: #f97316;
+      --app-accent-600: #ea580c; --app-accent-700: #c2410c; --app-accent-800: #9a3412;
+      --app-accent-900: #7c2d12; --app-accent-950: #431407; --app-accent-meta: #c2410c;
+      --app-highlight-50: #fffbeb; --app-highlight-100: #fef3c7; --app-highlight-200: #fde68a;
+      --app-highlight-300: #fcd34d; --app-highlight-400: #fbbf24; --app-highlight-500: #f59e0b;
+      --app-highlight-600: #d97706; --app-highlight-700: #b45309; --app-highlight-800: #92400e;
+      --app-highlight-900: #78350f; --app-highlight-950: #451a03;
+    }
+    body[data-theme] :is(.bg-indigo-50, .bg-indigo-100, .bg-indigo-200, .bg-indigo-300, .bg-indigo-400, .bg-indigo-500, .bg-indigo-600, .bg-indigo-700, .bg-indigo-800, .bg-indigo-900, .bg-indigo-950) { background-color: var(--app-accent-color) !important; }
+    body[data-theme] .bg-indigo-50 { --app-accent-color: var(--app-accent-50); }
+    body[data-theme] .bg-indigo-100 { --app-accent-color: var(--app-accent-100); }
+    body[data-theme] .bg-indigo-200 { --app-accent-color: var(--app-accent-200); }
+    body[data-theme] .bg-indigo-300 { --app-accent-color: var(--app-accent-300); }
+    body[data-theme] .bg-indigo-400 { --app-accent-color: var(--app-accent-400); }
+    body[data-theme] .bg-indigo-500 { --app-accent-color: var(--app-accent-500); }
+    body[data-theme] .bg-indigo-600 { --app-accent-color: var(--app-accent-600); }
+    body[data-theme] .bg-indigo-700 { --app-accent-color: var(--app-accent-700); }
+    body[data-theme] .bg-indigo-800 { --app-accent-color: var(--app-accent-800); }
+    body[data-theme] .bg-indigo-900 { --app-accent-color: var(--app-accent-900); }
+    body[data-theme] .bg-indigo-950 { --app-accent-color: var(--app-accent-950); }
+    body[data-theme] :is(.text-indigo-50, .text-indigo-100, .text-indigo-200, .text-indigo-300, .text-indigo-400, .text-indigo-500, .text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900, .text-indigo-950) { color: var(--app-accent-color) !important; }
+    body[data-theme] .text-indigo-50 { --app-accent-color: var(--app-accent-50); }
+    body[data-theme] .text-indigo-100 { --app-accent-color: var(--app-accent-100); }
+    body[data-theme] .text-indigo-200 { --app-accent-color: var(--app-accent-200); }
+    body[data-theme] .text-indigo-300 { --app-accent-color: var(--app-accent-300); }
+    body[data-theme] .text-indigo-400 { --app-accent-color: var(--app-accent-400); }
+    body[data-theme] .text-indigo-500 { --app-accent-color: var(--app-accent-500); }
+    body[data-theme] .text-indigo-600 { --app-accent-color: var(--app-accent-600); }
+    body[data-theme] .text-indigo-700 { --app-accent-color: var(--app-accent-700); }
+    body[data-theme] .text-indigo-800 { --app-accent-color: var(--app-accent-800); }
+    body[data-theme] .text-indigo-900 { --app-accent-color: var(--app-accent-900); }
+    body[data-theme] .text-indigo-950 { --app-accent-color: var(--app-accent-950); }
+    body[data-theme] :is(.border-indigo-50, .border-indigo-100, .border-indigo-200, .border-indigo-300, .border-indigo-400, .border-indigo-500, .border-indigo-600, .border-indigo-700, .border-indigo-800, .border-indigo-900, .border-indigo-950) { border-color: var(--app-accent-color) !important; }
+    body[data-theme] .border-indigo-50 { --app-accent-color: var(--app-accent-50); }
+    body[data-theme] .border-indigo-100 { --app-accent-color: var(--app-accent-100); }
+    body[data-theme] .border-indigo-200 { --app-accent-color: var(--app-accent-200); }
+    body[data-theme] .border-indigo-300 { --app-accent-color: var(--app-accent-300); }
+    body[data-theme] .border-indigo-400 { --app-accent-color: var(--app-accent-400); }
+    body[data-theme] .border-indigo-500 { --app-accent-color: var(--app-accent-500); }
+    body[data-theme] .border-indigo-600 { --app-accent-color: var(--app-accent-600); }
+    body[data-theme] .border-indigo-700 { --app-accent-color: var(--app-accent-700); }
+    body[data-theme] .border-indigo-800 { --app-accent-color: var(--app-accent-800); }
+    body[data-theme] .border-indigo-900 { --app-accent-color: var(--app-accent-900); }
+    body[data-theme] .border-indigo-950 { --app-accent-color: var(--app-accent-950); }
+    body[data-theme] .bg-violet-50 { background-color: var(--app-highlight-50) !important; }
+    body[data-theme] .bg-violet-100 { background-color: var(--app-highlight-100) !important; }
+    body[data-theme] .bg-violet-200 { background-color: var(--app-highlight-200) !important; }
+    body[data-theme] .bg-violet-300 { background-color: var(--app-highlight-300) !important; }
+    body[data-theme] .bg-violet-400 { background-color: var(--app-highlight-400) !important; }
+    body[data-theme] .bg-violet-500 { background-color: var(--app-highlight-500) !important; }
+    body[data-theme] .bg-violet-600 { background-color: var(--app-highlight-600) !important; }
+    body[data-theme] .bg-violet-700 { background-color: var(--app-highlight-700) !important; }
+    body[data-theme] .bg-violet-800 { background-color: var(--app-highlight-800) !important; }
+    body[data-theme] .bg-violet-900 { background-color: var(--app-highlight-900) !important; }
+    body[data-theme] .bg-violet-950 { background-color: var(--app-highlight-950) !important; }
+    body[data-theme] .text-violet-500 { color: var(--app-highlight-500) !important; }
+    body[data-theme] .text-violet-600 { color: var(--app-highlight-600) !important; }
+    body[data-theme] .text-violet-700 { color: var(--app-highlight-700) !important; }
+    body[data-theme] .text-violet-800 { color: var(--app-highlight-800) !important; }
+    body[data-theme] .text-violet-900 { color: var(--app-highlight-900) !important; }
+    body[data-theme] .text-violet-950 { color: var(--app-highlight-950) !important; }
+    body[data-theme] .border-violet-100 { border-color: var(--app-highlight-100) !important; }
+    body[data-theme] .border-violet-200 { border-color: var(--app-highlight-200) !important; }
+    body[data-theme] .border-violet-300 { border-color: var(--app-highlight-300) !important; }
+    body[data-theme] .border-violet-400 { border-color: var(--app-highlight-400) !important; }
+    body[data-theme] .border-violet-500 { border-color: var(--app-highlight-500) !important; }
+    body[data-theme] .border-violet-600 { border-color: var(--app-highlight-600) !important; }
+    body[data-theme] [class~="from-indigo-600"] { --tw-gradient-from: var(--app-accent-600) var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(147 51 234 / 0) var(--tw-gradient-to-position) !important; }
+    body[data-theme] [class~="to-violet-600"] { --tw-gradient-to: var(--app-highlight-600) var(--tw-gradient-to-position) !important; }
+    body[data-theme] [class~="to-violet-500"] { --tw-gradient-to: var(--app-highlight-500) var(--tw-gradient-to-position) !important; }
+    body[data-theme] [class~="hover:bg-indigo-50"]:hover { background-color: var(--app-accent-50) !important; }
+    body[data-theme] [class~="hover:bg-indigo-100"]:hover { background-color: var(--app-accent-100) !important; }
+    body[data-theme] [class~="hover:bg-indigo-700"]:hover { background-color: var(--app-accent-700) !important; }
+    body[data-theme] [class~="hover:text-indigo-700"]:hover { color: var(--app-accent-700) !important; }
+    body[data-theme] [class~="hover:border-indigo-300"]:hover { border-color: var(--app-accent-300) !important; }
+    body[data-theme] [class~="bg-indigo-50/20"] { background-color: color-mix(in srgb, var(--app-accent-50) 20%, transparent) !important; }
+    body[data-theme] [class~="bg-indigo-50/30"] { background-color: color-mix(in srgb, var(--app-accent-50) 30%, transparent) !important; }
+    body[data-theme] [class~="bg-indigo-50/35"] { background-color: color-mix(in srgb, var(--app-accent-50) 35%, transparent) !important; }
+    body[data-theme] [class~="bg-indigo-50/40"] { background-color: color-mix(in srgb, var(--app-accent-50) 40%, transparent) !important; }
+    body[data-theme] [class~="bg-indigo-50/50"] { background-color: color-mix(in srgb, var(--app-accent-50) 50%, transparent) !important; }
+    body[data-theme] [class~="bg-indigo-50/60"] { background-color: color-mix(in srgb, var(--app-accent-50) 60%, transparent) !important; }
+    body[data-theme] [class~="bg-indigo-50/70"] { background-color: color-mix(in srgb, var(--app-accent-50) 70%, transparent) !important; }
+    body[data-theme] [class~="bg-indigo-50/85"] { background-color: color-mix(in srgb, var(--app-accent-50) 85%, transparent) !important; }
+    body[data-theme] [class~="bg-indigo-100/65"] { background-color: color-mix(in srgb, var(--app-accent-100) 65%, transparent) !important; }
+    body[data-theme] [class~="bg-indigo-100/75"] { background-color: color-mix(in srgb, var(--app-accent-100) 75%, transparent) !important; }
+    body[data-theme] [class~="bg-indigo-600/30"] { background-color: color-mix(in srgb, var(--app-accent-600) 30%, transparent) !important; }
+    body[data-theme] [class~="bg-indigo-200/75"] { background-color: color-mix(in srgb, var(--app-accent-200) 75%, transparent) !important; }
+    body[data-theme] [class~="bg-indigo-950/55"] { background-color: color-mix(in srgb, var(--app-accent-950) 55%, transparent) !important; }
+    body[data-theme] [class~="bg-violet-50/35"] { background-color: color-mix(in srgb, var(--app-highlight-50) 35%, transparent) !important; }
+    body[data-theme] [class~="bg-violet-50/40"] { background-color: color-mix(in srgb, var(--app-highlight-50) 40%, transparent) !important; }
+    body[data-theme] [class~="bg-violet-100/65"] { background-color: color-mix(in srgb, var(--app-highlight-100) 65%, transparent) !important; }
+    body[data-theme] [class~="border-indigo-100/80"] { border-color: color-mix(in srgb, var(--app-accent-100) 80%, transparent) !important; }
+    body[data-theme] [class~="border-indigo-200/45"] { border-color: color-mix(in srgb, var(--app-accent-200) 45%, transparent) !important; }
+    body[data-theme] [class~="border-indigo-200/70"] { border-color: color-mix(in srgb, var(--app-accent-200) 70%, transparent) !important; }
+    body[data-theme] [class~="border-indigo-200/80"] { border-color: color-mix(in srgb, var(--app-accent-200) 80%, transparent) !important; }
+    body[data-theme] [class~="border-indigo-200/90"] { border-color: color-mix(in srgb, var(--app-accent-200) 90%, transparent) !important; }
+    body[data-theme] [class~="border-indigo-300/90"] { border-color: color-mix(in srgb, var(--app-accent-300) 90%, transparent) !important; }
+    body[data-theme] [class~="border-indigo-400/40"] { border-color: color-mix(in srgb, var(--app-accent-400) 40%, transparent) !important; }
+    body[data-theme] [class~="border-indigo-500/35"] { border-color: color-mix(in srgb, var(--app-accent-500) 35%, transparent) !important; }
+    body[data-theme] [class~="border-violet-200/80"] { border-color: color-mix(in srgb, var(--app-highlight-200) 80%, transparent) !important; }
+    body[data-theme] [class~="border-violet-400/95"] { border-color: color-mix(in srgb, var(--app-highlight-400) 95%, transparent) !important; }
+    body[data-theme] [class~="via-violet-600"] { --tw-gradient-via: var(--app-highlight-600) var(--tw-gradient-via-position) !important; }
+    body[data-theme] [class~="via-indigo-600"] { --tw-gradient-via: var(--app-accent-600) var(--tw-gradient-via-position) !important; }
+    body[data-theme] [class~="from-violet-600"] { --tw-gradient-from: var(--app-highlight-600) var(--tw-gradient-from-position) !important; }
+    body[data-theme] [class~="to-indigo-600"] { --tw-gradient-to: var(--app-accent-600) var(--tw-gradient-to-position) !important; }
+    body[data-theme] [class~="to-fuchsia-500"] { --tw-gradient-to: var(--app-highlight-500) var(--tw-gradient-to-position) !important; }
+    body[data-theme] [class~="shadow-indigo-200"] { --tw-shadow-color: var(--app-accent-200) !important; }
+    body[data-theme] [class~="ring-indigo-100"] { --tw-ring-color: var(--app-accent-100) !important; }
+    body[data-theme] [class~="ring-indigo-200"] { --tw-ring-color: var(--app-accent-200) !important; }
+    body[data-theme] [class~="ring-indigo-300"] { --tw-ring-color: var(--app-accent-300) !important; }
+    body[data-theme] [class~="ring-indigo-400"] { --tw-ring-color: var(--app-accent-400) !important; }
+    body[data-theme] [class~="ring-indigo-500"] { --tw-ring-color: var(--app-accent-500) !important; }
+    body[data-theme] [class~="ring-indigo-600"] { --tw-ring-color: var(--app-accent-600) !important; }
+    body[data-theme] [class~="ring-indigo-300/60"] { --tw-ring-color: color-mix(in srgb, var(--app-accent-300) 60%, transparent) !important; }
+    body[data-theme] [class~="ring-indigo-400/25"] { --tw-ring-color: color-mix(in srgb, var(--app-accent-400) 25%, transparent) !important; }
+    body[data-theme] [class~="hover:bg-violet-50"]:hover { background-color: var(--app-highlight-50) !important; }
+    body[data-theme] [class~="hover:text-violet-700"]:hover { color: var(--app-highlight-700) !important; }
+    body[data-theme] [class~="hover:border-violet-300"]:hover { border-color: var(--app-highlight-300) !important; }
 
     .cook-fiche-stage {
       touch-action: pan-y;
@@ -198,7 +377,7 @@
     }
   </style>
 </head>
-<body class="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+<body class="min-h-screen bg-slate-50 text-slate-900 flex flex-col" data-theme="popote" data-icon-style="rounded">
   <div id="app" class="flex-1 flex flex-col"></div>
 
   <script>
@@ -537,16 +716,16 @@
     const ADMIN_HOUSEHOLD_CODE = "FAMILLE-TANTOT";
     const DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
     const MEAL_SLOTS = [
-      { key: "lunch", label: "Midi", icon: "☀️" },
-      { key: "dinner", label: "Soir", icon: "🌙" }
+      { key: "lunch", label: "Midi", icon: "sun" },
+      { key: "dinner", label: "Soir", icon: "moon" }
     ];
     const FREE_MEAL_PRESETS = [
-      { key: "pizza", label: "Pizza", icon: "🍕" },
-      { key: "gnocchis", label: "Gnocchis", icon: "🥔" },
-      { key: "pates", label: "Pâtes", icon: "🍝" },
-      { key: "restes", label: "Restes", icon: "🥡" },
-      { key: "restaurant", label: "Restaurant", icon: "🍽️" },
-      { key: "pique-nique", label: "Pique-nique", icon: "🧺" }
+      { key: "pizza", label: "Pizza", icon: "local_pizza" },
+      { key: "gnocchis", label: "Gnocchis", icon: "dinner_dining" },
+      { key: "pates", label: "Pâtes", icon: "ramen_dining" },
+      { key: "restes", label: "Restes", icon: "takeout_dining" },
+      { key: "restaurant", label: "Restaurant", icon: "restaurant" },
+      { key: "pique-nique", label: "Pique-nique", icon: "picnic" }
     ];
     const AISLE_ORDER = [
       "Fruits & Légumes", "Boucherie & Poissonnerie", "Crèmerie & Œufs",
@@ -1712,90 +1891,25 @@
       } catch {}
     }
 
-    function getEventIllustrationSvg(type, emoji) {
-      const backdrop = `
-        <ellipse cx="90" cy="107" rx="52" ry="7.5" fill="#0f172a" fill-opacity="0.18"/>
-        <circle cx="90" cy="61" r="41" fill="white" fill-opacity="0.18"/>
-        <circle cx="43" cy="30" r="3.4" fill="white" fill-opacity="0.92"/>
-        <circle cx="139" cy="34" r="3.2" fill="#fde047" fill-opacity="0.95"/>
-        <circle cx="141" cy="96" r="3.3" fill="white" fill-opacity="0.85"/>
-        <path d="M29 60 L32.2 66.8 L39 70 L32.2 73.2 L29 80 L25.8 73.2 L19 70 L25.8 66.8 Z" fill="white" fill-opacity="0.88"/>
-        <path d="M150 54 L152.8 59.8 L158.6 62.6 L152.8 65.4 L150 71.2 L147.2 65.4 L141.4 62.6 L147.2 59.8 Z" fill="#fde047" fill-opacity="0.95"/>`;
-
-      let scene = "";
-      switch (type) {
-        case "christmas":
-        case "vacation":
-          scene = `
-            <rect x="83.5" y="92" width="13" height="14" rx="2.2" fill="#7c2d12"/>
-            <polygon points="90,29 73,53 107,53" fill="#16a34a" stroke="white" stroke-width="1.4" stroke-linejoin="round"/>
-            <polygon points="90,42 66,72 115,72" fill="#15803d" stroke="white" stroke-width="1.4" stroke-linejoin="round"/>
-            <polygon points="90,56 58,93 121,93" fill="#166534" stroke="white" stroke-width="1.4" stroke-linejoin="round"/>
-            <polygon points="90,14 93.4,21.4 101.5,22.3 95.4,27.7 97.1,35.7 90,31.6 82.9,35.7 84.6,27.7 78.5,22.3 86.6,21.4" fill="#facc15"/>
-            <circle cx="77" cy="63" r="3.9" fill="#fb7185"/>
-            <circle cx="102" cy="61" r="3.8" fill="#facc15"/>
-            <circle cx="71" cy="82" r="4" fill="#38bdf8"/>
-            <circle cx="101" cy="83" r="3.8" fill="#f43f5e"/>
-            <rect x="33" y="81" width="22" height="23" rx="4" fill="#e11d48" stroke="white" stroke-width="1.4"/>
-            <rect x="42" y="81" width="4" height="23" fill="#facc15"/>
-            <rect x="33" y="90.5" width="22" height="4" fill="#facc15"/>
-            <rect x="125" y="84" width="22" height="20" rx="4" fill="#0284c7" stroke="white" stroke-width="1.4"/>
-            <rect x="134" y="84" width="4" height="20" fill="#facc15"/>`;
-          break;
-        case "fireworks":
-          scene = `
-            <circle cx="90" cy="60" r="24" stroke="white" stroke-width="2.4" stroke-dasharray="4 6"/>
-            <path d="M90 25 V95 M55 60 H125 M65 35 L115 85 M115 35 L65 85" stroke="white" stroke-width="3" stroke-linecap="round"/>
-            <circle cx="90" cy="60" r="8.5" fill="#fde047"/>`;
-          break;
-        case "crepe":
-          scene = `
-            <ellipse cx="90" cy="85" rx="35" ry="10" fill="#fde68a" stroke="white" stroke-width="2"/>
-            <ellipse cx="90" cy="76" rx="35" ry="10" fill="#fcd34d" stroke="white" stroke-width="2"/>
-            <ellipse cx="90" cy="67" rx="35" ry="10" fill="#fbbf24" stroke="white" stroke-width="2"/>
-            <path d="M69 66 Q79 79 88 68 Q98 80 111 67" stroke="#78350f" stroke-width="4" stroke-linecap="round" fill="none"/>`;
-          break;
-        case "hearts":
-          scene = `
-            <path d="M90 98 C90 98 46 68 46 43 C46 30 57 23 69 23 C79 23 86 29 90 36 C94 29 101 23 111 23 C123 23 134 30 134 43 C134 68 90 98 90 98 Z" fill="white" fill-opacity="0.96"/>
-            <path d="M90 88 C90 88 59 67 59 49 C59 40 67 35 75 35 C81 35 86 39 90 44 C94 39 99 35 105 35 C113 35 121 40 121 49 C121 67 90 88 90 88 Z" fill="#f43f5e"/>`;
-          break;
-        case "halloween":
-          scene = `
-            <ellipse cx="90" cy="68" rx="36" ry="28" fill="#fb923c" stroke="white" stroke-width="2.4"/>
-            <rect x="85.5" y="28" width="9" height="15" rx="3" fill="#4ade80"/>
-            <polygon points="68,59 78,66 66,68" fill="#451a03"/>
-            <polygon points="112,59 102,66 114,68" fill="#451a03"/>
-            <path d="M67 77 Q90 94 113 77 L102 83 L95 76 L90 84 L85 76 L78 83 Z" fill="#451a03"/>`;
-          break;
-        case "easter":
-          scene = `
-            <ellipse cx="90" cy="64" rx="27" ry="36" fill="white" fill-opacity="0.96"/>
-            <path d="M66 56 Q90 44 114 56" stroke="#f59e0b" stroke-width="5" fill="none"/>
-            <path d="M65 74 Q90 86 115 74" stroke="#10b981" stroke-width="5" fill="none"/>`;
-          break;
-        case "summer":
-          scene = `
-            <circle cx="90" cy="57" r="21" fill="#fde047" stroke="white" stroke-width="2.5"/>
-            <path d="M90 24 V31 M90 83 V90 M57 57 H64 M116 57 H123 M66 33 L71 38 M109 76 L114 81 M114 33 L109 38 M71 76 L66 81" stroke="white" stroke-width="2.8" stroke-linecap="round"/>`;
-          break;
-        case "school":
-          scene = `
-            <rect x="50" y="34" width="80" height="54" rx="8" fill="white" fill-opacity="0.96"/>
-            <rect x="57" y="41" width="66" height="40" rx="4" fill="#1e293b"/>
-            <path d="M69 72 L86 55 L99 67 L113 50" stroke="#fde047" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
-          break;
-        default:
-          scene = `<text x="90" y="77" text-anchor="middle" font-size="44">${escapeHtml(emoji || "🎉")}</text>`;
-          break;
-      }
-
-      return `
-        <svg viewBox="0 0 180 120" class="w-52 h-36 mx-auto animate-float drop-shadow-md" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          ${backdrop}
-          ${scene}
-        </svg>
-      `;
+    function getEventIcon(type) {
+      const eventIcons = {
+        christmas: "celebration",
+        vacation: "luggage",
+        fireworks: "celebration",
+        crepe: "restaurant",
+        hearts: "favorite",
+        halloween: "celebration",
+        easter: "egg",
+        summer: "sun",
+        school: "school",
+        spring: "local_florist",
+        flowers: "local_florist",
+        frenchflag: "flag",
+        autumn: "park",
+        carnival: "celebration",
+        celebrate: "celebration"
+      };
+      return renderIcon(eventIcons[type] || "celebration", "h-20 w-20 mx-auto animate-float drop-shadow-md");
     }
 
     function maybeShowSpecialEventPopup() {
@@ -1822,7 +1936,7 @@
               <div class="relative z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-[11px] font-extrabold uppercase tracking-wider mb-3">
                 <span>${escapeHtml(timingLabel)}</span><span>·</span><span>${escapeHtml(ev.badge || "Événement")}</span>
               </div>
-              <div class="relative z-10">${getEventIllustrationSvg(ev.illustration, ev.emoji)}</div>
+              <div class="relative z-10">${getEventIcon(ev.illustration)}</div>
             </div>
             <div class="p-6 text-center space-y-3">
               <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">${escapeHtml(ev.title)}</h2>
@@ -1964,6 +2078,8 @@
       recipeSearchFilter: "",
       recipeVisibleLimit: 50,
       householdCode: initialCode,
+      householdTheme: savedCfg.householdCode === initialCode ? (savedCfg.householdTheme || "popote") : "popote",
+      householdIconStyle: savedCfg.householdCode === initialCode ? (savedCfg.householdIconStyle || "rounded") : "rounded",
       householdPins: savedPinsMap,
       householdPin: initialPin,
       firebaseConfigJson: savedCfg.firebaseConfigJson || DEFAULT_FIREBASE_CONFIG_JSON,
@@ -2041,7 +2157,7 @@
       let score = 10 + Math.random() * 14;
       const reasons = [];
 
-      if (isFav) { score += 24; reasons.push("⭐ Favori"); }
+      if (isFav) { score += 24; reasons.push("Favori"); }
       if (timesCooked === 0) score += 18;
       if (cats.includes(season.toLowerCase())) { score += 32; reasons.push(`Saison (${season})`); }
       const matchedVeggies = idf.veggies.filter((v) => fullText.includes(v));
@@ -2049,7 +2165,7 @@
       const matchedProteins = idf.proteins.filter((p) => fullText.includes(p));
       if (matchedProteins.length > 0) score += 14;
       if (isWeekday) {
-        if (prep <= 30) { score += 30; reasons.push(`⏱️ ≤ 30 min (${prep}m)`); }
+        if (prep <= 30) { score += 30; reasons.push(`Rapide : ≤ 30 min (${prep}m)`); }
         else score -= 28;
       } else if (cats.includes("familial") || prep >= 30) {
         score += 12; reasons.push("Convivial week-end");
@@ -2109,6 +2225,8 @@
       try {
         localStorage.setItem(CONFIG_KEY, JSON.stringify({
           householdCode: state.householdCode,
+          householdTheme: normalizeHouseholdTheme(state.householdTheme),
+          householdIconStyle: normalizeHouseholdIconStyle(state.householdIconStyle),
           householdPin: String(state.householdPin || "").trim(),
           householdPins: state.householdPins || {},
           firebaseConfigJson: state.firebaseConfigJson,
@@ -2320,7 +2438,7 @@
       }
       state.wakeLockStatus = "fallback";
       startFallbackVideoKeepAwake();
-      if (notifyOnFail) showToast("🔆 Maintien écran activé (mode compatibilité tablette).");
+      if (notifyOnFail) showToast("Maintien de l’écran activé (mode compatibilité tablette).");
       render();
       return true;
     }
@@ -2394,6 +2512,8 @@
           const householdPayload = {
             householdCode: state.householdCode,
             pin: String(state.householdPin || "").trim(),
+            theme: normalizeHouseholdTheme(state.householdTheme),
+            iconStyle: normalizeHouseholdIconStyle(state.householdIconStyle),
             weeklyPlans: JSON.parse(JSON.stringify(state.weeklyPlans || {})),
             shoppingList: state.shoppingList,
             savedShoppingLists: state.savedShoppingLists || [],
@@ -2795,11 +2915,19 @@
           return false;
         }
         await sdk.setDoc(ref, {
-          householdCode: code, pin, weeklyPlans: {}, shoppingList: [], savedShoppingLists: [], favoriteRecipeIds: [], updatedAt: new Date().toISOString()
+          householdCode: code,
+          pin,
+          theme: "popote",
+          iconStyle: "rounded",
+          weeklyPlans: {},
+          shoppingList: [],
+          savedShoppingLists: [],
+          favoriteRecipeIds: [],
+          updatedAt: new Date().toISOString()
         });
         state.adminDraftHouseholdCode = "";
         state.adminDraftHouseholdPin = "";
-        showToast(`✅ Foyer « ${code} » créé avec code PIN !`);
+        showToast(`Foyer « ${code} » créé avec code PIN.`);
         await fetchAdminHouseholds();
         return true;
       } catch (err) {
@@ -2823,7 +2951,7 @@
           state.householdPins[code] = pin;
           persistConfig();
         }
-        showToast(`🔑 Code PIN mis à jour pour « ${code} ».`);
+        showToast(`Code PIN mis à jour pour « ${code} ».`);
         await fetchAdminHouseholds();
         return true;
       } catch (err) {
@@ -2926,8 +3054,8 @@
           state.syncStatus = "error";
           if (state.modal?.type === "sync") {
             state.modal.syncDiagnostic = providedPin
-              ? "🔒 Code PIN incorrect pour ce foyer."
-              : "🔒 Un code PIN est requis pour accéder à ce foyer.";
+              ? "Code PIN incorrect pour ce foyer."
+              : "Un code PIN est requis pour accéder à ce foyer.";
           }
           showToast(providedPin ? "Code PIN incorrect." : "Code PIN requis pour ce foyer.", "amber");
           return false;
@@ -2940,6 +3068,12 @@
         state.pinRequiredMessage = "";
         state.pinDraft = "";
         state.householdCode = hCode;
+        const currentSavedCfg = loadSavedConfig();
+        const savedThemeForHousehold = currentSavedCfg.householdCode === hCode ? currentSavedCfg.householdTheme : "popote";
+        const savedIconStyleForHousehold = currentSavedCfg.householdCode === hCode ? currentSavedCfg.householdIconStyle : "rounded";
+        state.householdTheme = normalizeHouseholdTheme(householdData.theme || savedThemeForHousehold);
+        state.householdIconStyle = normalizeHouseholdIconStyle(householdData.iconStyle || savedIconStyleForHousehold);
+        applyHouseholdAppearance();
         if (requiredPin) {
           state.householdPin = requiredPin;
           if (!state.householdPins || typeof state.householdPins !== "object") state.householdPins = {};
@@ -3003,7 +3137,15 @@
         }
         if (!householdSnap.exists()) {
           await sdk.setDoc(householdRef, {
-            householdCode: hCode, pin: requiredPin, weeklyPlans: {}, shoppingList: [], savedShoppingLists: [], favoriteRecipeIds: [], updatedAt: new Date().toISOString()
+            householdCode: hCode,
+            pin: requiredPin,
+            theme: state.householdTheme,
+            iconStyle: state.householdIconStyle,
+            weeklyPlans: {},
+            shoppingList: [],
+            savedShoppingLists: [],
+            favoriteRecipeIds: [],
+            updatedAt: new Date().toISOString()
           });
         }
         await persistState(false);
@@ -3021,7 +3163,7 @@
             try { lastSeenReload = Number(sessionStorage.getItem(seenReloadKey) || "0"); } catch {}
             if (remote.forceReloadAt > lastSeenReload) {
               try { sessionStorage.setItem(seenReloadKey, String(remote.forceReloadAt)); } catch {}
-              showToast("🔄 Mise à jour de l'application en cours...");
+              showToast("Mise à jour de l’application en cours...");
               setTimeout(() => { window.location.reload(); }, 400);
               return;
             }
@@ -3046,19 +3188,23 @@
           if (Array.isArray(remote.shoppingList)) state.shoppingList = JSON.parse(JSON.stringify(remote.shoppingList));
           if (Array.isArray(remote.savedShoppingLists)) state.savedShoppingLists = JSON.parse(JSON.stringify(remote.savedShoppingLists));
           if (Array.isArray(remote.favoriteRecipeIds)) state.favoriteRecipeIds = [...remote.favoriteRecipeIds];
+          if (typeof remote.theme === "string") state.householdTheme = normalizeHouseholdTheme(remote.theme);
+          if (typeof remote.iconStyle === "string") state.householdIconStyle = normalizeHouseholdIconStyle(remote.iconStyle);
           isApplyingRemoteSnapshot = false;
+          applyHouseholdAppearance();
+          persistConfig();
           persistState(false); render();
         }, () => { state.syncStatus = "error"; });
 
         state.syncStatus = "connected";
         activeConnectedHousehold = hCode;
         trackUsageEvent("session", { household: hCode });
-        if (state.modal?.type === "sync") state.modal.syncDiagnostic = `✅ Connecté au foyer « ${hCode} » (recettes partagées actives).`;
+        if (state.modal?.type === "sync") state.modal.syncDiagnostic = `Connecté au foyer « ${hCode} » (recettes partagées actives).`;
         maybeShowSpecialEventPopup();
         return true;
       } catch (err) {
         state.syncStatus = "error";
-        if (state.modal?.type === "sync") state.modal.syncDiagnostic = `⚠️ ${sanitizeErrorMessage(err?.message, "Connexion Firestore impossible")}`;
+        if (state.modal?.type === "sync") state.modal.syncDiagnostic = sanitizeErrorMessage(err?.message, "Connexion Firestore impossible");
         return false;
       }
     }
@@ -3262,7 +3408,7 @@
               mondayIso,
               dayIndex,
               slotKey: slot.key,
-              label: `${dayShort} · ${slot.icon} ${slot.label}`
+              label: `${dayShort} · ${slot.label}`
             });
           }
         });
@@ -3290,7 +3436,7 @@
               mondayIso,
               dayIndex,
               slotKey: slot.key,
-              label: `${dayShort} · ${slot.icon} ${slot.label}`
+              label: `${dayShort} · ${slot.label}`
             };
           }
         }
@@ -3299,67 +3445,142 @@
       return null;
     }
 
-    const APP_ICON_STYLE = {
-      viewBox: "0 0 24 24",
-      strokeWidth: 1.8,
-      strokeLinecap: "round",
-      strokeLinejoin: "round"
-    };
+    const APP_THEMES = Object.freeze({
+      popote: { label: "Popote", metaColor: "#7e2bb4", swatch: "#a855f7" },
+      ocean: { label: "Océan", metaColor: "#0369a1", swatch: "#0ea5e9" },
+      forest: { label: "Forêt", metaColor: "#15803d", swatch: "#22c55e" },
+      sunset: { label: "Soleil", metaColor: "#c2410c", swatch: "#f97316" }
+    });
+    const APP_ICON_STYLES = Object.freeze({
+      rounded: { label: "Arrondi", fontClass: "material-symbols-rounded" },
+      outlined: { label: "Contour", fontClass: "material-symbols-outlined" },
+      sharp: { label: "Anguleux", fontClass: "material-symbols-sharp" }
+    });
+    function normalizeHouseholdTheme(theme) {
+      return Object.hasOwn(APP_THEMES, theme) ? theme : "popote";
+    }
+    function normalizeHouseholdIconStyle(style) {
+      return Object.hasOwn(APP_ICON_STYLES, style) ? style : "rounded";
+    }
+    function applyHouseholdAppearance() {
+      const theme = normalizeHouseholdTheme(state.householdTheme);
+      const iconStyle = normalizeHouseholdIconStyle(state.householdIconStyle);
+      document.body.dataset.theme = theme;
+      document.body.dataset.iconStyle = iconStyle;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", APP_THEMES[theme].metaColor);
+    }
     const APP_ICON_SIZES = {
       mainBar: "h-5 w-5"
     };
 
-    // Edit APP_ICONS to change an icon; APP_ICON_STYLE controls the shared stroke.
     const APP_ICONS = {
-        calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
-        book: '<path d="M12 7v14"/><path d="M3 18V5a2 2 0 0 1 2-2h3a4 4 0 0 1 4 4 4 4 0 0 1 4-4h3a2 2 0 0 1 2 2v13h-5a4 4 0 0 0-4 3 4 4 0 0 0-4-3H3Z"/>',
-        cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.6 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L22 7H5"/>',
-        chef: '<path d="M6.5 15.2a4.4 4.4 0 0 1-.7-8.7 5.5 5.5 0 0 1 10.4 0 4.4 4.4 0 0 1-.7 8.7M6.5 15.2v1.9m11-1.9v1.9"/><path d="M6.5 17.1c0-1.1 2.5-2 5.5-2s5.5.9 5.5 2v1.2c0 1.2-2.5 2.1-5.5 2.1s-5.5-.9-5.5-2.1v-1.2Z"/><path d="M9.4 8.3c0 1.1-.3 2-.8 2.8m3.4-3.9v4m3.4-2.9c0 1.1.3 2 .8 2.8"/>',
-        settings: '<path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M2 14h4m4-6h4m4 8h4"/>',
-        "chevron-left": '<path d="m15 18-6-6 6-6"/>',
-        "chevron-right": '<path d="m9 18 6-6-6-6"/>',
-        "chevron-up": '<path d="m18 15-6-6-6 6"/>',
-        "chevron-down": '<path d="m6 9 6 6 6-6"/>',
-        printer: '<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/><path d="M18 12h.01"/>',
-        "calendar-check": '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 15l2 2 4-4"/>',
-        camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/>',
-        "magic-wand": '<path d="m5 19 10-10"/><path d="m17 3 .7 2.3L20 6l-2.3.7L17 9l-.7-2.3L14 6l2.3-.7L17 3Z"/><path d="m7 8 .5 1.5L9 10l-1.5.5L7 12l-.5-1.5L5 10l1.5-.5L7 8Z"/>',
-        "rabbit-hat": '<path d="M8.5 10V4.5a1.6 1.6 0 0 1 3.2 0v5m1.8 0V4.5a1.6 1.6 0 0 1 3.2 0V10"/><path d="M7.5 15.3c-1-.8-1.3-2.3-.9-3.8a5.6 5.6 0 0 1 10.8 0c.4 1.5.1 3-.9 3.8"/><circle cx="10.2" cy="12.3" r=".45"/><circle cx="13.8" cy="12.3" r=".45"/><path d="m11.5 14 .5.4.5-.4m-.5.4v.6"/><path d="M6.5 15.3h11l-1 4.2h-9l-1-4.2Z"/><path d="M3.5 20c0-.8 3.8-1.5 8.5-1.5s8.5.7 8.5 1.5-3.8 1.5-8.5 1.5-8.5-.7-8.5-1.5Z"/>',
-        sparkles: '<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-2-5.8L4 11l6-2.2L12 3Z"/><path d="m19 14 1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3Z"/>',
-        zap: '<path d="m13 2-3 9h7l-6 11 2-9H6l7-11Z"/>',
-        close: '<path d="m18 6-12 12M6 6l12 12"/>',
-        plus: '<path d="M12 5v14M5 12h14"/>',
-        minus: '<path d="M5 12h14"/>',
-        trash: '<path d="M3 6h18M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v6m4-6v6"/>',
-        dice: '<path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01"/>',
-        search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
-        rotate: '<path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3"/>',
-        house: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1V10Z"/>',
-        crown: '<path d="m2 8 5 4 5-7 5 7 5-4-2 12H4L2 8Z"/><path d="M4 20h16"/>',
-        chart: '<path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
-        eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
-        "eye-off": '<path d="m3 3 18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7a15 15 0 0 1-3 3.8M6.2 6.2C3.5 8 2 12 2 12s3.5 7 10 7a10 10 0 0 0 3-.5"/>',
-        download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
-        edit: '<path d="m16 4 4 4L8 20l-5 1 1-5L16 4Z"/><path d="m14 6 4 4"/>',
-        check: '<path d="m5 12 4 4L19 6"/>',
-        star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z"/>',
-        clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-        users: '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
-        menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
-        layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',
-        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',
-        moon: '<path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/>',
-        save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/>',
-        utensils: '<path d="M3 2v7a4 4 0 0 0 4 4h1v9"/><path d="M7 2v4M11 2v4"/><path d="M20 15V2c-2.8 2.6-4 5.2-4 8v5h4ZM16 22v-7"/>',
-        clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6a1.5 1.5 0 0 0-3-1 1.5 1.5 0 0 0-3 1ZM9 11h6m-6 4h6"/>',
-        key: '<circle cx="7.5" cy="8.5" r="3.5"/><path d="m10 11 10 10m-4-4 2-2m-5-1 2-2"/>',
-        link: '<path d="M10 13a5 5 0 0 0 7.1 0l3-3A5 5 0 0 0 13 2.9l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.1 0l-3 3A5 5 0 0 0 11 21.1l1.7-1.7"/>'
+      calendar: "calendar_month",
+      book: "menu_book",
+      cart: "shopping_cart",
+      chef: "skillet",
+      settings: "tune",
+      "chevron-left": "chevron_left",
+      "chevron-right": "chevron_right",
+      "chevron-up": "keyboard_arrow_up",
+      "chevron-down": "keyboard_arrow_down",
+      printer: "print",
+      "calendar-check": "event_available",
+      camera: "photo_camera",
+      "magic-wand": "auto_fix_high",
+      "rabbit-hat": "restaurant",
+      sparkles: "auto_awesome",
+      zap: "bolt",
+      close: "close",
+      plus: "add",
+      minus: "remove",
+      trash: "delete",
+      dice: "casino",
+      search: "search",
+      rotate: "refresh",
+      house: "home",
+      crown: "workspace_premium",
+      chart: "bar_chart",
+      eye: "visibility",
+      "eye-off": "visibility_off",
+      download: "download",
+      edit: "edit",
+      check: "check",
+      star: "star",
+      clock: "schedule",
+      users: "group",
+      menu: "menu",
+      layers: "layers",
+      sun: "light_mode",
+      moon: "dark_mode",
+      save: "save",
+      utensils: "restaurant",
+      clipboard: "content_paste",
+      key: "key",
+      link: "link",
+      celebration: "celebration",
+      event: "event",
+      restaurant: "restaurant",
+      cooking: "skillet",
+      local_pizza: "local_pizza",
+      dinner_dining: "dinner_dining",
+      ramen_dining: "ramen_dining",
+      takeout_dining: "takeout_dining",
+      picnic: "park",
+      weather: "partly_cloudy_day",
+      palette: "palette",
+      format_shapes: "shapes",
+      month: "calendar_month",
+      nutrition: "nutrition",
+      history: "history",
+      refrigerator: "kitchen",
+      timer: "timer",
+      shopping_basket: "shopping_basket",
+      content_cut: "content_cut",
+      icecream: "icecream",
+      egg: "egg_alt",
+      local_florist: "local_florist",
+      park: "park",
+      search_off: "search_off",
+      lock: "lock",
+      favorite: "favorite",
+      menu_book: "menu_book",
+      photo_library: "photo_library",
+      soup_kitchen: "soup_kitchen",
+      luggage: "luggage",
+      school: "school",
+      flag: "flag"
     };
 
-    function renderIcon(name, className = "h-4 w-4", strokeWidth = APP_ICON_STYLE.strokeWidth) {
-      const paths = APP_ICONS[name];
-      if (!paths) throw new RangeError(`Icône inconnue : ${name}`);
-      return `<svg class="${className}" viewBox="${APP_ICON_STYLE.viewBox}" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="${APP_ICON_STYLE.strokeLinecap}" stroke-linejoin="${APP_ICON_STYLE.strokeLinejoin}" aria-hidden="true" focusable="false">${paths}</svg>`;
+    const LEGACY_MEAL_ICON_MAP = Object.freeze({
+      "☀️": "sun",
+      "🌙": "moon",
+      "🍕": "local_pizza",
+      "🥔": "dinner_dining",
+      "🍝": "ramen_dining",
+      "🥡": "takeout_dining",
+      "🍽️": "restaurant",
+      "🧺": "picnic"
+    });
+    function renderIcon(name, className = "h-4 w-4") {
+      const symbol = APP_ICONS[name];
+      if (!symbol) throw new RangeError(`Icône inconnue : ${name}`);
+      const iconStyle = APP_ICON_STYLES[normalizeHouseholdIconStyle(state.householdIconStyle)];
+      return `<span class="material-symbols-icon ${iconStyle.fontClass} ${className}" aria-hidden="true">${symbol}</span>`;
+    }
+    function renderMealIcon(name, className = "h-4 w-4") {
+      const symbolName = LEGACY_MEAL_ICON_MAP[name] || name || "restaurant";
+      return renderIcon(APP_ICONS[symbolName] ? symbolName : "restaurant", className);
+    }
+    async function saveHouseholdAppearance() {
+      state.householdTheme = normalizeHouseholdTheme(state.householdTheme);
+      state.householdIconStyle = normalizeHouseholdIconStyle(state.householdIconStyle);
+      applyHouseholdAppearance();
+      persistConfig();
+      await persistState();
+      if (state.syncStatus === "error") showToast("Impossible de synchroniser l’apparence du foyer.", "amber");
+      else if (state.syncStatus === "connected") showToast("Apparence enregistrée pour tout le foyer.");
+      else showToast("Apparence enregistrée sur cet appareil. Connectez le foyer pour la partager.");
+      render();
     }
 
     function renderHeader() {
@@ -3381,8 +3602,8 @@
           <div class="landscape-header-bar max-w-7xl mx-auto px-2.5 sm:px-4 lg:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3">
             <div class="flex items-center gap-2 sm:gap-3 lg:gap-5 min-w-0 flex-1 overflow-x-auto no-scrollbar">
               <div class="flex items-center gap-2 shrink-0">
-                <div class="h-9 sm:h-10 px-1.5 sm:px-2.5 rounded-xl sm:rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center gap-0.5 sm:gap-1 shadow-md shadow-indigo-200">
-                  <span class="text-base sm:text-xl leading-none">🍲</span>
+                <div class="flex items-center gap-1.5">
+                  <img src="./icons/icon-192.png" alt="" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl shadow-sm" />
                   <span class="font-extrabold text-xs sm:text-sm tracking-tight leading-none whitespace-nowrap">Popote</span>
                 </div>
               </div>
@@ -3402,7 +3623,7 @@
             <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-1">
               ${activeEvent ? `
                 <button data-action="preview-special-event" title="${escapeHtml(activeEvent.title)}" aria-label="${escapeHtml(activeEvent.title)}" class="nav-event-button relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-br ${activeEvent.theme} text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition shrink-0">
-                  <span>${escapeHtml(activeEvent.emoji || "🎉")}</span>
+                  ${renderIcon("celebration", "h-5 w-5")}
                 </button>
               ` : ""}
               <button type="button" data-action="open-photo-mode" title="Mode Photo" aria-label="Mode Photo" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shadow-sm active:scale-95 transition shrink-0">
@@ -3426,7 +3647,7 @@
     function renderPlanningView() {
       const weekOptions = buildWeekOptions(state.selectedWeekMonday);
       const season = getSeasonForWeek(state.selectedWeekMonday);
-      const seasonIcons = { Hiver: "❄️", Printemps: "🌸", Été: "☀️", Automne: "🍂" };
+      const seasonIcons = { Hiver: "weather", Printemps: "local_florist", Été: "sun", Automne: "park" };
       const curPlan = state.weeklyPlans[state.selectedWeekMonday] || {};
       const plannedCount = Object.values(curPlan).filter((x) => x?.recipeId || x?.freeMeal).length;
       const cookCounts = getRecipeCookWindowCounts();
@@ -3449,8 +3670,8 @@
               <button type="button" data-action="next-week" title="Semaine suivante" aria-label="Semaine suivante" class="h-full px-2 sm:px-3 text-indigo-700 hover:bg-indigo-50 border-l border-indigo-100 transition shrink-0">${renderIcon("chevron-right")}</button>
             </div>
             <div class="flex ${isLandscape ? "flex-nowrap w-auto" : "flex-wrap w-full sm:w-auto justify-between sm:justify-end"} items-center gap-1.5 sm:gap-2">
-              <span title="Saison : ${season}" class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-violet-50 border border-violet-200 text-violet-800 text-xs sm:text-sm font-semibold flex items-center justify-center select-none">${seasonIcons[season] || "🍂"}</span>
-              <span class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1">🍽️ ${plannedCount}/14</span>
+              <span title="Saison : ${season}" class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-violet-50 border border-violet-200 text-violet-800 text-xs sm:text-sm font-semibold flex items-center justify-center select-none">${renderIcon(seasonIcons[season] || "park")}</span>
+              <span class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1">${renderIcon("restaurant")} ${plannedCount}/14</span>
               <button type="button" data-action="print-week-menu" title="Télécharger le PDF de la semaine" aria-label="Télécharger le PDF de la semaine" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 shadow-xs flex items-center justify-center transition">${renderIcon("printer", "h-4 w-4")}</button>
               ${!isCurrentWeek ? `<button type="button" data-action="today-week" title="Revenir à la semaine en cours" aria-label="Revenir à la semaine en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 shadow-xs flex items-center justify-center transition">${renderIcon("calendar-check", "h-4 w-4")}</button>` : `<button type="button" data-action="scroll-to-today" title="Aller au jour en cours" aria-label="Aller au jour en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100 hover:bg-indigo-200 border border-indigo-200 text-indigo-700 flex items-center justify-center active:scale-95 transition">${renderIcon("calendar-check", "h-4 w-4")}</button>`}
               <button type="button" data-action="autofill-dinners" title="Compléter automatiquement les repas du soir" aria-label="Compléter automatiquement les repas du soir" class="h-9 px-2.5 sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
@@ -3478,12 +3699,12 @@
                     const entry = curPlan[`${dIdx}-${slot.key}`];
                     if (entry?.freeMeal) {
                       const preset = FREE_MEAL_PRESETS.find((p) => p.label.toLowerCase() === String(entry.freeMeal.label || "").toLowerCase());
-                      const icon = entry.freeMeal.icon || preset?.icon || "🍽️";
+                      const icon = entry.freeMeal.icon || preset?.icon || "restaurant";
                       return `
                         <div class="landscape-meal-card h-[158px] sm:h-[196px] w-full rounded-xl border border-indigo-200 hover:border-indigo-400 bg-white shadow-sm overflow-hidden flex flex-col shrink-0 transition">
                           <div class="landscape-meal-card-img h-20 relative bg-gradient-to-br from-indigo-50 via-violet-50 to-indigo-100/70 flex items-center justify-center shrink-0">
-                            <span class="absolute top-1 left-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-950/60 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${slot.icon} ${slot.label}</span>
-                            <span class="text-4xl select-none">${icon}</span>
+                            <span class="absolute top-1 left-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-950/60 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${renderMealIcon(slot.icon, "h-3 w-3")} ${slot.label}</span>
+                            <span class="select-none">${renderMealIcon(icon, "h-10 w-10")}</span>
                             <button type="button" data-action="ask-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" title="Retirer ce repas du planning" aria-label="Retirer ce repas du planning" class="absolute top-1 right-1.5 h-8 w-8 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white flex items-center justify-center transition">${renderIcon("close", "h-4 w-4")}</button>
                             ${state.confirmRemoveMeal?.dayIndex === dIdx && state.confirmRemoveMeal?.slotKey === slot.key ? `
                               <div data-stop-card="1" class="absolute inset-0 bg-slate-950/85 backdrop-blur-2xs flex flex-col items-center justify-center p-2 text-center gap-1.5 z-10 animate-fade">
@@ -3512,7 +3733,7 @@
                       return `
                         <div class="landscape-meal-card group h-[158px] sm:h-[196px] w-full rounded-xl border border-dashed border-indigo-300/90 hover:border-indigo-500 bg-white/85 hover:bg-indigo-50/70 p-2 sm:p-2.5 text-left shadow-2xs transition flex flex-col justify-between shrink-0">
                           <button type="button" data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="text-xs font-bold text-slate-600 group-hover:text-indigo-700 flex items-center gap-1 text-left">
-                            <span>${slot.icon} ${slot.label}</span>
+                            <span class="inline-flex items-center gap-1">${renderMealIcon(slot.icon, "h-4 w-4")} ${slot.label}</span>
                           </button>
                           <div class="flex items-center gap-1.5 mt-1">
                             <button type="button" data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="h-7 px-2 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-[11px] font-semibold text-slate-600 hover:text-indigo-700 whitespace-nowrap transition">Ajouter</button>
@@ -3525,18 +3746,12 @@
                       <div class="landscape-meal-card h-[158px] sm:h-[196px] w-full rounded-xl border border-indigo-200/90 hover:border-indigo-400 bg-white shadow-sm overflow-hidden flex flex-col shrink-0 transition">
                         <div class="landscape-meal-card-img h-20 relative bg-slate-100 cursor-pointer shrink-0" data-action="open-detail" data-id="${rec.id}" data-guests="${entry.guests || 4}">
                           <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" loading="lazy" onerror="this.src='https://placehold.co/600x360/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
-                          <span class="absolute top-1 left-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-950/60 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${slot.icon} ${slot.label}</span>
+                          <span class="absolute top-1 left-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-950/60 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${renderMealIcon(slot.icon, "h-3 w-3")} ${slot.label}</span>
                           <span title="Cuisinée ou programmée ${cookCounts[rec.id] || 0} fois récemment" class="absolute bottom-1 left-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-900/55 text-white border-white/25 inline-flex items-center justify-center gap-1">
-                            <svg class="w-3 h-3 shrink-0 text-white/95" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                              <path d="M9 3.5c0 1.4-1.2 1.8-1.2 3.2" />
-                              <path d="M14.5 3.5c0 1.4-1.2 1.8-1.2 3.2" />
-                              <path d="M4 11h16" />
-                              <path d="M5.5 11v2.5a6.5 6.5 0 0 0 13 0V11" />
-                              <path d="M8.5 19.5h7" />
-                            </svg>
+                            ${renderIcon("restaurant", "w-3 h-3 shrink-0 text-white/95")}
                             <span>${cookCounts[rec.id] || 0}×</span>
                           </span>
-                          <span class="absolute bottom-1 right-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-900/55 text-white border-white/25 inline-flex items-center justify-center gap-0.5">⏱️ ${rec.prepTime || 30}m</span>
+                          <span class="absolute bottom-1 right-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-900/55 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${renderIcon("timer", "h-3 w-3")} ${rec.prepTime || 30}m</span>
                           <button type="button" data-action="ask-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" title="Retirer ce repas du planning" aria-label="Retirer ce repas du planning" class="absolute top-1 right-1.5 h-8 w-8 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white flex items-center justify-center transition">${renderIcon("close", "h-4 w-4")}</button>
                           ${state.confirmRemoveMeal?.dayIndex === dIdx && state.confirmRemoveMeal?.slotKey === slot.key ? `
                             <div data-stop-card="1" class="absolute inset-0 bg-slate-950/85 backdrop-blur-2xs flex flex-col items-center justify-center p-2 text-center gap-1.5 z-10 animate-fade">
@@ -3658,7 +3873,7 @@
 
           ${filtered.length === 0 ? `
             <div class="rounded-2xl border border-dashed border-slate-300 bg-white/70 p-10 text-center space-y-2">
-              <div class="text-2xl">${state.recipeFavoritesOnly ? "⭐" : "🍽️"}</div>
+              <div class="text-2xl">${renderIcon(state.recipeFavoritesOnly ? "star" : "restaurant", "h-7 w-7")}</div>
               <div class="font-bold text-slate-700">${state.recipeFavoritesOnly ? "Aucune recette favorite pour le moment" : "Aucune recette trouvée"}</div>
               <p class="text-xs text-slate-500">${state.recipeFavoritesOnly ? "Touchez l'étoile ☆ sur vos plats préférés pour les retrouver ici et les prioriser automatiquement." : "Modifiez votre recherche ou choisissez une autre catégorie."}</p>
             </div>
@@ -3682,7 +3897,7 @@
                         }"
                       >${renderIcon("star", "h-3.5 w-3.5")}</button>
                       <span class="absolute top-2 right-2 h-5 px-2 rounded-full bg-slate-900/75 text-white text-[10px] font-bold inline-flex items-center">
-                        ⏱️ ${rec.prepTime || 30}m · 4p
+                        ${renderIcon("timer", "h-3.5 w-3.5")} ${rec.prepTime || 30}m · 4p
                       </span>
                       <span
                         title="Cuisinée ou programmée ${timesCooked} fois"
@@ -3690,9 +3905,7 @@
                           timesCooked > 0 ? "bg-indigo-950/55 text-white border-indigo-200/45" : "bg-slate-900/45 text-white/90 border-white/25"
                         }"
                       >
-                        <svg class="w-3 h-3 shrink-0 text-indigo-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <path d="M9 3.5c0 1.4-1.2 1.8-1.2 3.2" /><path d="M14.5 3.5c0 1.4-1.2 1.8-1.2 3.2" /><path d="M4 11h16" /><path d="M5.5 11v2.5a6.5 6.5 0 0 0 13 0V11" /><path d="M8.5 19.5h7" />
-                        </svg>
+                        ${renderIcon("restaurant", "w-3 h-3 shrink-0 text-indigo-200")}
                         <span>${timesCooked}×</span>
                       </span>
                     </div>
@@ -3772,7 +3985,7 @@
 
           <div class="rounded-2xl border-2 border-indigo-200 bg-indigo-50/35 shadow-sm overflow-hidden">
             <div class="px-4 py-2.5 bg-indigo-100/75 border-b border-indigo-200/80 flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2 font-extrabold text-sm text-indigo-950"><span>🍽️</span><span>Choix des menus</span><span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold">${state.selectedShoppingMealKeys.size}</span></div>
+              <div class="flex items-center gap-2 font-extrabold text-sm text-indigo-950">${renderIcon("restaurant")}<span>Choix des menus</span><span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold">${state.selectedShoppingMealKeys.size}</span></div>
               <button type="button" data-action="toggle-shop-meal-panel" title="${state.shoppingMealSelectorExpanded ? "Masquer les repas" : "Afficher les repas"}" aria-label="${state.shoppingMealSelectorExpanded ? "Masquer les repas" : "Afficher les repas"}" class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-indigo-700 hover:bg-indigo-100 transition">${renderIcon(state.shoppingMealSelectorExpanded ? "clipboard" : "utensils")}</button>
             </div>
             ${state.shoppingMealSelectorExpanded ? `
@@ -3802,7 +4015,7 @@
           </div>
 
           <div class="rounded-2xl border-2 border-emerald-200 bg-emerald-50/25 shadow-sm overflow-hidden">
-            <div class="px-4 py-2.5 bg-emerald-100/75 border-b border-emerald-200/80 font-extrabold text-sm text-emerald-950">🧺 Liste de courses <span class="shopping-item-count">(${totalItems})</span></div>
+            <div class="px-4 py-2.5 bg-emerald-100/75 border-b border-emerald-200/80 font-extrabold text-sm text-emerald-950">${renderIcon("shopping_basket", "mr-1 inline h-4 w-4")}Liste de courses <span class="shopping-item-count">(${totalItems})</span></div>
             <div class="p-4 bg-white/90 space-y-4">
               <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 flex flex-col gap-2">
                 <div class="flex items-center gap-2">
@@ -3900,7 +4113,7 @@
               <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
                 <div class="rounded-2xl border border-indigo-200 bg-indigo-50/40 overflow-hidden">
                   <button type="button" data-action="toggle-free-meal-panel" aria-expanded="${freeExpanded}" class="w-full px-4 py-3 flex items-center justify-between text-left font-extrabold text-sm text-indigo-900 hover:bg-indigo-50 transition">
-                    <span>🍽️ Repas libre</span>
+                    <span class="inline-flex items-center gap-1">${renderIcon("restaurant")} Repas libre</span>
                     <span class="inline-flex items-center gap-1 text-xs font-bold text-indigo-600">${freeExpanded ? "Réduire" : "Ouvrir"}${renderIcon(freeExpanded ? "chevron-up" : "chevron-down", "h-4 w-4")}</span>
                   </button>
                   ${freeExpanded ? `
@@ -3908,7 +4121,7 @@
                       <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                         ${FREE_MEAL_PRESETS.map((p) => `
                           <button type="button" data-action="assign-free-meal" data-label="${escapeHtml(p.label)}" data-icon="${p.icon}" class="h-10 px-3 rounded-xl border border-indigo-200 bg-indigo-50/60 hover:bg-indigo-100 text-indigo-900 text-xs font-bold flex items-center justify-center gap-1.5 transition">
-                            <span>${p.icon}</span><span>${escapeHtml(p.label)}</span>
+                            ${renderMealIcon(p.icon, "h-4 w-4")}<span>${escapeHtml(p.label)}</span>
                           </button>
                         `).join("")}
                       </div>
@@ -3923,7 +4136,7 @@
                   <div class="rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-violet-50/45 to-white p-3.5 sm:p-4 shadow-xs">
                     <div class="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-indigo-200/70">
                       <div class="flex items-center gap-2">
-                        <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-800">✨ Recommandations intelligentes</span>
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-800">${renderIcon("sparkles", "mr-1 inline h-4 w-4")}Recommandations intelligentes</span>
                         <span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold">${suggestions.length}</span>
                       </div>
                       <button type="button" data-action="reroll-suggestions" class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100">${renderIcon("rotate")}Autres idées</button>
@@ -3951,7 +4164,7 @@
                 <div class="rounded-2xl border-2 border-slate-300/90 bg-slate-100/75 p-3.5 sm:p-4 shadow-xs space-y-2.5">
                   <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/90">
                     <div class="flex items-center gap-2">
-                      <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800">📚 Recettes</span>
+                      <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800">${renderIcon("book", "mr-1 inline h-4 w-4")}Recettes</span>
                       <span class="px-2 py-0.5 rounded-full bg-slate-700 text-white text-[10px] font-bold">${searchMatches.length}</span>
                     </div>
                     <button
@@ -4002,7 +4215,7 @@
                           <div class="min-w-0">
                             <div class="text-sm font-bold text-slate-800 truncate">${isFavoriteRecipe(r.id) ? `${renderIcon("star", "mr-1 inline h-3.5 w-3.5 text-amber-500")}` : ""}${escapeHtml(r.title)}</div>
                             <div class="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
-                              <span>⏱️ ${r.prepTime || 30} min</span>
+                              <span class="inline-flex items-center gap-1">${renderIcon("timer", "h-3.5 w-3.5")} ${r.prepTime || 30} min</span>
                               <span class="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-bold">${cookCounts[r.id] || 0}×</span>
                             </div>
                           </div>
@@ -4034,7 +4247,7 @@
             <div data-action="close-modal-bg" class="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
               <div class="landscape-modal-box bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
                 <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-                  <h3 class="font-extrabold text-lg text-slate-900">✏️ Modifier la recette</h3>
+                  <h3 class="font-extrabold text-lg text-slate-900">${renderIcon("edit", "mr-1 inline h-5 w-5")}Modifier la recette</h3>
                   <button type="button" data-action="toggle-edit-recipe" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold">Annuler</button>
                 </div>
                 <div class="p-5 overflow-y-auto space-y-4 text-sm">
@@ -4069,10 +4282,10 @@
               <div class="p-4 sm:p-5 overflow-y-auto space-y-5">
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
                   <div class="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-semibold text-slate-600">
-                    <span>⏱️ ${rec.prepTime || 30} min</span>
+                    <span class="inline-flex items-center gap-1">${renderIcon("timer", "h-4 w-4")} ${rec.prepTime || 30} min</span>
                     <div class="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-indigo-800">
                       <button type="button" data-action="detail-change-guests" data-delta="-1" title="Diminuer le nombre de convives" aria-label="Diminuer le nombre de convives" class="h-8 w-8 rounded-full bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-700 flex items-center justify-center transition">${renderIcon("minus", "h-3.5 w-3.5")}</button>
-                      <span class="px-1.5 text-xs font-extrabold whitespace-nowrap">👥 ${detailGuests} pers.</span>
+                      <span class="px-1.5 text-xs font-extrabold whitespace-nowrap">${renderIcon("users", "mr-0.5 inline h-3.5 w-3.5")} ${detailGuests} pers.</span>
                       <button type="button" data-action="detail-change-guests" data-delta="1" title="Augmenter le nombre de convives" aria-label="Augmenter le nombre de convives" class="h-8 w-8 rounded-full bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-700 flex items-center justify-center transition">${renderIcon("plus", "h-3.5 w-3.5")}</button>
                     </div>
                     <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 text-xs font-bold">${timesCooked}×</span>
@@ -4194,7 +4407,7 @@
           {
             id: "planning",
             label: "Planning",
-            icon: "📅",
+            icon: "calendar",
             color: "indigo",
             total: globalTotals.planning + globalTotals.autofillRuns + globalTotals.rerollRuns + globalTotals.freeMealsAdded + globalTotals.pdfExports,
             metrics: [
@@ -4208,7 +4421,7 @@
           {
             id: "recipes",
             label: "Recettes",
-            icon: "📖",
+            icon: "book",
             color: "violet",
             total: globalTotals.recipes + globalTotals.recipeViews + globalTotals.cookStarts,
             metrics: [
@@ -4221,7 +4434,7 @@
           {
             id: "shopping",
             label: "Courses",
-            icon: "🛒",
+            icon: "cart",
             color: "emerald",
             total: globalTotals.shopping + globalTotals.shoppingGenerations + globalTotals.storeModeOpens,
             metrics: [
@@ -4259,7 +4472,7 @@
                       <p class="text-[11px] text-slate-500 mt-0.5">La clé est chiffrée (AES-GCM) avant son enregistrement en base de données globale et automatiquement utilisée par tous les foyers (notamment en Mode Photo).</p>
                     </div>
                     <div class="p-3 rounded-xl border ${state.geminiApiKey ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-amber-50 border-amber-200 text-amber-900"} text-xs font-bold flex items-center justify-between gap-2">
-                      <span>${state.geminiApiKey ? "✅ Une clé API Gemini est actuellement configurée et chiffrée." : "⚠️ Aucune clé API Gemini configurée."}</span>
+                      <span>${state.geminiApiKey ? "Une clé API Gemini est actuellement configurée et chiffrée." : "Aucune clé API Gemini configurée."}</span>
                     </div>
                     <div class="space-y-2">
                       <label for="admin-gemini-key-input" class="block text-xs font-bold text-slate-700">Clé API Gemini</label>
@@ -4309,7 +4522,7 @@
                           <article class="rounded-xl border border-slate-200 bg-white p-3">
                             <div class="flex items-center justify-between gap-3">
                               <div class="flex min-w-0 flex-1 items-center gap-1.5">
-                                ${h.code === ADMIN_HOUSEHOLD_CODE ? `<svg class="h-4 w-4 shrink-0 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 8 5 4 5-7 5 7 5-4-2 12H4L2 8Z"/><path d="M4 20h16"/></svg>` : ""}
+                                ${h.code === ADMIN_HOUSEHOLD_CODE ? renderIcon("crown", "h-4 w-4 shrink-0 text-amber-600") : ""}
                                 <span class="min-w-0 truncate font-semibold text-sm text-slate-800">${escapeHtml(h.code)}</span>
                               </div>
                               <div class="flex shrink-0 items-center gap-1">
@@ -4459,7 +4672,7 @@
                       <div class="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
                         ${moduleStatsConfig.map((m) => `
                           <button type="button" data-action="stats-set-detail-tab" data-detail-tab="${m.id}" class="flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition ${statsDetailTab === m.id ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600 hover:text-slate-900"}">
-                            ${m.icon} ${m.label} (${m.total})
+                            ${renderIcon(m.icon, "h-4 w-4")} ${m.label} (${m.total})
                           </button>
                         `).join("")}
                       </div>
@@ -4532,6 +4745,32 @@
                       <button type="button" data-action="copy-share-link" data-url="${escapeHtml(shareUrl)}" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold shrink-0">Copier</button>
                     </div>
                   </div>
+                  <section class="space-y-3 p-4 rounded-2xl border border-slate-200 bg-white">
+                    <div class="flex items-center gap-2">
+                      ${renderIcon("palette", "h-5 w-5 text-indigo-700")}
+                      <div>
+                        <h4 class="font-extrabold text-sm text-slate-900">Apparence du foyer</h4>
+                        <p class="text-[11px] text-slate-500">Le thème et le style d’icônes sont partagés avec les appareils connectés à ce foyer.</p>
+                      </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label class="block space-y-1.5">
+                        <span class="text-xs font-bold text-slate-700">Couleur</span>
+                        <select id="household-theme-select" class="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none">
+                          ${Object.entries(APP_THEMES).map(([themeId, theme]) => `<option value="${themeId}" ${normalizeHouseholdTheme(state.householdTheme) === themeId ? "selected" : ""}>${theme.label}</option>`).join("")}
+                        </select>
+                      </label>
+                      <label class="block space-y-1.5">
+                        <span class="text-xs font-bold text-slate-700">Format des icônes</span>
+                        <select id="household-icon-style-select" class="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none">
+                          ${Object.entries(APP_ICON_STYLES).map(([styleId, style]) => `<option value="${styleId}" ${normalizeHouseholdIconStyle(state.householdIconStyle) === styleId ? "selected" : ""}>${style.label}</option>`).join("")}
+                        </select>
+                      </label>
+                    </div>
+                    <div class="flex flex-wrap gap-2" aria-label="Aperçu des couleurs">
+                      ${Object.entries(APP_THEMES).map(([themeId, theme]) => `<span title="${theme.label}" class="h-5 w-5 rounded-full border border-black/10 ${normalizeHouseholdTheme(state.householdTheme) === themeId ? "ring-2 ring-offset-2 ring-slate-500" : ""}" style="background-color:${theme.swatch}"></span>`).join("")}
+                    </div>
+                  </section>
                 `}
               </div>
             </div>
@@ -4565,7 +4804,7 @@
               <div class="min-w-0">
                 <h2 class="font-extrabold text-sm sm:text-base text-white truncate">${escapeHtml(rec.title)}</h2>
                 <div class="flex items-center gap-2 text-[11px] text-slate-400">
-                  <span>👥 ${guests} pers.</span>
+                  <span class="inline-flex items-center gap-1">${renderIcon("users", "h-3.5 w-3.5")} ${guests} pers.</span>
                 </div>
               </div>
             </div>
@@ -4702,7 +4941,7 @@
             <div class="flex items-center gap-2.5">
               <button type="button" data-action="close-store-mode" title="Fermer le mode magasin" aria-label="Fermer le mode magasin" class="h-9 w-9 rounded-xl bg-white/20 text-white flex items-center justify-center transition hover:bg-white/30">${renderIcon("close")}</button>
               <div>
-                <h2 class="font-extrabold text-sm sm:text-base leading-tight">🛍️ Mode Magasin</h2>
+                <h2 class="font-extrabold text-sm sm:text-base leading-tight">${renderIcon("cart", "mr-1 inline h-4 w-4")}Mode Magasin</h2>
                 <p class="shopping-item-count text-[11px] text-indigo-100">${remaining} article(s) restant(s) sur ${total}</p>
               </div>
             </div>
@@ -4862,10 +5101,7 @@
             <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/70 shrink-0">
               <div class="flex items-center gap-2.5">
                 <span class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center">
-                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
-                    <circle cx="12" cy="13" r="3" />
-                  </svg>
+                  ${renderIcon("camera", "w-5 h-5")}
                 </span>
                 <div>
                   <h3 class="font-extrabold text-base text-slate-900 leading-tight">Mode Photo — Frigo & Placard</h3>
@@ -4880,7 +5116,7 @@
                 <!-- Zone gauche : photo frigo / placard + miniatures + analyse -->
                 <div class="space-y-3 rounded-2xl border border-indigo-100 bg-slate-50/70 p-3.5 min-w-0 overflow-hidden flex flex-col">
                   <div class="flex items-center justify-between gap-2 shrink-0">
-                    <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-800">📷 Frigo / Placard (${photoList.length})</span>
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-800">${renderIcon("camera", "mr-1 inline h-4 w-4")}Frigo / Placard (${photoList.length})</span>
                     ${photoList.length > 0 ? `<button type="button" data-action="photo-clear-image" class="text-[11px] font-bold text-rose-600 hover:underline shrink-0">Tout retirer</button>` : ""}
                   </div>
                   <div class="relative rounded-2xl border-2 border-dashed border-indigo-200 bg-slate-950 overflow-hidden flex-1 min-h-[200px] flex flex-col justify-center">
@@ -4897,7 +5133,7 @@
                     ` : ""}
                     ${!cameraActive && photoList.length === 0 ? `
                       <div class="p-6 text-center text-slate-300 space-y-2">
-                        <div class="text-3xl">🧊</div>
+                        <div>${renderIcon("refrigerator", "h-12 w-12")}</div>
                         <div class="text-xs font-semibold">Ajoutez une ou plusieurs photos du frigo / placard</div>
                       </div>
                     ` : ""}
@@ -4912,7 +5148,7 @@
                     ` : `
                       <button type="button" data-action="photo-start-camera" class="flex-1 h-10 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm shadow-sm inline-flex items-center justify-center gap-1.5">${renderIcon("camera")}Caméra</button>
                       <label class="flex-1 h-10 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-xs sm:text-sm flex items-center justify-center cursor-pointer transition">
-                        <span>🖼️ Importer</span>
+                        <span class="inline-flex items-center gap-1">${renderIcon("photo_library", "h-4 w-4")} Importer</span>
                         <input id="photo-file-input" type="file" accept="image/*" multiple class="hidden" />
                       </label>
                       <button type="button" data-action="photo-analyze" ${photoList.length === 0 || analyzing ? "disabled" : ""} class="h-10 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white font-bold text-xs sm:text-sm shadow-sm shrink-0 inline-flex items-center gap-1.5">${analyzing ? `<span class="animate-spin">${renderIcon("rotate")}</span> Analyse...` : `${renderIcon("search")}Analyser${photoList.length > 1 ? ` (${photoList.length})` : ""}`}</button>
@@ -4923,7 +5159,7 @@
                 <!-- Zone droite : liste des ingrédients (noms uniquement, sans débordement) -->
                 <div class="space-y-3 rounded-2xl border border-emerald-100 bg-emerald-50/30 p-3.5 min-w-0 overflow-hidden flex flex-col">
                   <div class="flex items-center justify-between gap-2 shrink-0">
-                    <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-900 truncate">🥗 Ingrédients détectés</span>
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-900 truncate">${renderIcon("local_florist", "mr-1 inline h-4 w-4")}Ingrédients détectés</span>
                     <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shrink-0">${ingredients.length}</span>
                   </div>
 
@@ -4948,7 +5184,7 @@
               <!-- Zone pleine largeur en dessous : recettes correspondantes + complétude -->
               <div class="space-y-3 rounded-2xl border border-indigo-100 bg-indigo-50/35 p-4 min-w-0">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-900 truncate">🍽️ Recettes correspondantes</span>
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-900 truncate">${renderIcon("restaurant", "mr-1 inline h-4 w-4")}Recettes correspondantes</span>
                   <span class="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold shrink-0">${matchingRecipes.length}</span>
                 </div>
                 ${matchingRecipes.length === 0 ? `
@@ -4980,7 +5216,7 @@
                               <div class="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
                                 <div class="h-full rounded-full ${barColor}" style="width:${completeness}%"></div>
                               </div>
-                              <div class="text-[10px] font-semibold text-slate-500">${matchedCount}/${totalCount} ingrédient${totalCount > 1 ? "s" : ""} · ⏱️ ${recipe.prepTime || 30} min</div>
+                              <div class="text-[10px] font-semibold text-slate-500">${matchedCount}/${totalCount} ingrédient${totalCount > 1 ? "s" : ""} · ${renderIcon("timer", "inline h-3 w-3")} ${recipe.prepTime || 30} min</div>
                             </div>
                           </button>
                           <div class="flex items-center gap-1.5 pt-1.5 border-t border-slate-100 min-w-0">
@@ -4989,7 +5225,7 @@
                               if (plannedSlot) {
                                 return `
                                   <div class="flex-1 min-w-0 h-8 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 text-[11px] font-bold text-emerald-900 flex items-center justify-between gap-2">
-                                    <span class="truncate">📅 ${escapeHtml(plannedSlot.label)}</span>
+                                    <span class="truncate">${renderIcon("calendar", "mr-0.5 inline h-3 w-3")} ${escapeHtml(plannedSlot.label)}</span>
                                     <button type="button" data-action="photo-unplan-recipe" data-recipe-id="${escapeHtml(recipe.id)}" data-monday="${escapeHtml(plannedSlot.mondayIso)}" data-day="${plannedSlot.dayIndex}" data-slot="${escapeHtml(plannedSlot.slotKey)}" title="Retirer du planning" aria-label="Retirer du planning" class="h-8 w-8 rounded-md bg-white hover:bg-rose-600 text-slate-600 hover:text-white border border-emerald-200 flex items-center justify-center shrink-0 transition">${renderIcon("close", "h-3.5 w-3.5")}</button>
                                   </div>
                                 `;
@@ -5025,7 +5261,7 @@
       return `
         <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-indigo-50 via-white to-violet-50">
           <div class="bg-white rounded-3xl max-w-md w-full p-7 shadow-xl border border-rose-200 text-center space-y-4">
-            <div class="text-4xl">🚫</div>
+            <div>${renderIcon("search_off", "h-12 w-12")}</div>
             <h1 class="text-xl font-extrabold text-slate-900">Ce foyer n'existe pas</h1>
             <p class="text-sm text-slate-600">Le foyer <strong class="text-rose-700">${escapeHtml(state.householdNotFoundCode)}</strong> est introuvable. Vérifiez l'orthographe du code ou utilisez un lien valide.</p>
             <div class="flex flex-col gap-2 pt-2">
@@ -5042,7 +5278,7 @@
       return `
         <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-indigo-50 via-white to-violet-50">
           <div class="bg-white rounded-3xl max-w-md w-full p-7 shadow-xl border border-indigo-200 text-center space-y-4">
-            <div class="text-4xl">🔒</div>
+            <div>${renderIcon("lock", "h-12 w-12")}</div>
             <h1 class="text-xl font-extrabold text-slate-900">Code PIN requis</h1>
             <p class="text-sm text-slate-600">Le foyer <strong class="text-indigo-700">${escapeHtml(state.pinRequiredCode)}</strong> est protégé.</p>
             ${state.pinRequiredMessage ? `<p class="text-xs font-bold text-rose-600">${escapeHtml(state.pinRequiredMessage)}</p>` : ""}
@@ -5250,7 +5486,7 @@
       if (added > 0) {
         trackUsageEvent("autofill");
         persistState(true);
-        showToast(`✨ ${added} repas ajoutés intelligemment !`);
+        showToast(`${added} repas ajoutés intelligemment !`);
       } else {
         showToast("Tous les créneaux ciblés sont déjà remplis !");
       }
@@ -5520,7 +5756,7 @@
         if (!id) return;
         const set = new Set(state.favoriteRecipeIds || []);
         if (set.has(id)) { set.delete(id); showToast("Retiré des favoris."); }
-        else { set.add(id); showToast("Ajouté aux favoris ★"); }
+        else { set.add(id); showToast("Ajouté aux favoris."); }
         state.favoriteRecipeIds = Array.from(set);
         persistState(true);
         render(); return;
@@ -5638,7 +5874,7 @@
       if (action === "assign-free-meal" && state.modal?.type === "pickMeal") {
         if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
         state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
-          freeMeal: { label: target.dataset.label, icon: target.dataset.icon || "🍽️" }
+          freeMeal: { label: target.dataset.label, icon: target.dataset.icon || "restaurant" }
         };
         trackUsageEvent("free_meal");
         state.modal = null;
@@ -5650,7 +5886,7 @@
         if (!txt) return;
         if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
         state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
-          freeMeal: { label: txt, icon: "🍽️" }
+          freeMeal: { label: txt, icon: "restaurant" }
         };
         trackUsageEvent("free_meal");
         state.modal = null;
@@ -6030,7 +6266,7 @@
           state.geminiApiKey = cleanKey;
           state.modal.geminiKeyDraft = cleanKey;
           persistConfig();
-          showToast("🔐 Clé API Gemini chiffrée et partagée avec tous les foyers !");
+          showToast("Clé API Gemini chiffrée et partagée avec tous les foyers.");
           render();
         } catch (err) {
           showToast(sanitizeErrorMessage(err?.message, "Erreur lors du chiffrement ou de la sauvegarde."), "amber");
@@ -6134,6 +6370,15 @@
     });
 
     document.addEventListener("change", (e) => {
+      if (e.target.id === "household-theme-select") {
+        state.householdTheme = e.target.value;
+        saveHouseholdAppearance();
+        return;
+      } else if (e.target.id === "household-icon-style-select") {
+        state.householdIconStyle = e.target.value;
+        saveHouseholdAppearance();
+        return;
+      }
       if (e.target.id === "photo-file-input" && e.target.files && e.target.files.length > 0 && state.photoOverlay) {
         const files = Array.from(e.target.files);
         e.target.value = "";
@@ -6157,6 +6402,7 @@
           if (!state.photoOverlay.title && files[0]?.name) {
             state.photoOverlay.title = files[0].name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
           }
+          applyHouseholdAppearance();
           render();
         });
         return;
