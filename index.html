@@ -1570,41 +1570,41 @@
       const beaujolais = getNthWeekdayOfMonth(year, 10, 4, 3);
 
       const events = [
-        { date: `${year}-01-01`, id: "new-year", title: "Bonne Année !", message: "Toute l'équipe de Popote vous souhaite une délicieuse année pleine de partage et de beaux moments en famille.", emoji: "🥂", theme: "from-indigo-600 via-violet-600 to-fuchsia-600", badge: "Nouvel An", illustration: "fireworks" },
-        { date: `${year}-01-06`, id: "epiphanie", title: "Épiphanie", message: "C'est le jour de la galette des rois ! Qui va trouver la fève cette année ?", emoji: "👑", theme: "from-amber-500 via-orange-500 to-yellow-500", badge: "Gourmandise", illustration: "crown" },
-        { date: `${year}-02-02`, id: "chandeleur", title: "Chandeleur", message: "Préparez la poêle et la pâte à crêpes ! Confiture, chocolat ou sucre-citron ?", emoji: "🥞", theme: "from-amber-500 via-orange-500 to-rose-500", badge: "Fête des crêpes", illustration: "crepe" },
-        { date: `${year}-02-14`, id: "saint-valentin", title: "Saint-Valentin", message: "Une belle occasion pour préparer un dîner aux chandelles plein de saveurs.", emoji: "💖", theme: "from-rose-500 via-pink-500 to-fuchsia-500", badge: "Fête de l'amour", illustration: "hearts" },
-        { date: toIsoDate(mardiGras), id: "mardi-gras", title: "Mardi Gras", message: "Confettis, beignets, bugnes et gaufres : place à la fête en cuisine !", emoji: "🎭", theme: "from-violet-600 via-fuchsia-500 to-amber-500", badge: "Carnaval", illustration: "carnival" },
-        { date: toIsoDate(easter), id: "paques", title: "Joyeuses Pâques !", message: "Chasse aux œufs, chocolats et beau repas de famille au menu.", emoji: "🥚", theme: "from-emerald-500 via-teal-500 to-amber-400", badge: "Pâques", illustration: "easter" },
-        { date: `${year}-05-01`, id: "1er-mai", title: "Fête du Travail", message: "Un brin de muguet porte-bonheur pour toute la famille et une journée pour souffler.", emoji: "🌸", theme: "from-emerald-600 via-teal-500 to-cyan-500", badge: "1er Mai", illustration: "spring" },
-        { date: `${year}-05-08`, id: "8-mai", title: "8 Mai", message: "Journée fériée pour profiter de la famille et des bons petits plats.", emoji: "🇫🇷", theme: "from-blue-600 via-indigo-600 to-rose-500", badge: "Jour férié", illustration: "frenchflag" },
-        { date: toIsoDate(mothersDay), id: "fete-des-meres", title: "Fête des Mères", message: "Bonne fête à toutes les mamans ! Une journée pleine de douceur et d'attention.", emoji: "💐", theme: "from-pink-500 via-rose-500 to-amber-400", badge: "Famille", illustration: "flowers" },
-        { date: toIsoDate(fathersDay), id: "fete-des-peres", title: "Fête des Pères", message: "Bonne fête à tous les papas ! Parfait pour un repas convivial en famille.", emoji: "🎉", theme: "from-sky-600 via-indigo-600 to-violet-600", badge: "Famille", illustration: "celebrate" },
-        { date: `${year}-06-21`, id: "fete-musique", title: "Fête de la Musique & Été", message: "L'été arrive avec ses saveurs ensoleillées, ses salades et ses soirées en musique !", emoji: "🎶", theme: "from-amber-400 via-orange-500 to-pink-500", badge: "Été", illustration: "summer" },
-        { date: `${year}-07-14`, id: "14-juillet", title: "Fête Nationale", message: "Feux d'artifice et convivialité : bon 14 Juillet à toute la famille !", emoji: "🎆", theme: "from-blue-700 via-indigo-600 to-rose-600", badge: "14 Juillet", illustration: "frenchflag" },
-        { date: `${year}-08-15`, id: "15-aout", title: "Assomption", message: "Bel été en famille ! Profitez de cette journée ensoleillée.", emoji: "☀️", theme: "from-sky-500 via-amber-400 to-orange-500", badge: "15 Août", illustration: "summer" },
-        { date: `${year}-10-31`, id: "halloween", title: "Halloween", message: "Citrouilles, soupes automnales et friandises effrayantes sont de sortie !", emoji: "🎃", theme: "from-orange-600 via-amber-600 to-purple-800", badge: "31 Octobre", illustration: "halloween" },
-        { date: `${year}-11-01`, id: "toussaint", title: "Toussaint", message: "Une pensée chaleureuse en famille et des plats réconfortants d'automne.", emoji: "🍂", theme: "from-amber-700 via-orange-600 to-rose-700", badge: "1er Novembre", illustration: "autumn" },
-        { date: `${year}-11-11`, id: "11-novembre", title: "11 Novembre", message: "Journée fériée pour prendre le temps de cuisiner un bon plat mijoté.", emoji: "🇫🇷", theme: "from-blue-700 via-slate-600 to-rose-600", badge: "Jour férié", illustration: "frenchflag" },
-        { date: toIsoDate(beaujolais), id: "beaujolais", title: "Beaujolais Nouveau", message: "L'occasion d'un apéro gourmand (avec modération) et d'une belle planche à partager.", emoji: "🍇", theme: "from-purple-700 via-rose-700 to-amber-600", badge: "Tradition", illustration: "autumn" },
-        { date: `${year}-12-24`, id: "reveillon-noel", title: "Réveillon de Noël", message: "La magie de Noël est là ! Joyeux réveillon et merveilleux repas en famille.", emoji: "🎄", theme: "from-emerald-700 via-emerald-600 to-rose-600", badge: "24 Décembre", illustration: "christmas" },
-        { date: `${year}-12-25`, id: "noel", title: "Joyeux Noël !", message: "Toute la magie de Noël à table et sous le sapin. Passez une merveilleuse journée !", emoji: "🎅", theme: "from-rose-600 via-red-600 to-emerald-700", badge: "Noël", illustration: "christmas" },
-        { date: `${year}-12-31`, id: "saint-sylvestre", title: "Réveillon du Nouvel An", message: "Dernier jour de l'année ! Place aux bulles, aux rires et à la fête.", emoji: "🥂", theme: "from-slate-800 via-indigo-700 to-amber-500", badge: "31 Décembre", illustration: "fireworks" }
+        { date: `${year}-01-01`, id: "new-year", title: "Bonne Année !", message: "Toute l'équipe de Popote vous souhaite une délicieuse année pleine de partage et de beaux moments en famille.", emoji: "🥂", theme: "linear-gradient(135deg,#172554 0%,#1d4ed8 52%,#d97706 100%)", badge: "Nouvel An", illustration: "fireworks" },
+        { date: `${year}-01-06`, id: "epiphanie", title: "Épiphanie", message: "C'est le jour de la galette des rois ! Qui va trouver la fève cette année ?", emoji: "👑", theme: "linear-gradient(135deg,#713f12 0%,#d97706 55%,#facc15 100%)", badge: "Gourmandise", illustration: "crown" },
+        { date: `${year}-02-02`, id: "chandeleur", title: "Chandeleur", message: "Préparez la poêle et la pâte à crêpes ! Confiture, chocolat ou sucre-citron ?", emoji: "🥞", theme: "linear-gradient(135deg,#78350f 0%,#d97706 55%,#fbbf24 100%)", badge: "Fête des crêpes", illustration: "crepe" },
+        { date: `${year}-02-14`, id: "saint-valentin", title: "Saint-Valentin", message: "Une belle occasion pour préparer un dîner aux chandelles plein de saveurs.", emoji: "💖", theme: "linear-gradient(135deg,#9f1239 0%,#e11d48 55%,#fb7185 100%)", badge: "Fête de l'amour", illustration: "hearts" },
+        { date: toIsoDate(mardiGras), id: "mardi-gras", title: "Mardi Gras", message: "Confettis, beignets, bugnes et gaufres : place à la fête en cuisine !", emoji: "🎭", theme: "linear-gradient(135deg,#7e22ce 0%,#ec4899 52%,#f59e0b 100%)", badge: "Carnaval", illustration: "carnival" },
+        { date: toIsoDate(easter), id: "paques", title: "Joyeuses Pâques !", message: "Chasse aux œufs, chocolats et beau repas de famille au menu.", emoji: "🥚", theme: "linear-gradient(135deg,#166534 0%,#22c55e 55%,#facc15 100%)", badge: "Pâques", illustration: "easter" },
+        { date: `${year}-05-01`, id: "1er-mai", title: "Fête du Travail", message: "Un brin de muguet porte-bonheur pour toute la famille et une journée pour souffler.", emoji: "🌸", theme: "linear-gradient(135deg,#166534 0%,#22c55e 55%,#bef264 100%)", badge: "1er Mai", illustration: "spring" },
+        { date: `${year}-05-08`, id: "8-mai", title: "8 Mai", message: "Journée fériée pour profiter de la famille et des bons petits plats.", emoji: "🇫🇷", theme: "linear-gradient(135deg,#1d4ed8 0%,#f8fafc 50%,#dc2626 100%)", badge: "Jour férié", illustration: "frenchflag" },
+        { date: toIsoDate(mothersDay), id: "fete-des-meres", title: "Fête des Mères", message: "Bonne fête à toutes les mamans ! Une journée pleine de douceur et d'attention.", emoji: "💐", theme: "linear-gradient(135deg,#be185d 0%,#ec4899 55%,#fda4af 100%)", badge: "Famille", illustration: "flowers" },
+        { date: toIsoDate(fathersDay), id: "fete-des-peres", title: "Fête des Pères", message: "Bonne fête à tous les papas ! Parfait pour un repas convivial en famille.", emoji: "🎉", theme: "linear-gradient(135deg,#0369a1 0%,#0ea5e9 55%,#f59e0b 100%)", badge: "Famille", illustration: "celebrate" },
+        { date: `${year}-06-21`, id: "fete-musique", title: "Fête de la Musique & Été", message: "L'été arrive avec ses saveurs ensoleillées, ses salades et ses soirées en musique !", emoji: "🎶", theme: "linear-gradient(135deg,#f97316 0%,#eab308 55%,#ec4899 100%)", badge: "Été", illustration: "summer" },
+        { date: `${year}-07-14`, id: "14-juillet", title: "Fête Nationale", message: "Feux d'artifice et convivialité : bon 14 Juillet à toute la famille !", emoji: "🎆", theme: "linear-gradient(135deg,#1d4ed8 0%,#f8fafc 50%,#dc2626 100%)", badge: "14 Juillet", illustration: "frenchflag" },
+        { date: `${year}-08-15`, id: "15-aout", title: "Assomption", message: "Bel été en famille ! Profitez de cette journée ensoleillée.", emoji: "☀️", theme: "linear-gradient(135deg,#0369a1 0%,#38bdf8 55%,#f59e0b 100%)", badge: "15 Août", illustration: "summer" },
+        { date: `${year}-10-31`, id: "halloween", title: "Halloween", message: "Citrouilles, soupes automnales et friandises effrayantes sont de sortie !", emoji: "🎃", theme: "linear-gradient(135deg,#7c2d12 0%,#ea580c 55%,#581c87 100%)", badge: "31 Octobre", illustration: "halloween" },
+        { date: `${year}-11-01`, id: "toussaint", title: "Toussaint", message: "Une pensée chaleureuse en famille et des plats réconfortants d'automne.", emoji: "🍂", theme: "linear-gradient(135deg,#78350f 0%,#c2410c 55%,#7f1d1d 100%)", badge: "1er Novembre", illustration: "autumn" },
+        { date: `${year}-11-11`, id: "11-novembre", title: "11 Novembre", message: "Journée fériée pour prendre le temps de cuisiner un bon plat mijoté.", emoji: "🇫🇷", theme: "linear-gradient(135deg,#1d4ed8 0%,#f8fafc 50%,#dc2626 100%)", badge: "Jour férié", illustration: "frenchflag" },
+        { date: toIsoDate(beaujolais), id: "beaujolais", title: "Beaujolais Nouveau", message: "L'occasion d'un apéro gourmand (avec modération) et d'une belle planche à partager.", emoji: "🍇", theme: "linear-gradient(135deg,#581c87 0%,#881337 55%,#d97706 100%)", badge: "Tradition", illustration: "autumn" },
+        { date: `${year}-12-24`, id: "reveillon-noel", title: "Réveillon de Noël", message: "La magie de Noël est là ! Joyeux réveillon et merveilleux repas en famille.", emoji: "🎄", theme: "linear-gradient(135deg,#14532d 0%,#166534 48%,#b91c1c 100%)", badge: "24 Décembre", illustration: "christmas" },
+        { date: `${year}-12-25`, id: "noel", title: "Joyeux Noël !", message: "Toute la magie de Noël à table et sous le sapin. Passez une merveilleuse journée !", emoji: "🎅", theme: "linear-gradient(135deg,#166534 0%,#dc2626 55%,#991b1b 100%)", badge: "Noël", illustration: "christmas" },
+        { date: `${year}-12-31`, id: "saint-sylvestre", title: "Réveillon du Nouvel An", message: "Dernier jour de l'année ! Place aux bulles, aux rires et à la fête.", emoji: "🥂", theme: "linear-gradient(135deg,#172554 0%,#312e81 55%,#d97706 100%)", badge: "31 Décembre", illustration: "fireworks" }
       ];
 
       const schoolHolidays = [
-        { date: "2025-12-20", id: "vac-noel-start-25", title: "Début des vacances de Noël !", message: "Bonnes vacances d'hiver et place aux douceurs de fin d'année.", emoji: "🎄", theme: "from-emerald-600 via-teal-600 to-sky-600", badge: "Vacances Zone C", illustration: "vacation" },
-        { date: "2026-01-05", id: "vac-noel-end-26", title: "Fin des vacances de Noël", message: "Bonne rentrée à tous ! Popote est prêt pour simplifier les repas de la semaine.", emoji: "🎒", theme: "from-indigo-600 via-blue-600 to-violet-600", badge: "Rentrée Zone C", illustration: "school" },
-        { date: "2026-02-21", id: "vac-hiver-start-26", title: "Début des vacances d'Hiver !", message: "Bonnes vacances à toute la famille : détente, montagne ou cocooning.", emoji: "⛷️", theme: "from-sky-500 via-indigo-500 to-violet-500", badge: "Vacances Zone C", illustration: "vacation" },
-        { date: "2026-03-09", id: "vac-hiver-end-26", title: "Fin des vacances d'Hiver", message: "C'est la reprise ! On repart du bon pied avec un planning bien organisé.", emoji: "🎒", theme: "from-indigo-600 via-violet-600 to-purple-600", badge: "Rentrée Zone C", illustration: "school" },
-        { date: "2026-04-18", id: "vac-printemps-start-26", title: "Début des vacances de Printemps !", message: "Profitez des beaux jours et de délicieux repas printaniers.", emoji: "🌸", theme: "from-emerald-500 via-teal-500 to-amber-400", badge: "Vacances Zone C", illustration: "spring" },
-        { date: "2026-05-04", id: "vac-printemps-end-26", title: "Fin des vacances de Printemps", message: "Bonne reprise à toute la famille !", emoji: "🎒", theme: "from-indigo-600 via-blue-600 to-teal-500", badge: "Rentrée Zone C", illustration: "school" },
-        { date: "2026-07-04", id: "vac-ete-start-26", title: "Début des grandes vacances !", message: "L'école est finie ! Bel été, soleil, détente et grillades au programme.", emoji: "🏖️", theme: "from-amber-400 via-orange-500 to-sky-500", badge: "Grandes Vacances", illustration: "summer" },
-        { date: "2026-09-01", id: "vac-ete-end-26", title: "Rentrée scolaire !", message: "Bonne rentrée à tous ! Popote vous accompagne pour une année sereine.", emoji: "🎒", theme: "from-indigo-600 via-violet-600 to-fuchsia-600", badge: "Rentrée", illustration: "school" },
-        { date: "2026-10-17", id: "vac-toussaint-start-26", title: "Début des vacances de la Toussaint !", message: "Bonnes vacances d'automne en famille.", emoji: "🍂", theme: "from-amber-600 via-orange-600 to-rose-500", badge: "Vacances Zone C", illustration: "autumn" },
-        { date: "2026-11-02", id: "vac-toussaint-end-26", title: "Fin des vacances de la Toussaint", message: "Bonne reprise à toute la famille !", emoji: "🎒", theme: "from-indigo-600 via-slate-600 to-amber-600", badge: "Rentrée Zone C", illustration: "school" },
-        { date: "2026-12-19", id: "vac-noel-start-26", title: "Début des vacances de Noël !", message: "Bonnes vacances d'hiver ! Place aux moments cocooning, aux biscuits et à la magie des fêtes.", emoji: "🎄", theme: "from-emerald-600 via-teal-600 to-rose-500", badge: "Vacances Zone C", illustration: "christmas" },
-        { date: "2027-01-04", id: "vac-noel-end-27", title: "Fin des vacances de Noël", message: "Bonne rentrée à toute la famille !", emoji: "🎒", theme: "from-indigo-600 via-blue-600 to-violet-600", badge: "Rentrée Zone C", illustration: "school" }
+        { date: "2025-12-20", id: "vac-noel-start-25", title: "Début des vacances de Noël !", message: "Bonnes vacances d'hiver et place aux douceurs de fin d'année.", emoji: "🎄", theme: "linear-gradient(135deg,#14532d 0%,#166534 48%,#b91c1c 100%)", badge: "Vacances Zone C", illustration: "christmas" },
+        { date: "2026-01-05", id: "vac-noel-end-26", title: "Fin des vacances de Noël", message: "Bonne rentrée à tous ! Popote est prêt pour simplifier les repas de la semaine.", emoji: "🎒", theme: "linear-gradient(135deg,#1d4ed8 0%,#38bdf8 55%,#f59e0b 100%)", badge: "Rentrée Zone C", illustration: "school" },
+        { date: "2026-02-21", id: "vac-hiver-start-26", title: "Début des vacances d'Hiver !", message: "Bonnes vacances à toute la famille : détente, montagne ou cocooning.", emoji: "⛷️", theme: "linear-gradient(135deg,#0369a1 0%,#38bdf8 55%,#e0f2fe 100%)", badge: "Vacances Zone C", illustration: "vacation" },
+        { date: "2026-03-09", id: "vac-hiver-end-26", title: "Fin des vacances d'Hiver", message: "C'est la reprise ! On repart du bon pied avec un planning bien organisé.", emoji: "🎒", theme: "linear-gradient(135deg,#1d4ed8 0%,#38bdf8 55%,#f59e0b 100%)", badge: "Rentrée Zone C", illustration: "school" },
+        { date: "2026-04-18", id: "vac-printemps-start-26", title: "Début des vacances de Printemps !", message: "Profitez des beaux jours et de délicieux repas printaniers.", emoji: "🌸", theme: "linear-gradient(135deg,#166534 0%,#22c55e 55%,#f59e0b 100%)", badge: "Vacances Zone C", illustration: "spring" },
+        { date: "2026-05-04", id: "vac-printemps-end-26", title: "Fin des vacances de Printemps", message: "Bonne reprise à toute la famille !", emoji: "🎒", theme: "linear-gradient(135deg,#1d4ed8 0%,#22c55e 55%,#f59e0b 100%)", badge: "Rentrée Zone C", illustration: "school" },
+        { date: "2026-07-04", id: "vac-ete-start-26", title: "Début des grandes vacances !", message: "L'école est finie ! Bel été, soleil, détente et grillades au programme.", emoji: "🏖️", theme: "linear-gradient(135deg,#0369a1 0%,#38bdf8 55%,#facc15 100%)", badge: "Grandes Vacances", illustration: "summer" },
+        { date: "2026-09-01", id: "vac-ete-end-26", title: "Rentrée scolaire !", message: "Bonne rentrée à tous ! Popote vous accompagne pour une année sereine.", emoji: "🎒", theme: "linear-gradient(135deg,#1d4ed8 0%,#2563eb 55%,#f59e0b 100%)", badge: "Rentrée", illustration: "school" },
+        { date: "2026-10-17", id: "vac-toussaint-start-26", title: "Début des vacances de la Toussaint !", message: "Bonnes vacances d'automne en famille.", emoji: "🍂", theme: "linear-gradient(135deg,#78350f 0%,#c2410c 55%,#eab308 100%)", badge: "Vacances Zone C", illustration: "autumn" },
+        { date: "2026-11-02", id: "vac-toussaint-end-26", title: "Fin des vacances de la Toussaint", message: "Bonne reprise à toute la famille !", emoji: "🎒", theme: "linear-gradient(135deg,#1d4ed8 0%,#475569 55%,#f59e0b 100%)", badge: "Rentrée Zone C", illustration: "school" },
+        { date: "2026-12-19", id: "vac-noel-start-26", title: "Début des vacances de Noël !", message: "Bonnes vacances d'hiver ! Place aux moments cocooning, aux biscuits et à la magie des fêtes.", emoji: "🎄", theme: "linear-gradient(135deg,#14532d 0%,#166534 48%,#b91c1c 100%)", badge: "Vacances Zone C", illustration: "christmas" },
+        { date: "2027-01-04", id: "vac-noel-end-27", title: "Fin des vacances de Noël", message: "Bonne rentrée à toute la famille !", emoji: "🎒", theme: "linear-gradient(135deg,#1d4ed8 0%,#38bdf8 55%,#f59e0b 100%)", badge: "Rentrée Zone C", illustration: "school" }
       ];
 
       return [...events, ...schoolHolidays.filter((h) => h.date.startsWith(String(year)))];
@@ -1628,10 +1628,12 @@
     function getEventHeaderBannerImage(illustration) {
       switch (illustration) {
         case "christmas": return "https://images.unsplash.com/photo-1543589077-47d81606c1bf?auto=format&fit=crop&w=1100&q=82";
-        case "vacation": return "https://images.unsplash.com/photo-1512389142860-9c449e58a543?auto=format&fit=crop&w=1100&q=80";
+        case "vacation": return "https://images.unsplash.com/photo-1551524164-687a55dd1126?auto=format&fit=crop&w=1100&q=80";
         case "fireworks":
         case "celebrate": return "https://images.unsplash.com/photo-1467810563316-b5476525c0f9?auto=format&fit=crop&w=1100&q=80";
         case "crepe": return "https://images.unsplash.com/photo-1519676867240-f03562e64548?auto=format&fit=crop&w=1100&q=80";
+        case "crown": return "https://images.unsplash.com/photo-1575377228018-b5ee65ed7dc9?auto=format&fit=crop&w=1100&q=80";
+        case "carnival": return "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1100&q=80";
         case "easter":
         case "spring":
         case "flowers": return "https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=1100&q=80";
@@ -1691,6 +1693,8 @@
         celebrate: { header: [126, 34, 206], accent: [236, 72, 153], soft: [250, 245, 255], border: [236, 72, 153] },
         crepe: { header: [194, 65, 12], accent: [245, 158, 11], soft: [255, 247, 237], border: [245, 158, 11] },
         halloween: { header: [107, 33, 168], accent: [234, 88, 12], soft: [250, 245, 255], border: [234, 88, 12] },
+        crown: { header: [113, 63, 18], accent: [217, 119, 6], soft: [255, 251, 235], border: [250, 204, 21] },
+        carnival: { header: [126, 34, 206], accent: [236, 72, 153], soft: [253, 244, 255], border: [245, 158, 11] },
         hearts: { header: [190, 24, 93], accent: [244, 63, 94], soft: [255, 241, 242], border: [251, 113, 133] },
         easter: { header: [5, 150, 105], accent: [245, 158, 11], soft: [236, 253, 245], border: [52, 211, 153] },
         spring: { header: [21, 128, 61], accent: [236, 72, 153], soft: [240, 253, 244], border: [74, 222, 128] },
@@ -1917,6 +1921,8 @@
         hearts: "favorite",
         halloween: "celebration",
         easter: "egg",
+        crown: "crown",
+        carnival: "celebration",
         summer: "sun",
         school: "school",
         spring: "local_florist",
@@ -1947,7 +1953,7 @@
       return `
         <div id="special-event-backdrop" data-action="close-special-event" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade">
           <div data-special-event-card="1" class="relative bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-white/60">
-            <div class="relative bg-gradient-to-br ${ev.theme} px-6 pt-7 pb-6 text-center text-white">
+            <div class="relative px-6 pt-7 pb-6 text-center text-white" style="background-image:${ev.theme}">
               <div class="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.22),transparent_65%)] pointer-events-none"></div>
               <button type="button" data-action="close-special-event" title="Fermer" aria-label="Fermer" class="relative z-10 ml-auto -mt-3 -mr-2 h-9 w-9 rounded-full bg-white/20 text-white flex items-center justify-center transition hover:bg-white/30 float-right">${renderIcon("close")}</button>
               <div class="relative z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-[11px] font-extrabold uppercase tracking-wider mb-3">
@@ -1959,7 +1965,7 @@
               <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">${escapeHtml(ev.title)}</h2>
               <p class="text-sm text-slate-600 leading-relaxed">${escapeHtml(ev.message)}</p>
               <div class="pt-3 flex items-center justify-center">
-                <button type="button" data-action="close-special-event" class="h-11 px-7 rounded-2xl bg-gradient-to-r ${ev.theme} hover:brightness-105 text-white text-sm font-extrabold shadow-md active:scale-95 transition">C'est parti !</button>
+                <button type="button" data-action="close-special-event" class="h-11 px-7 rounded-2xl hover:brightness-105 text-white text-sm font-extrabold shadow-md active:scale-95 transition" style="background-image:${ev.theme}">C'est parti !</button>
               </div>
             </div>
           </div>
@@ -3740,7 +3746,7 @@
             </div>
             <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-1">
               ${activeEvent ? `
-                <button data-action="preview-special-event" title="${escapeHtml(activeEvent.title)}" aria-label="${escapeHtml(activeEvent.title)}" class="nav-event-button relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-br ${activeEvent.theme} text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition shrink-0">
+                <button data-action="preview-special-event" title="${escapeHtml(activeEvent.title)}" aria-label="${escapeHtml(activeEvent.title)}" class="nav-event-button relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition shrink-0" style="background-image:${activeEvent.theme}">
                   ${renderIcon("celebration", "h-5 w-5")}
                 </button>
               ` : ""}
@@ -4874,6 +4880,11 @@
                         <select id="household-theme-select" class="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none">
                           ${Object.entries(APP_THEMES).map(([themeId, theme]) => `<option value="${themeId}" ${normalizeHouseholdTheme(state.householdTheme) === themeId ? "selected" : ""}>${theme.label}</option>`).join("")}
                         </select>
+                        <div class="flex items-center gap-2 pt-1" aria-label="Choisir une couleur">
+                          ${Object.entries(APP_THEMES).map(([themeId, theme]) => `
+                            <button type="button" data-action="select-household-theme" data-theme-id="${themeId}" title="${theme.label}" aria-label="Choisir le thème ${theme.label}" class="h-7 w-7 rounded-full border-2 border-white shadow-sm transition ${normalizeHouseholdTheme(state.householdTheme) === themeId ? "ring-2 ring-offset-1 ring-slate-600 scale-110" : "hover:scale-110"}" style="background-color:${theme.swatch}"></button>
+                          `).join("")}
+                        </div>
                       </label>
                       <label class="block space-y-1.5">
                         <span class="text-xs font-bold text-slate-700">Format des icônes</span>
@@ -4881,9 +4892,6 @@
                           ${Object.entries(APP_ICON_STYLES).map(([styleId, style]) => `<option value="${styleId}" ${normalizeHouseholdIconStyle(state.householdIconStyle) === styleId ? "selected" : ""}>${style.label}</option>`).join("")}
                         </select>
                       </label>
-                    </div>
-                    <div class="flex flex-wrap gap-2" aria-label="Aperçu des couleurs">
-                      ${Object.entries(APP_THEMES).map(([themeId, theme]) => `<span title="${theme.label}" class="h-5 w-5 rounded-full border border-black/10 ${normalizeHouseholdTheme(state.householdTheme) === themeId ? "ring-2 ring-offset-2 ring-slate-500" : ""}" style="background-color:${theme.swatch}"></span>`).join("")}
                     </div>
                   </section>
                 `}
@@ -5636,6 +5644,13 @@
       const target = e.target.closest("[data-action]");
       if (!target) return;
       const action = target.dataset.action;
+
+      if (action === "select-household-theme") {
+        const themeId = normalizeHouseholdTheme(target.dataset.themeId);
+        state.householdTheme = themeId;
+        await saveHouseholdAppearance();
+        return;
+      }
 
       if (action === "close-special-event") {
         if (target.id === "special-event-backdrop" && e.target.closest("[data-special-event-card]") && e.target.closest("[data-action]") === target) return;
