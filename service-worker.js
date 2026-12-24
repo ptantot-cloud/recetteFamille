@@ -1,12 +1,14 @@
-const CACHE_NAME = "popote-app-shell-v4";
+const CACHE_NAME = "popote-app-shell-v5";
 const APP_SHELL = [
   "./index.html",
   "./manifest.json",
   "./icons/icon-192.png",
+  "./icons/icon-192-install.png",
   "./icons/icon-192-ocean.png",
   "./icons/icon-192-forest.png",
   "./icons/icon-192-sunset.png",
-  "./icons/icon-512.png"
+  "./icons/icon-512.png",
+  "./icons/icon-512-install.png"
 ];
 
 self.addEventListener("install", (event) => {
