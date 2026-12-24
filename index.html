@@ -3771,10 +3771,10 @@
 
       return `
         <section id="planning-section" class="landscape-section-pad max-w-7xl xl:max-w-[1600px] mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade space-y-3 sm:space-y-5">
-          <div class="no-print glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2 flex-nowrap" : "p-2.5 sm:p-4 flex-wrap"} shadow-sm flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0 ${isLandscape ? "w-auto flex-none" : "w-full sm:w-auto sm:flex-1"}">
+          <div class="no-print glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2 flex-wrap" : "p-2.5 sm:p-4 flex-wrap"} shadow-sm flex items-center justify-between gap-2">
+            <div class="flex min-w-0 ${isLandscape ? "w-full flex-col items-stretch gap-2" : "items-center gap-2 w-full sm:w-auto sm:flex-1"}">
               <h2 class="font-extrabold text-base sm:text-lg text-slate-900 shrink-0">Planning</h2>
-              <div class="flex items-center h-9 sm:h-10 rounded-xl border border-indigo-200 bg-white shadow-xs ${isLandscape ? "w-auto min-w-[240px] max-w-[300px]" : "flex-1 min-w-0 sm:flex-none sm:w-[330px] lg:w-[400px]"} overflow-hidden">
+              <div class="flex items-center h-9 sm:h-10 rounded-xl border border-indigo-200 bg-white shadow-xs ${isLandscape ? "w-full" : "flex-1 min-w-0 sm:flex-none sm:w-[330px] lg:w-[400px]"} overflow-hidden">
                 <button type="button" data-action="prev-week" title="Semaine précédente" aria-label="Semaine précédente" class="h-full px-2 sm:px-3 text-indigo-700 hover:bg-indigo-50 transition shrink-0">${renderIcon("chevron-left")}</button>
                 <select id="week-selector" class="h-full flex-1 min-w-0 bg-transparent text-[11px] sm:text-sm font-semibold text-slate-800 px-1 focus:outline-none truncate">
                   ${weekOptions.map((w) => `<option value="${w}" ${w === state.selectedWeekMonday ? "selected" : ""}>${formatWeekLabel(w)}</option>`).join("")}
@@ -3786,7 +3786,7 @@
                 <button type="button" data-action="next-week" title="Semaine suivante" aria-label="Semaine suivante" class="h-full px-2 sm:px-3 text-indigo-700 hover:bg-indigo-50 border-l border-indigo-100 transition shrink-0">${renderIcon("chevron-right")}</button>
               </div>
             </div>
-            <div class="flex ${isLandscape ? "flex-nowrap w-auto" : "flex-wrap w-full sm:w-auto justify-between sm:justify-end"} items-center gap-1.5 sm:gap-2">
+            <div class="flex ${isLandscape ? "flex-nowrap w-full justify-end" : "flex-wrap w-full sm:w-auto justify-between sm:justify-end"} items-center gap-1.5 sm:gap-2">
               <span class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-indigo-100/65 border border-indigo-300 text-indigo-800 text-xs sm:text-sm font-semibold flex items-center gap-1">${renderIcon("restaurant")} ${plannedCount}/14</span>
               <button type="button" data-action="print-week-menu" title="Télécharger le PDF de la semaine" aria-label="Télécharger le PDF de la semaine" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100/65 hover:bg-indigo-200 border border-indigo-300 text-indigo-800 shadow-xs flex items-center justify-center transition">${renderIcon("printer", "h-4 w-4")}</button>
               ${!isCurrentWeek ? `<button type="button" data-action="today-week" title="Revenir à la semaine en cours" aria-label="Revenir à la semaine en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100/65 hover:bg-indigo-200 border border-indigo-300 text-indigo-800 shadow-xs flex items-center justify-center transition">${renderIcon("calendar-check", "h-4 w-4")}</button>` : `<button type="button" data-action="scroll-to-today" title="Aller au jour en cours" aria-label="Aller au jour en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100/65 hover:bg-indigo-200 border border-indigo-300 text-indigo-800 flex items-center justify-center active:scale-95 transition">${renderIcon("calendar-check", "h-4 w-4")}</button>`}
