@@ -100,7 +100,8 @@
     }
 
     @media (max-width: 639px) and (orientation: portrait) {
-      .nav-recipes-count { display: none; }
+      .nav-recipes-count,
+      .shopping-item-count { display: none !important; }
       .nav-event-button { display: none !important; }
       .admin-sync-backdrop { padding: 0 !important; align-items: stretch !important; }
       .admin-sync-modal {
@@ -3393,7 +3394,7 @@
                     <button role="tab" aria-label="${t.label}" aria-selected="${active}" data-action="nav-tab" data-tab="${t.id}" class="h-8 sm:h-9 px-2.5 sm:px-3 lg:px-4 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all shrink-0 whitespace-nowrap ${active ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-200 ring-2 ring-indigo-300/60" : "text-slate-600 hover:text-indigo-700 hover:bg-white/70"}">
                       ${renderIcon(t.icon, `${APP_ICON_SIZES.mainBar} shrink-0`)}
                       <span class="${isLandscape ? "inline" : "hidden sm:inline"}">${t.label}</span>
-                      ${t.badge !== null && t.badge !== undefined ? `<span class="${t.id === "recipes" ? "nav-recipes-count " : ""}px-1.5 py-0.2 rounded-full text-[10px] sm:text-[11px] font-bold ${active ? "bg-white text-indigo-700" : "bg-indigo-100 text-indigo-700"}">${t.badge}</span>` : ""}
+                      ${t.badge !== null && t.badge !== undefined ? `<span class="${t.id === "recipes" ? "nav-recipes-count " : ""}${t.id === "shopping" ? "shopping-item-count " : ""}px-1.5 py-0.2 rounded-full text-[10px] sm:text-[11px] font-bold ${active ? "bg-white text-indigo-700" : "bg-indigo-100 text-indigo-700"}">${t.badge}</span>` : ""}
                     </button>
                   `;
                 }).join("")}
@@ -3749,7 +3750,7 @@
           <div class="glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2.5" : "p-4"} shadow-sm flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="font-extrabold text-base sm:text-lg text-slate-900">Liste de courses</h2>
-              <p class="text-xs text-slate-500">${totalItems ? `${remainingItems} article(s) restant(s) sur ${totalItems}` : "Sélectionnez vos repas pour générer la liste"}</p>
+              <p class="text-xs text-slate-500">${totalItems ? `<span class="shopping-item-count">${remainingItems} article(s) restant(s) sur ${totalItems}</span>` : "Sélectionnez vos repas pour générer la liste"}</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               ${totalItems > 0 ? `
@@ -3802,7 +3803,7 @@
           </div>
 
           <div class="rounded-2xl border-2 border-emerald-200 bg-emerald-50/25 shadow-sm overflow-hidden">
-            <div class="px-4 py-2.5 bg-emerald-100/75 border-b border-emerald-200/80 font-extrabold text-sm text-emerald-950">🧺 Liste de courses (${totalItems})</div>
+            <div class="px-4 py-2.5 bg-emerald-100/75 border-b border-emerald-200/80 font-extrabold text-sm text-emerald-950">🧺 Liste de courses <span class="shopping-item-count">(${totalItems})</span></div>
             <div class="p-4 bg-white/90 space-y-4">
               <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 flex flex-col gap-2">
                 <div class="flex items-center gap-2">
@@ -4703,7 +4704,7 @@
               <button type="button" data-action="close-store-mode" title="Fermer le mode magasin" aria-label="Fermer le mode magasin" class="h-9 w-9 rounded-xl bg-white/20 text-white flex items-center justify-center transition hover:bg-white/30">${renderIcon("close")}</button>
               <div>
                 <h2 class="font-extrabold text-sm sm:text-base leading-tight">🛍️ Mode Magasin</h2>
-                <p class="text-[11px] text-indigo-100">${remaining} article(s) restant(s) sur ${total}</p>
+                <p class="shopping-item-count text-[11px] text-indigo-100">${remaining} article(s) restant(s) sur ${total}</p>
               </div>
             </div>
             <button type="button" data-action="toggle-store-wakelock" title="${keepScreenAwake !== false ? "Garder l’écran actif" : "Activer la veille automatique"}" aria-label="${keepScreenAwake !== false ? "Garder l’écran actif" : "Activer la veille automatique"}" class="h-9 px-3 rounded-xl bg-white/15 border border-white/25 text-xs font-bold flex items-center gap-1.5">
