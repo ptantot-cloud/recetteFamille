@@ -93,6 +93,7 @@
     }
 
     @media (max-width: 639px) and (orientation: portrait) {
+      .nav-recipes-count { display: none; }
       .cook-list-layout {
         display: grid !important;
         grid-template-columns: minmax(0, 1fr) !important;
@@ -3284,7 +3285,7 @@
                     <button role="tab" aria-selected="${active}" data-action="nav-tab" data-tab="${t.id}" class="h-8 sm:h-9 px-2.5 sm:px-3 lg:px-4 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all shrink-0 whitespace-nowrap ${active ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-200 ring-2 ring-indigo-300/60" : "text-slate-600 hover:text-indigo-700 hover:bg-white/70"}">
                       <span class="text-base sm:text-sm">${t.icon}</span>
                       <span class="${isLandscape ? "inline" : "hidden sm:inline"}">${t.label}</span>
-                      ${t.badge !== null && t.badge !== undefined ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] sm:text-[11px] font-bold ${active ? "bg-white text-indigo-700" : "bg-indigo-100 text-indigo-700"}">${t.badge}</span>` : ""}
+                      ${t.badge !== null && t.badge !== undefined ? `<span class="${t.id === "recipes" ? "nav-recipes-count " : ""}px-1.5 py-0.2 rounded-full text-[10px] sm:text-[11px] font-bold ${active ? "bg-white text-indigo-700" : "bg-indigo-100 text-indigo-700"}">${t.badge}</span>` : ""}
                     </button>
                   `;
                 }).join("")}
