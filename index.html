@@ -198,6 +198,7 @@
     body[data-theme] [class~="to-violet-500"] { --tw-gradient-to: var(--app-highlight-500) var(--tw-gradient-to-position) !important; }
     body[data-theme] [class~="hover:bg-indigo-50"]:hover { background-color: var(--app-accent-50) !important; }
     body[data-theme] [class~="hover:bg-indigo-100"]:hover { background-color: var(--app-accent-100) !important; }
+    body[data-theme] [class~="hover:bg-indigo-200"]:hover { background-color: var(--app-accent-200) !important; }
     body[data-theme] [class~="hover:bg-indigo-700"]:hover { background-color: var(--app-accent-700) !important; }
     body[data-theme] [class~="hover:text-indigo-700"]:hover { color: var(--app-accent-700) !important; }
     body[data-theme] [class~="hover:border-indigo-300"]:hover { border-color: var(--app-accent-300) !important; }
@@ -242,6 +243,7 @@
     body[data-theme] [class~="ring-indigo-300/60"] { --tw-ring-color: color-mix(in srgb, var(--app-accent-300) 60%, transparent) !important; }
     body[data-theme] [class~="ring-indigo-400/25"] { --tw-ring-color: color-mix(in srgb, var(--app-accent-400) 25%, transparent) !important; }
     body[data-theme] [class~="hover:bg-violet-50"]:hover { background-color: var(--app-highlight-50) !important; }
+    body[data-theme] [class~="hover:bg-violet-200"]:hover { background-color: var(--app-highlight-200) !important; }
     body[data-theme] [class~="hover:text-violet-700"]:hover { color: var(--app-highlight-700) !important; }
     body[data-theme] [class~="hover:border-violet-300"]:hover { border-color: var(--app-highlight-300) !important; }
 
@@ -3683,10 +3685,10 @@
               <span class="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1">${renderIcon("restaurant")} ${plannedCount}/14</span>
               <button type="button" data-action="print-week-menu" title="Télécharger le PDF de la semaine" aria-label="Télécharger le PDF de la semaine" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 shadow-xs flex items-center justify-center transition">${renderIcon("printer", "h-4 w-4")}</button>
               ${!isCurrentWeek ? `<button type="button" data-action="today-week" title="Revenir à la semaine en cours" aria-label="Revenir à la semaine en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 shadow-xs flex items-center justify-center transition">${renderIcon("calendar-check", "h-4 w-4")}</button>` : `<button type="button" data-action="scroll-to-today" title="Aller au jour en cours" aria-label="Aller au jour en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100 hover:bg-indigo-200 border border-indigo-200 text-indigo-700 flex items-center justify-center active:scale-95 transition">${renderIcon("calendar-check", "h-4 w-4")}</button>`}
-              <button type="button" data-action="autofill-dinners" title="Compléter automatiquement les repas du soir" aria-label="Compléter automatiquement les repas du soir" class="h-9 px-2.5 sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 border border-indigo-700 text-white text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
+              <button type="button" data-action="autofill-dinners" title="Compléter automatiquement les repas du soir" aria-label="Compléter automatiquement les repas du soir" class="h-9 px-2.5 sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-indigo-100/65 hover:bg-indigo-200 border border-indigo-300 text-indigo-800 text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
                 ${renderIcon("magic-wand", "h-6 w-6 magic-wand-filled shrink-0")}<span class="${isLandscape ? "inline" : "hidden sm:inline"}">Soirs</span>
               </button>
-              <button type="button" data-action="autofill-all" title="Compléter automatiquement tous les repas (midis et soirs)" aria-label="Compléter automatiquement tous les repas, midis et soirs" class="h-9 px-2.5 sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-violet-600 hover:bg-violet-700 border border-violet-700 text-white text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
+              <button type="button" data-action="autofill-all" title="Compléter automatiquement tous les repas (midis et soirs)" aria-label="Compléter automatiquement tous les repas, midis et soirs" class="h-9 px-2.5 sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-violet-100/65 hover:bg-violet-200 border border-violet-300 text-violet-800 text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
                 ${renderRabbitHatIcon("h-6 w-6 shrink-0")}<span class="${isLandscape ? "inline" : "hidden sm:inline"}">Tous les repas</span>
               </button>
             </div>
