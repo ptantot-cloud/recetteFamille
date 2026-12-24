@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360">
+  <defs><linearGradient id="royal" x2="1" y2="1"><stop stop-color="#7b3518"/><stop offset=".55" stop-color="#d7811d"/><stop offset="1" stop-color="#f4ca59"/></linearGradient></defs>
+  <rect width="960" height="360" fill="url(#royal)"/>
+  <circle cx="475" cy="210" r="141" fill="#f4e3ba"/><circle cx="475" cy="210" r="117" fill="#d89a43"/>
+  <circle cx="475" cy="210" r="99" fill="#efc775"/>
+  <g fill="none" stroke="#a96022" stroke-width="8"><path d="M397 181q77-49 156 0M393 225q82-44 164 0M414 263q61-27 122 0"/></g>
+  <path d="m337 113 35 65 53-91 51 84 58-92 45 100 55-65-22 136q-126 38-250 0z" fill="#f8d34e" stroke="#fff0a1" stroke-width="8" stroke-linejoin="round"/>
+  <g fill="#c53e45"><circle cx="425" cy="183" r="13"/><circle cx="531" cy="185" r="13"/></g>
+  <g fill="#4a8ac0"><circle cx="477" cy="150" r="13"/></g>
+  <path d="M337 250q128 40 256 0v36q-128 36-256 0z" fill="#e8aa2f"/>
+  <g fill="#fff1bd"><circle cx="177" cy="83" r="7"/><circle cx="730" cy="83" r="7"/><circle cx="775" cy="265" r="7"/></g>
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360">
+  <defs>
+    <linearGradient id="sky" x2="1" y2="1"><stop stop-color="#123b2b"/><stop offset="1" stop-color="#071e1c"/></linearGradient>
+    <linearGradient id="tree" x2="0" y2="1"><stop stop-color="#36a66a"/><stop offset="1" stop-color="#075536"/></linearGradient>
+    <linearGradient id="gift" x2="0" y2="1"><stop stop-color="#fa5c59"/><stop offset="1" stop-color="#bd2035"/></linearGradient>
+  </defs>
+  <rect width="960" height="360" fill="url(#sky)"/>
+  <circle cx="776" cy="73" r="44" fill="#fff5ce" opacity=".92"/>
+  <g fill="#fff" opacity=".78"><circle cx="85" cy="53" r="2"/><circle cx="222" cy="90" r="2"/><circle cx="879" cy="147" r="2.5"/><circle cx="613" cy="45" r="2"/><circle cx="521" cy="111" r="1.8"/></g>
+  <path d="M253 300 383 73l130 227z" fill="url(#tree)"/><path d="m281 246 102-178 103 178z" fill="#218251"/><path d="m305 190 78-136 79 136z" fill="#2d9a5d"/>
+  <rect x="365" y="286" width="36" height="55" rx="6" fill="#855032"/>
+  <path d="m383 34 9 18 20 3-14 14 3 20-18-10-18 10 3-20-14-14 20-3z" fill="#ffd45c"/>
+  <g stroke="#ffe082" stroke-width="8"><path d="M326 152v18"/><path d="M434 216v18"/><path d="M370 245v17"/></g>
+  <g fill="#e94453"><circle cx="350" cy="119" r="10"/><circle cx="452" cy="177" r="11"/><circle cx="344" cy="224" r="9"/></g>
+  <g transform="translate(550 242)"><rect width="112" height="91" rx="7" fill="url(#gift)"/><path d="M50 0h15v91H50zM0 33h112v14H0z" fill="#ffd45c"/><path d="M56 2C23-30 14 8 56 19 98-5 84-30 56 2z" fill="none" stroke="#ffd45c" stroke-width="9"/></g>
+  <g transform="translate(679 273)"><rect width="79" height="63" rx="6" fill="#2675a5"/><path d="M34 0h13v63H34zM0 24h79v12H0z" fill="#f3d16a"/></g>
+  <path d="M0 333q140-19 280 0t280 0 280 0 120 0v27H0z" fill="#e9f4ed" opacity=".9"/>
+</svg>

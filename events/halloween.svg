@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360">
+  <defs><linearGradient id="spooky" x2="0" y2="1"><stop stop-color="#241644"/><stop offset="1" stop-color="#54204b"/></linearGradient></defs>
+  <rect width="960" height="360" fill="url(#spooky)"/>
+  <circle cx="785" cy="76" r="42" fill="#f5edbd"/>
+  <path d="M0 298q160-40 320 0t320 0 320 0v62H0z" fill="#18152f"/>
+  <g transform="translate(463 194)"><path d="M0-120q28-25 43 2l-12 21q79-3 105 63 31 79-31 130L-9 117-102 90q-65-57-28-132 29-59 106-54z" fill="#ef822e" stroke="#b94d24" stroke-width="8"/><path d="M-21-115q-7-39 30-45" fill="none" stroke="#4b7b3b" stroke-width="17" stroke-linecap="round"/><path d="m-65-18 39 15-33 37zm115 0L17-3l33 37z" fill="#2a2037"/><path d="M-38 63q34-30 67 0" fill="none" stroke="#54202b" stroke-width="10" stroke-linecap="round"/></g>
+  <path d="M117 297v-105h55v105m-76-71h98" fill="none" stroke="#090d21" stroke-width="13"/>
+  <path d="M751 297v-132h65v132m-90-88h115" fill="none" stroke="#090d21" stroke-width="14"/>
+  <g fill="#ffd45c"><circle cx="170" cy="85" r="5"/><circle cx="606" cy="67" r="4"/><circle cx="851" cy="207" r="5"/></g>
+</svg>

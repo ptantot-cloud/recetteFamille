@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360">
+  <defs><linearGradient id="beachsky" x2="0" y2="1"><stop stop-color="#48bde6"/><stop offset="1" stop-color="#b9eff0"/></linearGradient></defs>
+  <rect width="960" height="228" fill="url(#beachsky)"/>
+  <circle cx="764" cy="77" r="48" fill="#ffdc61"/>
+  <path d="M0 212q125-34 250 0t250 0 250 0 210 0v148H0z" fill="#39aaca"/>
+  <path d="M0 275q160-45 320 0t320 0 320 0v85H0z" fill="#238aa9"/>
+  <path d="M0 309q160-23 320 0t320 0 320 0v51H0z" fill="#f5d492"/>
+  <path d="M181 310q80-126 161 0" fill="#fff0d3"/><path d="M210 310q51-88 103 0" fill="#ed6d53"/>
+  <path d="M262 112v178" stroke="#845331" stroke-width="12"/><path d="M262 107q-120-85-145 26 78 1 145-26M263 108q67-116 138-42-68 3-138 42" fill="#247a4c"/>
+  <path d="M557 118q57-31 114 0" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><path d="m595 110-24 13 24 13m37-26 24 13-24 13" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

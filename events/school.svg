@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360">
+  <defs><linearGradient id="classroom" x2="0" y2="1"><stop stop-color="#9bd5f1"/><stop offset="1" stop-color="#f2edcf"/></linearGradient></defs>
+  <rect width="960" height="360" fill="url(#classroom)"/>
+  <rect x="66" y="49" width="341" height="224" rx="18" fill="#235c67"/><rect x="83" y="65" width="307" height="190" rx="9" fill="#367d70"/>
+  <path d="M112 108h171M112 142h225M112 176h138" stroke="#d8efd1" stroke-width="8" stroke-linecap="round"/>
+  <g transform="translate(500 110) rotate(-8)"><rect width="160" height="177" rx="24" fill="#e64e58"/><rect x="19" y="25" width="122" height="103" rx="18" fill="#f17769"/><path d="M56 7V-7q0-22 24-22t24 22V7" fill="none" stroke="#8e3947" stroke-width="12"/><path d="M31 148h98" stroke="#8e3947" stroke-width="10" stroke-linecap="round"/></g>
+  <g transform="translate(716 72)"><path d="M0 0h93v196H0z" fill="#f7f3e7" stroke="#d0a247" stroke-width="7"/><path d="M16 43h61M16 72h61M16 101h61M16 130h61" stroke="#6e9ab4" stroke-width="7" stroke-linecap="round"/><path d="M28 0v196" stroke="#e46a64" stroke-width="5"/></g>
+  <g transform="translate(839 184) rotate(12)"><path d="M0 0h24v125L12 150 0 125z" fill="#f2c541"/><path d="M0 0h24v18H0z" fill="#ed6b58"/></g>
+  <g fill="#f3bd3e"><circle cx="441" cy="75" r="9"/><path d="m449 295 9 18 20 3-15 14 4 20-18-10-18 10 4-20-15-14 20-3z"/></g>
+</svg>

@@ -1583,7 +1583,7 @@
         { date: `${year}-10-31`, id: "halloween", title: "Halloween", message: "Citrouilles, soupes automnales et friandises effrayantes sont de sortie !", emoji: "🎃", theme: "linear-gradient(135deg,#7c2d12 0%,#ea580c 55%,#581c87 100%)", badge: "31 Octobre", illustration: "halloween" },
         { date: `${year}-11-01`, id: "toussaint", title: "Toussaint", message: "Une pensée chaleureuse en famille et des plats réconfortants d'automne.", emoji: "🍂", theme: "linear-gradient(135deg,#78350f 0%,#c2410c 55%,#7f1d1d 100%)", badge: "1er Novembre", illustration: "autumn" },
         { date: `${year}-11-11`, id: "11-novembre", title: "11 Novembre", message: "Journée fériée pour prendre le temps de cuisiner un bon plat mijoté.", emoji: "🇫🇷", theme: "linear-gradient(135deg,#1d4ed8 0%,#f8fafc 50%,#dc2626 100%)", badge: "Jour férié", illustration: "frenchflag" },
-        { date: toIsoDate(beaujolais), id: "beaujolais", title: "Beaujolais Nouveau", message: "L'occasion d'un apéro gourmand (avec modération) et d'une belle planche à partager.", emoji: "🍇", theme: "linear-gradient(135deg,#581c87 0%,#881337 55%,#d97706 100%)", badge: "Tradition", illustration: "autumn" },
+        { date: toIsoDate(beaujolais), id: "beaujolais", title: "Beaujolais Nouveau", message: "L'occasion d'un apéro gourmand (avec modération) et d'une belle planche à partager.", emoji: "🍇", theme: "linear-gradient(135deg,#581c87 0%,#881337 55%,#d97706 100%)", badge: "Tradition", illustration: "grapes" },
         { date: `${year}-12-24`, id: "reveillon-noel", title: "Réveillon de Noël", message: "La magie de Noël est là ! Joyeux réveillon et merveilleux repas en famille.", emoji: "🎄", theme: "linear-gradient(135deg,#14532d 0%,#166534 48%,#b91c1c 100%)", badge: "24 Décembre", illustration: "christmas" },
         { date: `${year}-12-25`, id: "noel", title: "Joyeux Noël !", message: "Toute la magie de Noël à table et sous le sapin. Passez une merveilleuse journée !", emoji: "🎅", theme: "linear-gradient(135deg,#166534 0%,#dc2626 55%,#991b1b 100%)", badge: "Noël", illustration: "christmas" },
         { date: `${year}-12-31`, id: "saint-sylvestre", title: "Réveillon du Nouvel An", message: "Dernier jour de l'année ! Place aux bulles, aux rires et à la fête.", emoji: "🥂", theme: "linear-gradient(135deg,#172554 0%,#312e81 55%,#d97706 100%)", badge: "31 Décembre", illustration: "fireworks" }
@@ -1623,25 +1623,26 @@
     }
 
     function getEventHeaderBannerImage(illustration) {
-      switch (illustration) {
-        case "christmas": return "https://images.unsplash.com/photo-1543589077-47d81606c1bf?auto=format&fit=crop&w=1100&q=82";
-        case "vacation": return "https://images.unsplash.com/photo-1551524164-687a55dd1126?auto=format&fit=crop&w=1100&q=80";
-        case "fireworks":
-        case "celebrate": return "https://images.unsplash.com/photo-1467810563316-b5476525c0f9?auto=format&fit=crop&w=1100&q=80";
-        case "crepe": return "https://images.unsplash.com/photo-1519676867240-f03562e64548?auto=format&fit=crop&w=1100&q=80";
-        case "crown": return "https://images.unsplash.com/photo-1575377228018-b5ee65ed7dc9?auto=format&fit=crop&w=1100&q=80";
-        case "carnival": return "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1100&q=80";
-        case "easter":
-        case "spring":
-        case "flowers": return "https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=1100&q=80";
-        case "halloween": return "https://images.unsplash.com/photo-1509557965875-b88c97052f0e?auto=format&fit=crop&w=1100&q=80";
-        case "hearts": return "https://images.unsplash.com/photo-1518199266791-5375a83190b7?auto=format&fit=crop&w=1100&q=80";
-        case "summer": return "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1100&q=80";
-        case "autumn": return "https://images.unsplash.com/photo-1507783548210-a0575b8e6026?auto=format&fit=crop&w=1100&q=80";
-        case "school": return "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1100&q=80";
-        case "frenchflag": return "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=1100&q=80";
-        default: return "https://images.unsplash.com/photo-1513151233558-d860c5398176?auto=format&fit=crop&w=1100&q=80";
-      }
+      const eventImages = {
+        christmas: "./events/christmas.svg",
+        vacation: "./events/vacation.svg",
+        fireworks: "./events/fireworks.svg",
+        celebrate: "./events/celebrate.svg",
+        crepe: "./events/crepe.svg",
+        crown: "./events/crown.svg",
+        carnival: "./events/carnival.svg",
+        easter: "./events/easter.svg",
+        school: "./events/school.svg",
+        hearts: "./events/hearts.svg",
+        spring: "./events/spring.svg",
+        frenchflag: "./events/french-flag.svg",
+        flowers: "./events/flowers.svg",
+        summer: "./events/summer.svg",
+        halloween: "./events/halloween.svg",
+        autumn: "./events/autumn.svg",
+        grapes: "./events/grapes.svg"
+      };
+      return eventImages[illustration] || eventImages.celebrate;
     }
 
     function getSpecialEventsForWeek(mondayIso) {
@@ -1692,6 +1693,7 @@
         halloween: { header: [107, 33, 168], accent: [234, 88, 12], soft: [250, 245, 255], border: [234, 88, 12] },
         crown: { header: [113, 63, 18], accent: [217, 119, 6], soft: [255, 251, 235], border: [250, 204, 21] },
         carnival: { header: [126, 34, 206], accent: [236, 72, 153], soft: [253, 244, 255], border: [245, 158, 11] },
+        grapes: { header: [88, 28, 135], accent: [190, 24, 93], soft: [250, 245, 255], border: [217, 119, 6] },
         hearts: { header: [190, 24, 93], accent: [244, 63, 94], soft: [255, 241, 242], border: [251, 113, 133] },
         easter: { header: [5, 150, 105], accent: [245, 158, 11], soft: [236, 253, 245], border: [52, 211, 153] },
         spring: { header: [21, 128, 61], accent: [236, 72, 153], soft: [240, 253, 244], border: [74, 222, 128] },
@@ -1909,29 +1911,6 @@
       } catch {}
     }
 
-    function getEventIcon(type) {
-      const eventIcons = {
-        christmas: "celebration",
-        vacation: "luggage",
-        fireworks: "celebration",
-        crepe: "restaurant",
-        hearts: "favorite",
-        halloween: "celebration",
-        easter: "egg",
-        crown: "crown",
-        carnival: "celebration",
-        summer: "sun",
-        school: "school",
-        spring: "local_florist",
-        flowers: "local_florist",
-        frenchflag: "flag",
-        autumn: "park",
-        carnival: "celebration",
-        celebrate: "celebration"
-      };
-      return renderIcon(eventIcons[type] || "celebration", "h-20 w-20 mx-auto animate-float drop-shadow-md");
-    }
-
     function maybeShowSpecialEventPopup() {
       if (state.householdNotFound || state.pinRequired) return;
       if (state.specialEventPopup || state.modal || state.cookOverlay || state.storeOverlay) return;
@@ -1950,13 +1929,13 @@
       return `
         <div id="special-event-backdrop" data-action="close-special-event" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade">
           <div data-special-event-card="1" class="relative bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-white/60">
-            <div class="relative px-6 pt-7 pb-6 text-center text-white" style="background-image:${ev.theme}">
-              <div class="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.22),transparent_65%)] pointer-events-none"></div>
-              <button type="button" data-action="close-special-event" title="Fermer" aria-label="Fermer" class="relative z-10 ml-auto -mt-3 -mr-2 h-9 w-9 rounded-full bg-white/20 text-white flex items-center justify-center transition hover:bg-white/30 float-right">${renderIcon("close")}</button>
-              <div class="relative z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-[11px] font-extrabold uppercase tracking-wider mb-3">
+            <div class="relative h-52 overflow-hidden text-white" style="background-image:${ev.theme}">
+              <img src="${getEventHeaderBannerImage(ev.illustration)}" alt="Illustration : ${escapeHtml(ev.title)}" class="absolute inset-0 h-full w-full object-cover" onerror="this.style.display='none'" />
+              <div class="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/15 to-slate-950/20 pointer-events-none"></div>
+              <button type="button" data-action="close-special-event" title="Fermer" aria-label="Fermer" class="absolute top-3 right-3 z-10 h-9 w-9 rounded-full bg-black/30 text-white flex items-center justify-center transition hover:bg-black/50">${renderIcon("close")}</button>
+              <div class="absolute bottom-4 left-4 z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/30 backdrop-blur-xs text-[11px] font-extrabold uppercase tracking-wider">
                 <span>${escapeHtml(timingLabel)}</span><span>·</span><span>${escapeHtml(ev.badge || "Événement")}</span>
               </div>
-              <div class="relative z-10">${getEventIcon(ev.illustration)}</div>
             </div>
             <div class="p-6 text-center space-y-3">
               <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">${escapeHtml(ev.title)}</h2>

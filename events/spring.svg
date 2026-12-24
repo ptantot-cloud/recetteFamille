@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360">
+  <defs><linearGradient id="meadow" x2="0" y2="1"><stop stop-color="#aee7ee"/><stop offset="1" stop-color="#d8f0b0"/></linearGradient></defs>
+  <rect width="960" height="360" fill="url(#meadow)"/>
+  <circle cx="796" cy="74" r="42" fill="#ffe17b"/>
+  <path d="M0 236q150-90 310 0t320-4 330 0v128H0z" fill="#68b96a"/>
+  <path d="M0 279q180-67 348 0t340 0 272-3v84H0z" fill="#418e52"/>
+  <g transform="translate(287 175)"><path d="M0 0v139" stroke="#27854a" stroke-width="9"/><g fill="#fff3f6"><circle cx="0" cy="-18" r="17"/><circle cx="-19" cy="-3" r="17"/><circle cx="-12" cy="20" r="17"/><circle cx="12" cy="20" r="17"/><circle cx="19" cy="-3" r="17"/></g><circle cy="1" r="11" fill="#f3c64d"/></g>
+  <g transform="translate(509 210)"><path d="M0 0v104" stroke="#27854a" stroke-width="8"/><g fill="#ffd66b"><circle cx="0" cy="-15" r="15"/><circle cx="-16" cy="0" r="15"/><circle cx="16" cy="0" r="15"/><circle cy="16" r="15"/></g><circle r="9" fill="#f28a48"/></g>
+  <g transform="translate(698 180)"><path d="M0 0v130" stroke="#27854a" stroke-width="8"/><g fill="#fff"><circle cy="-17" r="16"/><circle cx="-17" cy="0" r="16"/><circle cx="17" cy="0" r="16"/><circle cy="17" r="16"/></g><circle r="9" fill="#f4c84c"/></g>
+  <g fill="#fff" opacity=".8"><circle cx="177" cy="85" r="5"/><circle cx="583" cy="74" r="5"/><circle cx="852" cy="179" r="5"/></g>
+</svg>
