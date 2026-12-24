@@ -3304,13 +3304,16 @@
       strokeLinecap: "round",
       strokeLinejoin: "round"
     };
+    const APP_ICON_SIZES = {
+      mainBar: "h-5 w-5"
+    };
 
     // Edit APP_ICONS to change an icon; APP_ICON_STYLE controls the shared stroke.
     const APP_ICONS = {
         calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
         book: '<path d="M12 7v14"/><path d="M3 18V5a2 2 0 0 1 2-2h3a4 4 0 0 1 4 4 4 4 0 0 1 4-4h3a2 2 0 0 1 2 2v13h-5a4 4 0 0 0-4 3 4 4 0 0 0-4-3H3Z"/>',
         cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.6 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L22 7H5"/>',
-        chef: '<path d="M6 13.87A4 4 0 0 1 6.34 6h11.32A4 4 0 0 1 18 13.87V21H6z"/><path d="M6 17h12M7.5 6a4.5 4.5 0 0 1 9 0"/><circle cx="12" cy="3" r="1"/>',
+        chef: '<path d="M6 15a4.5 4.5 0 0 1-.7-8.9A5.5 5.5 0 0 1 17.3 7a4.5 4.5 0 0 1 .7 8v6H6v-6Z"/><path d="M6 18h12"/>',
         settings: '<path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M2 14h4m4-6h4m4 8h4"/>',
         "chevron-left": '<path d="m15 18-6-6 6-6"/>',
         "chevron-right": '<path d="m9 18 6-6-6-6"/>',
@@ -3344,7 +3347,7 @@
         sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',
         moon: '<path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/>',
         save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/>',
-        utensils: '<path d="M7 3v7m4-7v7M9 10v11M7 3v4a2 2 0 0 0 4 0V3m6 18V3c3 2 4 5 4 8h-4"/>',
+        utensils: '<path d="M3 2v7a4 4 0 0 0 4 4h1v9"/><path d="M7 2v4M11 2v4"/><path d="M20 15V2c-2.8 2.6-4 5.2-4 8v5h4ZM16 22v-7"/>',
         clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5h6a1.5 1.5 0 0 0-3-1 1.5 1.5 0 0 0-3 1ZM9 11h6m-6 4h6"/>',
         key: '<circle cx="7.5" cy="8.5" r="3.5"/><path d="m10 11 10 10m-4-4 2-2m-5-1 2-2"/>',
         link: '<path d="M10 13a5 5 0 0 0 7.1 0l3-3A5 5 0 0 0 13 2.9l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.1 0l-3 3A5 5 0 0 0 11 21.1l1.7-1.7"/>'
@@ -3386,7 +3389,7 @@
                   const active = state.activeTab === t.id;
                   return `
                     <button role="tab" aria-label="${t.label}" aria-selected="${active}" data-action="nav-tab" data-tab="${t.id}" class="h-8 sm:h-9 px-2.5 sm:px-3 lg:px-4 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all shrink-0 whitespace-nowrap ${active ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-200 ring-2 ring-indigo-300/60" : "text-slate-600 hover:text-indigo-700 hover:bg-white/70"}">
-                      ${renderIcon(t.icon, "h-4 w-4 shrink-0")}
+                      ${renderIcon(t.icon, `${APP_ICON_SIZES.mainBar} shrink-0`)}
                       <span class="${isLandscape ? "inline" : "hidden sm:inline"}">${t.label}</span>
                       ${t.badge !== null && t.badge !== undefined ? `<span class="${t.id === "recipes" ? "nav-recipes-count " : ""}px-1.5 py-0.2 rounded-full text-[10px] sm:text-[11px] font-bold ${active ? "bg-white text-indigo-700" : "bg-indigo-100 text-indigo-700"}">${t.badge}</span>` : ""}
                     </button>
@@ -3401,19 +3404,16 @@
                 </button>
               ` : ""}
               <button type="button" data-action="open-photo-mode" title="Mode Photo" aria-label="Mode Photo" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shadow-sm active:scale-95 transition shrink-0">
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
-                  <circle cx="12" cy="13" r="3" />
-                </svg>
+                ${renderIcon("camera", APP_ICON_SIZES.mainBar)}
               </button>
-              <button type="button" data-action="${todayCook.recipe ? "start-cook" : "open-today-cook-picker"}" ${todayCook.recipe ? `data-id="${todayCook.recipe.id}" data-guests="${todayCook.guests}"` : `data-day="${todayCook.dayIndex}" data-slot="${todayCook.slotKey}"`} title="${escapeHtml(cookTooltip)}" aria-label="${escapeHtml(cookTooltip)}" class="relative h-9 ${isLandscape ? "px-2.5 gap-1.5" : "w-9"} sm:h-10 sm:w-10 sm:px-0 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-sm hover:brightness-105 active:scale-95 transition shrink-0">
-                ${renderIcon("chef", "h-5 w-5")}
+              <button type="button" data-action="${todayCook.recipe ? "start-cook" : "open-today-cook-picker"}" ${todayCook.recipe ? `data-id="${todayCook.recipe.id}" data-guests="${todayCook.guests}"` : `data-day="${todayCook.dayIndex}" data-slot="${todayCook.slotKey}"`} title="${escapeHtml(cookTooltip)}" aria-label="${escapeHtml(cookTooltip)}" class="relative h-9 ${isLandscape ? "px-2.5 gap-1.5" : "w-9"} sm:h-10 sm:w-10 sm:px-0 rounded-xl border border-indigo-200 bg-white text-indigo-700 flex items-center justify-center shadow-sm hover:bg-indigo-50 active:scale-95 transition shrink-0">
+                ${renderIcon("chef", APP_ICON_SIZES.mainBar)}
                 ${todayCook.recipe ? `<span class="absolute -top-1 -right-1 w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-400 ring-2 ring-white"></span>` : ""}
               </button>
               <button type="button" data-action="open-sync" title="Synchronisation Foyer & Paramètres" aria-label="Synchronisation Foyer et Paramètres" class="h-9 w-9 lg:w-auto sm:h-10 lg:px-3 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-indigo-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition shrink-0">
                 <span class="hidden lg:inline-block w-2 h-2 rounded-full ${state.syncStatus === "connected" ? "bg-emerald-500" : state.syncStatus === "error" ? "bg-rose-500" : "bg-indigo-400"}"></span>
                 <span class="hidden lg:inline">${escapeHtml(state.householdCode)}</span>
-                <span class="lg:hidden">${renderIcon("settings", "h-5 w-5")}</span>
+                <span class="lg:hidden">${renderIcon("settings", APP_ICON_SIZES.mainBar)}</span>
               </button>
             </div>
           </div>
