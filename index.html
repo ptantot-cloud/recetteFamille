@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
   <style>
     body { font-family: "Inter", system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -83,13 +83,10 @@
     }
     .material-symbols-icon.material-symbols-outlined { font-family: "Material Symbols Outlined"; }
     .material-symbols-icon.material-symbols-rounded { font-family: "Material Symbols Rounded"; }
-    .material-symbols-icon.material-symbols-sharp { font-family: "Material Symbols Sharp"; }
     .material-symbols-icon.material-symbols-filled { font-variation-settings: "FILL" 1, "wght" 550, "GRAD" 0, "opsz" 24; }
     .material-symbols-icon.magic-wand-thin { font-size: 1.5rem; font-variation-settings: "FILL" 0, "wght" 350, "GRAD" 0, "opsz" 24; }
     .material-symbols-icon.material-symbols-filled.magic-wand-thin { font-variation-settings: "FILL" 1, "wght" 350, "GRAD" 0, "opsz" 24; }
     .app-emoji-icon { display: inline-flex; align-items: center; justify-content: center; font-family: system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif; font-size: 1.25rem; line-height: 1; white-space: nowrap; }
-    .app-emoji-icon.emoji-monochrome { filter: grayscale(1); }
-    .app-emoji-icon.emoji-sticker { padding: 0.08em; border-radius: 0.35em; background: color-mix(in srgb, var(--app-accent-100) 82%, white); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-accent-300) 60%, transparent); }
     .app-emoji-icon.h-3.w-3 { font-size: 0.75rem; }
     .app-emoji-icon.h-3\.5.w-3\.5 { font-size: 0.875rem; }
     .app-emoji-icon.h-4.w-4 { font-size: 1rem; }
@@ -3477,11 +3474,8 @@
     const APP_ICON_STYLES = Object.freeze({
       rounded: { label: "Arrondi", fontClass: "material-symbols-rounded" },
       outlined: { label: "Contour", fontClass: "material-symbols-outlined" },
-      sharp: { label: "Anguleux", fontClass: "material-symbols-sharp" },
       filled: { label: "Plein", fontClass: "material-symbols-rounded", filled: true },
-      emoji: { label: "Émojis colorés", emoji: true },
-      "emoji-mono": { label: "Émojis monochromes", emoji: true, emojiClass: "emoji-monochrome" },
-      "emoji-sticker": { label: "Émojis autocollants", emoji: true, emojiClass: "emoji-sticker" }
+      emoji: { label: "Émojis colorés", emoji: true }
     });
     function normalizeHouseholdTheme(theme) {
       return Object.hasOwn(APP_THEMES, theme) ? theme : "popote";
@@ -3665,8 +3659,8 @@
       "🍽️": "restaurant",
       "🧺": "picnic"
     });
-    function renderEmojiIcon(emoji, className, iconStyle) {
-      return `<span class="app-emoji-icon ${iconStyle.emojiClass || ""} ${className}" aria-hidden="true">${emoji}</span>`;
+    function renderEmojiIcon(emoji, className) {
+      return `<span class="app-emoji-icon ${className}" aria-hidden="true">${emoji}</span>`;
     }
     function renderIcon(name, className = "h-4 w-4") {
       const symbol = APP_ICONS[name];
@@ -3675,13 +3669,13 @@
       if (iconStyle.emoji) {
         const emoji = APP_ICON_EMOJIS[name];
         if (!emoji) throw new RangeError(`Émoji inconnu pour l’icône : ${name}`);
-        return renderEmojiIcon(emoji, className, iconStyle);
+        return renderEmojiIcon(emoji, className);
       }
       return `<span class="material-symbols-icon ${iconStyle.fontClass} ${iconStyle.filled ? "material-symbols-filled" : ""} ${className}" aria-hidden="true">${symbol}</span>`;
     }
     function renderRabbitHatIcon(className = "h-4 w-4") {
       const iconStyle = APP_ICON_STYLES[normalizeHouseholdIconStyle(state.householdIconStyle)];
-      if (iconStyle.emoji) return renderEmojiIcon("🐰", className, iconStyle);
+      if (iconStyle.emoji) return renderEmojiIcon("🐰", className);
       return `<svg class="${className}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
         <path d="M9 14h14v12H9z" fill="currentColor" />
         <path d="M12.5 14c-2.2-4.7-1.6-10 0-10.2 2.2-.3 3.4 5.7 3.6 9.2M19.5 14c2.2-4.7 1.6-10 0-10.2-2.2-.3-3.4 5.7-3.6 9.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="var(--app-highlight-100)" />
@@ -4876,21 +4870,21 @@
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <label class="block space-y-1.5">
-                        <span class="text-xs font-bold text-slate-700">Couleur</span>
-                        <select id="household-theme-select" class="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none">
-                          ${Object.entries(APP_THEMES).map(([themeId, theme]) => `<option value="${themeId}" ${normalizeHouseholdTheme(state.householdTheme) === themeId ? "selected" : ""}>${theme.label}</option>`).join("")}
-                        </select>
-                        <div class="flex items-center gap-2 pt-1" aria-label="Choisir une couleur">
-                          ${Object.entries(APP_THEMES).map(([themeId, theme]) => `
-                            <button type="button" data-action="select-household-theme" data-theme-id="${themeId}" title="${theme.label}" aria-label="Choisir le thème ${theme.label}" class="h-7 w-7 rounded-full border-2 border-white shadow-sm transition ${normalizeHouseholdTheme(state.householdTheme) === themeId ? "ring-2 ring-offset-1 ring-slate-600 scale-110" : "hover:scale-110"}" style="background-color:${theme.swatch}"></button>
-                          `).join("")}
-                        </div>
-                      </label>
-                      <label class="block space-y-1.5">
                         <span class="text-xs font-bold text-slate-700">Format des icônes</span>
                         <select id="household-icon-style-select" class="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none">
                           ${Object.entries(APP_ICON_STYLES).map(([styleId, style]) => `<option value="${styleId}" ${normalizeHouseholdIconStyle(state.householdIconStyle) === styleId ? "selected" : ""}>${style.label}</option>`).join("")}
                         </select>
+                      </label>
+                      <label class="block space-y-1.5">
+                        <span class="text-xs font-bold text-slate-700">Couleur</span>
+                        <select id="household-theme-select" class="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none">
+                          ${Object.entries(APP_THEMES).map(([themeId, theme]) => `<option value="${themeId}" ${normalizeHouseholdTheme(state.householdTheme) === themeId ? "selected" : ""}>${theme.label}</option>`).join("")}
+                        </select>
+                        <div class="flex w-full items-center justify-center gap-2 pt-1" aria-label="Choisir une couleur">
+                          ${Object.entries(APP_THEMES).map(([themeId, theme]) => `
+                            <button type="button" data-action="select-household-theme" data-theme-id="${themeId}" title="${theme.label}" aria-label="Choisir le thème ${theme.label}" class="h-7 w-7 rounded-full border-2 border-white shadow-sm transition ${normalizeHouseholdTheme(state.householdTheme) === themeId ? "ring-2 ring-offset-1 ring-slate-600 scale-110" : "hover:scale-110"}" style="background-color:${theme.swatch}"></button>
+                          `).join("")}
+                        </div>
                       </label>
                     </div>
                   </section>
