@@ -88,6 +88,8 @@
     .material-symbols-icon.magic-wand-thin { font-size: 1.5rem; font-variation-settings: "FILL" 0, "wght" 350, "GRAD" 0, "opsz" 24; }
     .material-symbols-icon.material-symbols-filled.magic-wand-thin { font-variation-settings: "FILL" 1, "wght" 350, "GRAD" 0, "opsz" 24; }
     .app-emoji-icon { display: inline-flex; align-items: center; justify-content: center; font-family: system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif; font-size: 1.25rem; line-height: 1; white-space: nowrap; }
+    .app-emoji-icon.emoji-monochrome { filter: grayscale(1); }
+    .app-emoji-icon.emoji-sticker { padding: 0.08em; border-radius: 0.35em; background: color-mix(in srgb, var(--app-accent-100) 82%, white); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-accent-300) 60%, transparent); }
     .app-emoji-icon.h-3.w-3 { font-size: 0.75rem; }
     .app-emoji-icon.h-3\.5.w-3\.5 { font-size: 0.875rem; }
     .app-emoji-icon.h-4.w-4 { font-size: 1rem; }
@@ -3471,7 +3473,9 @@
       outlined: { label: "Contour", fontClass: "material-symbols-outlined" },
       sharp: { label: "Anguleux", fontClass: "material-symbols-sharp" },
       filled: { label: "Plein", fontClass: "material-symbols-rounded", filled: true },
-      emoji: { label: "Émojis colorés", emoji: true }
+      emoji: { label: "Émojis colorés", emoji: true },
+      "emoji-mono": { label: "Émojis monochromes", emoji: true, emojiClass: "emoji-monochrome" },
+      "emoji-sticker": { label: "Émojis autocollants", emoji: true, emojiClass: "emoji-sticker" }
     });
     function normalizeHouseholdTheme(theme) {
       return Object.hasOwn(APP_THEMES, theme) ? theme : "popote";
@@ -3655,6 +3659,9 @@
       "🍽️": "restaurant",
       "🧺": "picnic"
     });
+    function renderEmojiIcon(emoji, className, iconStyle) {
+      return `<span class="app-emoji-icon ${iconStyle.emojiClass || ""} ${className}" aria-hidden="true">${emoji}</span>`;
+    }
     function renderIcon(name, className = "h-4 w-4") {
       const symbol = APP_ICONS[name];
       if (!symbol) throw new RangeError(`Icône inconnue : ${name}`);
@@ -3662,14 +3669,13 @@
       if (iconStyle.emoji) {
         const emoji = APP_ICON_EMOJIS[name];
         if (!emoji) throw new RangeError(`Émoji inconnu pour l’icône : ${name}`);
-        return `<span class="app-emoji-icon ${className}" aria-hidden="true">${emoji}</span>`;
+        return renderEmojiIcon(emoji, className, iconStyle);
       }
       return `<span class="material-symbols-icon ${iconStyle.fontClass} ${iconStyle.filled ? "material-symbols-filled" : ""} ${className}" aria-hidden="true">${symbol}</span>`;
     }
     function renderRabbitHatIcon(className = "h-4 w-4") {
-      if (normalizeHouseholdIconStyle(state.householdIconStyle) === "emoji") {
-        return `<span class="app-emoji-icon ${className}" aria-hidden="true">🐰</span>`;
-      }
+      const iconStyle = APP_ICON_STYLES[normalizeHouseholdIconStyle(state.householdIconStyle)];
+      if (iconStyle.emoji) return renderEmojiIcon("🐰", className, iconStyle);
       return `<svg class="${className}" viewBox="0 0 32 32" fill="none" aria-hidden="true">
         <path d="M9 14h14v12H9z" fill="currentColor" />
         <path d="M12.5 14c-2.2-4.7-1.6-10 0-10.2 2.2-.3 3.4 5.7 3.6 9.2M19.5 14c2.2-4.7 1.6-10 0-10.2-2.2-.3-3.4 5.7-3.6 9.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="var(--app-highlight-100)" />
@@ -3799,8 +3805,8 @@
               const dateLabel = dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
               const shortDateNum = dt.toLocaleDateString("fr-FR", { day: "numeric", month: "2-digit" });
               return `
-                <div ${isToday ? `id="today-day-card"` : ""} class="rounded-2xl border-2 transition-all ${isToday ? "border-violet-400/95 bg-violet-100/65 shadow-sm" : "border-indigo-200/75 bg-indigo-50/20 shadow-2xs"} p-2.5 flex flex-col gap-2">
-                  <div class="h-6 flex items-center justify-between gap-1 pb-1 border-b-2 ${isToday ? "border-violet-200/80" : "border-blue-100/80"}">
+                <div ${isToday ? `id="today-day-card"` : ""} class="rounded-2xl border-2 transition-all ${isToday ? "border-violet-400/95 bg-violet-100/65 shadow-sm" : "border-indigo-200/80 bg-indigo-50/20 shadow-2xs"} p-2.5 flex flex-col gap-2">
+                  <div class="h-6 flex items-center justify-between gap-1 pb-1 border-b-2 ${isToday ? "border-violet-200/80" : "border-indigo-200/45"}">
                     <span class="font-extrabold text-xs sm:text-sm leading-none truncate ${isToday ? "text-indigo-800" : "text-indigo-700"}">${dayName}</span>
                     <span class="shrink-0 whitespace-nowrap leading-none inline-flex items-center ${isToday ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full" : "text-[11px] sm:text-xs font-semibold text-indigo-600"}">${isToday ? `Auj. ${shortDateNum}` : dateLabel}</span>
                   </div>
