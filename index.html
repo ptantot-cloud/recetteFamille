@@ -4171,7 +4171,7 @@
               <div class="${isAdmin ? "admin-sync-header " : ""}px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                 <div>
                   <h3 class="font-extrabold text-lg text-slate-900">${isStatsTab ? "Statistiques d'utilisation" : isHouseholdsTab ? "Administration des foyers" : isSettingsTab ? "Paramètres globaux" : "Paramètres du foyer"}</h3>
-                  <p class="text-xs text-slate-500">Foyer actif : <strong class="text-indigo-700">${escapeHtml(state.householdCode)}</strong></p>
+                  ${activeSyncTab !== "household" ? `<p class="text-xs text-slate-500">Foyer actif : <strong class="text-indigo-700">${escapeHtml(state.householdCode)}</strong></p>` : ""}
                 </div>
                 <button type="button" data-action="close-modal" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
               </div>
@@ -4420,23 +4420,29 @@
                     `}
                   </div>
                 ` : `
-                  <div class="p-3.5 rounded-2xl border ${isConnected ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-amber-50 border-amber-200 text-amber-900"} flex items-center justify-between gap-3">
-                    <div class="font-bold text-xs">${isConnected ? `✅ Connecté au foyer « ${escapeHtml(state.householdCode)} »` : "⚠️ Synchronisation cloud non connectée"}</div>
-                    ${state.modal.syncDiagnostic ? `<div class="text-[11px] font-semibold">${escapeHtml(state.modal.syncDiagnostic)}</div>` : ""}
+                  <div class="px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 space-y-1.5">
+                    <div class="flex items-center gap-2 text-xs font-semibold">
+                      <span class="w-2 h-2 rounded-full ${isConnected ? "bg-emerald-500" : "bg-amber-500"}"></span>
+                      <span>${isConnected ? "Synchronisation active" : "Synchronisation non connectée"}</span>
+                    </div>
+                    ${!isConnected && state.modal.syncDiagnostic ? `<p class="text-[11px] text-slate-600">${escapeHtml(state.modal.syncDiagnostic)}</p>` : ""}
                   </div>
-                  <div class="space-y-2.5 p-4 rounded-2xl bg-indigo-50/50 border border-indigo-100">
+                  <div class="space-y-3 p-4 rounded-2xl border border-slate-200 bg-white">
                     <div class="flex items-center justify-between gap-2">
-                      <label class="block text-xs font-extrabold uppercase tracking-wider text-indigo-800">Code de votre foyer</label>
-                      <button type="button" data-action="toggle-sync-pin-field" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 underline underline-offset-2">${showHouseholdPinInput ? "Masquer le PIN" : "Changer de foyer / saisir un PIN"}</button>
+                      <label class="block text-xs font-bold text-slate-700">Code du foyer</label>
+                      <button type="button" data-action="toggle-sync-pin-field" class="text-[11px] font-semibold text-indigo-700 hover:text-indigo-900">${showHouseholdPinInput ? "Masquer le PIN" : "Saisir un PIN"}</button>
                     </div>
                     <div class="flex flex-col sm:flex-row gap-2">
-                      <input id="sync-household-input" type="text" value="${escapeHtml(state.modal.householdDraft !== undefined ? state.modal.householdDraft : state.householdCode)}" placeholder="FAMILLE-..." class="flex-1 h-10 rounded-xl border border-indigo-200 bg-white px-3 font-bold uppercase text-indigo-900" />
-                      ${showHouseholdPinInput ? `<input id="sync-household-pin-input" type="password" value="${escapeHtml(state.modal.pinDraft !== undefined ? state.modal.pinDraft : "")}" placeholder="Code PIN" class="sm:w-32 h-10 rounded-xl border border-indigo-200 bg-white px-3 text-center font-bold tracking-widest text-indigo-900" />` : ""}
-                      <button type="button" data-action="save-sync-config" class="h-10 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm shrink-0">Connecter</button>
+                      <input id="sync-household-input" type="text" value="${escapeHtml(state.modal.householdDraft !== undefined ? state.modal.householdDraft : state.householdCode)}" placeholder="FAMILLE-..." class="flex-1 h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold uppercase text-slate-800 focus:border-indigo-500 focus:outline-none" />
+                      ${showHouseholdPinInput ? `<input id="sync-household-pin-input" type="password" value="${escapeHtml(state.modal.pinDraft !== undefined ? state.modal.pinDraft : "")}" placeholder="Code PIN" class="sm:w-32 h-10 rounded-lg border border-slate-300 bg-white px-3 text-center font-semibold tracking-widest text-slate-800 focus:border-indigo-500 focus:outline-none" />` : ""}
+                      <button type="button" data-action="save-sync-config" class="h-10 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shrink-0">Connecter</button>
                     </div>
-                    <div class="flex items-center justify-between gap-2 pt-1">
-                      <p class="text-[11px] text-slate-500 truncate">Lien direct : <span class="font-mono text-indigo-700">${escapeHtml(shareUrl)}</span></p>
-                      <button type="button" data-action="copy-share-link" data-url="${escapeHtml(shareUrl)}" class="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-700 text-[11px] font-bold shrink-0">Copier le lien</button>
+                    <div class="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                      <div class="min-w-0">
+                        <div class="text-[11px] font-semibold text-slate-600">Lien de partage</div>
+                        <div title="${escapeHtml(shareUrl)}" class="text-[11px] font-mono text-slate-500 truncate">${escapeHtml(shareUrl)}</div>
+                      </div>
+                      <button type="button" data-action="copy-share-link" data-url="${escapeHtml(shareUrl)}" class="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold shrink-0">Copier</button>
                     </div>
                   </div>
                 `}
