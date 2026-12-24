@@ -3123,7 +3123,7 @@
         targetList.push({
           id: incoming.id || `shop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           name: canon.name, quantity: Number(canon.quantity) || 1, unit: canon.unit || "pièce(s)",
-          aisle: guessAisle(canon.name), checked: !!incoming.checked, isManual: !!incoming.isManual, dishCount: incDishCount
+          aisle: canon.aisle || guessAisle(canon.name), checked: !!incoming.checked, isManual: !!incoming.isManual, dishCount: incDishCount
         });
       }
     }
@@ -5230,6 +5230,104 @@
       }
       if (action === "autofill-dinners") { runAutofill("dinners"); return; }
       if (action === "autofill-all") { runAutofill("all"); return; }
+
+      if (action === "toggle-shop-meal-panel") {
+        state.shoppingMealSelectorExpanded = !state.shoppingMealSelectorExpanded;
+        render(); return;
+      }
+      if (action === "shop-preset-current-week") {
+        state.selectedShoppingMealKeys = new Set(
+          getTwoWeeksMealsList().filter((meal) => meal.weekIso === state.shoppingWeek1Monday).map((meal) => meal.key)
+        );
+        render(); return;
+      }
+      if (action === "shop-preset-wed") {
+        state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().filter((meal) => meal.isWedToWedDefault).map((meal) => meal.key));
+        render(); return;
+      }
+      if (action === "shop-preset-all") {
+        state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().map((meal) => meal.key));
+        render(); return;
+      }
+      if (action === "shop-preset-none") {
+        state.selectedShoppingMealKeys = new Set();
+        render(); return;
+      }
+      if (action === "toggle-shop-meal") {
+        const key = target.dataset.key;
+        if (key) {
+          if (!state.selectedShoppingMealKeys) state.selectedShoppingMealKeys = new Set();
+          if (state.selectedShoppingMealKeys.has(key)) state.selectedShoppingMealKeys.delete(key);
+          else state.selectedShoppingMealKeys.add(key);
+          render();
+        }
+        return;
+      }
+      if (action === "generate-shopping") {
+        generateShoppingFromSelectedKeys();
+        render(); return;
+      }
+      if (action === "quick-add-shop-btn") {
+        const name = document.getElementById("quick-add-shop-name")?.value?.trim() || "";
+        const quantityText = document.getElementById("quick-add-shop-qty")?.value?.trim() || "";
+        const selectedAisle = document.getElementById("quick-add-shop-aisle")?.value || "auto";
+        if (!name) {
+          showToast("Saisissez un ingrédient à ajouter.", "amber");
+          return;
+        }
+        const parsed = parseIngredientLine(quantityText ? `${quantityText} ${name}` : name);
+        if (!parsed) {
+          showToast("Le nom de l'ingrédient est trop court.", "amber");
+          return;
+        }
+        mergeShoppingItemIntoList(state.shoppingList, {
+          ...parsed,
+          aisle: selectedAisle === "auto" ? parsed.aisle : selectedAisle,
+          checked: false,
+          isManual: true
+        });
+        await persistState(true);
+        showToast(`« ${parsed.name} » ajouté à la liste.`);
+        render(); return;
+      }
+      if (action === "toggle-shop-item") {
+        const item = state.shoppingList.find((entry) => entry.id === target.dataset.id);
+        if (item) {
+          item.checked = !item.checked;
+          await persistState(true);
+          render();
+        }
+        return;
+      }
+      if (action === "step-shop-item-qty") {
+        const item = state.shoppingList.find((entry) => entry.id === target.dataset.id);
+        if (item) {
+          item.quantity = Math.round(((Number(item.quantity) || 0) + Number(target.dataset.delta || 0)) * 100) / 100;
+          if (item.quantity <= 0) state.shoppingList = state.shoppingList.filter((entry) => entry.id !== item.id);
+          await persistState(true);
+          render();
+        }
+        return;
+      }
+      if (action === "remove-shop-item") {
+        state.shoppingList = state.shoppingList.filter((item) => item.id !== target.dataset.id);
+        await persistState(true);
+        render(); return;
+      }
+      if (action === "ask-clear-shopping") {
+        state.confirmClearShopping = true;
+        render(); return;
+      }
+      if (action === "cancel-clear-shopping") {
+        state.confirmClearShopping = false;
+        render(); return;
+      }
+      if (action === "confirm-clear-shopping") {
+        state.shoppingList = [];
+        state.confirmClearShopping = false;
+        await persistState(true);
+        render(); return;
+      }
 
       if (action === "open-pick-meal" || action === "open-today-cook-picker") {
         openPickMealModal(Number(target.dataset.day), target.dataset.slot, target.dataset.openFree === "1");
