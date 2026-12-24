@@ -86,6 +86,49 @@
       .landscape-detail-hero { height: 7.5rem !important; }
     }
 
+    @media (max-width: 639px) and (orientation: portrait) {
+      .cook-list-layout {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) !important;
+        grid-auto-rows: max-content !important;
+        align-content: start !important;
+        overflow-y: auto !important;
+      }
+      .cook-list-layout .landscape-cook-ingredients {
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+      }
+      .cook-list-layout .landscape-cook-steps {
+        height: auto !important;
+        overflow: visible !important;
+      }
+    }
+
+    @media (orientation: landscape) {
+      .cook-list-layout {
+        display: grid !important;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) !important;
+        grid-template-rows: minmax(0, 1fr) !important;
+        gap: 0.85rem !important;
+        overflow: hidden !important;
+      }
+      .cook-list-layout .landscape-cook-ingredients,
+      .cook-list-layout .landscape-cook-steps {
+        grid-column: auto !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        max-height: 100% !important;
+        overflow-y: auto !important;
+      }
+    }
+
+    @media (min-width: 1024px) and (orientation: landscape) {
+      .cook-list-layout {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) !important;
+      }
+    }
+
     @media print {
       @page { size: A4 landscape; margin: 8mm; }
       body {
@@ -107,6 +150,7 @@
 
   <script>
     const photoAnalysisCache = new Map();
+    let cookFicheSwipeStart = null;
 
     function hashDataUrlQuick(str) {
       const s = String(str || "");
@@ -1138,8 +1182,8 @@
           .filter((p) => p && !isBogusStepLine(p))
           .forEach((b) => bullets.push(b));
       }
-      const isDark = variant === "dark" || variant === "fiche";
-      const hideTitle = variant === "fiche-body";
+      const isDark = variant === "dark" || variant === "fiche" || variant === "dark-body";
+      const hideTitle = variant === "fiche-body" || variant === "dark-body";
       const titleColorClass = isDark
         ? "text-indigo-300"
         : "text-indigo-700";
@@ -4396,9 +4440,9 @@
             </div>
           </div>
 
-          <div class="landscape-cook-grid flex-1 min-h-0 p-3 sm:p-5 bg-slate-950 ${isLandscape ? (isFicheMode ? "grid-cols-1" : "") : isFicheMode ? "flex flex-col overflow-hidden" : "grid grid-cols-12 gap-3 sm:gap-6 overflow-hidden"}">
+          <div class="landscape-cook-grid ${!isFicheMode ? "cook-list-layout" : ""} flex-1 min-h-0 p-3 sm:p-5 bg-slate-950 ${isLandscape ? (isFicheMode ? "grid-cols-1" : "") : isFicheMode ? "flex flex-col overflow-hidden" : "grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-6 overflow-hidden"}">
             ${!isFicheMode ? `
-              <div class="landscape-cook-ingredients col-span-5 lg:col-span-4 h-full min-h-0 overflow-y-auto rounded-2xl bg-slate-900 border border-slate-800 p-3 sm:p-4 space-y-2.5">
+              <div class="landscape-cook-ingredients col-span-1 sm:col-span-5 lg:col-span-4 min-h-0 sm:h-full overflow-y-auto rounded-2xl bg-slate-900 border border-slate-800 p-3 sm:p-4 space-y-2.5">
                 <div class="flex items-center justify-between">
                   <h3 class="text-xs font-extrabold uppercase tracking-wider text-indigo-300">Ingrédients (${guests} pers.)</h3>
                   <span class="text-[11px] text-slate-400">${checkedIng.length}/${(rec.ingredients || []).length}</span>
@@ -4410,7 +4454,7 @@
                     return `
                       <li data-action="toggle-cook-ing" data-idx="${idx}" class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80 cursor-pointer ${isChecked ? "opacity-45 line-through" : ""}">
                         <span class="flex items-center gap-2 min-w-0">
-                          <span class="w-4 h-4 rounded flex items-center justify-center text-[10px] font-bold shrink-0 ${isChecked ? "bg-emerald-500 text-slate-950" : "border border-slate-600"}">${isChecked ? "✓" : ""}</span>
+                          <span aria-hidden="true" class="w-1.5 h-1.5 rounded-full shrink-0 ${isChecked ? "bg-emerald-400" : "bg-indigo-400"}"></span>
                           <span class="truncate text-slate-200">${escapeHtml(ing.name)}</span>
                         </span>
                         <span class="font-bold text-indigo-300 text-xs whitespace-nowrap shrink-0">${escapeHtml(formatQty(scaled.quantity))} ${escapeHtml(scaled.unit || "")}</span>
@@ -4421,7 +4465,7 @@
               </div>
             ` : ""}
 
-            <div class="landscape-cook-steps ${isLandscape ? "h-full min-h-0 flex flex-col" : isFicheMode ? "flex-1 min-h-0 h-full flex flex-col" : "col-span-7 lg:col-span-8 h-full min-h-0 overflow-y-auto pr-1 space-y-4"}">
+            <div class="landscape-cook-steps ${isLandscape ? "h-full min-h-0 flex flex-col" : isFicheMode ? "flex-1 min-h-0 h-full flex flex-col" : "col-span-1 sm:col-span-7 lg:col-span-8 min-h-0 sm:h-full overflow-y-auto sm:pr-1 space-y-4"}">
               ${isFicheMode ? `
                 <div class="cook-fiche-stage flex-1 min-h-0 h-full rounded-3xl bg-slate-900 border border-slate-800 p-4 sm:p-6 flex flex-col justify-between gap-3 overflow-hidden">
                   <div class="flex-1 min-h-0 flex flex-col justify-start gap-3 overflow-hidden">
@@ -4448,20 +4492,53 @@
                 </div>
               ` : `
                 <ol class="space-y-3">
-                  ${(rec.steps || []).map((st, idx) => `
-                    <li class="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex gap-3.5">
-                      <span class="w-7 h-7 rounded-full bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
-                      <div class="flex-1 min-w-0 space-y-2">
-                        <div class="text-slate-200 text-sm sm:text-base leading-relaxed">${formatStepBulletsHtml(st.text, "dark")}</div>
-                      </div>
-                    </li>
-                  `).join("")}
+                  ${(rec.steps || []).map((st, idx) => {
+                    const parsedStep = parseStepIntoBullets(st.text, idx);
+                    const stepTitle = parsedStep.title || `Étape ${idx + 1}`;
+                    const isCollapsed = (state.cookOverlay.collapsedSteps || []).includes(idx);
+                    return `
+                      <li class="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+                        <button type="button" data-action="cook-toggle-step" data-idx="${idx}" aria-expanded="${!isCollapsed}" class="w-full p-4 flex items-center gap-3.5 text-left">
+                          <span class="w-7 h-7 rounded-full bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span>
+                          <span class="flex-1 min-w-0 text-sm sm:text-base font-extrabold leading-snug ${isCollapsed ? "text-emerald-300 line-through decoration-emerald-400" : "text-indigo-300"}">${escapeHtml(stepTitle)}</span>
+                          <span aria-hidden="true" class="text-slate-400 text-lg leading-none">${isCollapsed ? "+" : "−"}</span>
+                        </button>
+                        ${isCollapsed ? "" : `<div class="px-4 pb-4 pl-[3.75rem] text-slate-200 text-sm sm:text-base leading-relaxed">${formatStepBulletsHtml(st.text, "dark-body")}</div>`}
+                      </li>
+                    `;
+                  }).join("")}
                 </ol>
               `}
             </div>
           </div>
         </div>
       `;
+    }
+
+    function changeCookStep(direction) {
+      if (!state.cookOverlay) return;
+      const recipe = state.recipes.find((item) => item.id === state.cookOverlay.recipeId);
+      const lastStep = Math.max(0, (recipe?.steps?.length || 0) - 1);
+      const currentStep = Math.floor(Number(state.cookOverlay.activeStep) || 0);
+      const nextStep = Math.max(0, Math.min(lastStep, currentStep + direction));
+      if (nextStep === currentStep) return;
+      state.cookOverlay.activeStep = nextStep;
+      render();
+    }
+
+    function renderPreservingCookListScroll() {
+      const scrollSelectors = [".cook-list-layout", ".landscape-cook-ingredients", ".landscape-cook-steps"];
+      const scrollPositions = scrollSelectors.map((selector) => document.querySelector(selector)?.scrollTop);
+      const pageScrollX = window.scrollX;
+      const pageScrollY = window.scrollY;
+      render();
+      scrollSelectors.forEach((selector, index) => {
+        const element = document.querySelector(selector);
+        if (element && Number.isFinite(scrollPositions[index])) {
+          element.scrollTop = scrollPositions[index];
+        }
+      });
+      window.scrollTo(pageScrollX, pageScrollY);
     }
 
     function renderStoreOverlay() {
@@ -5014,6 +5091,30 @@
       render();
     }
 
+    document.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1 || state.cookOverlay?.mode !== "fiche" || !e.target.closest(".cook-fiche-stage")) {
+        cookFicheSwipeStart = null;
+        return;
+      }
+      cookFicheSwipeStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }, { passive: true });
+
+    document.addEventListener("touchend", (e) => {
+      const start = cookFicheSwipeStart;
+      cookFicheSwipeStart = null;
+      if (!start || state.cookOverlay?.mode !== "fiche") return;
+      const touch = e.changedTouches[0];
+      if (!touch) return;
+      const deltaX = touch.clientX - start.x;
+      const deltaY = touch.clientY - start.y;
+      if (Math.abs(deltaX) < 50 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
+      changeCookStep(deltaX < 0 ? 1 : -1);
+    }, { passive: true });
+
+    document.addEventListener("touchcancel", () => {
+      cookFicheSwipeStart = null;
+    });
+
     document.addEventListener("click", async (e) => {
       const target = e.target.closest("[data-action]");
       if (!target) return;
@@ -5320,6 +5421,7 @@
           mode: "list",
           activeStep: 0,
           checkedIng: [],
+          collapsedSteps: [],
           keepScreenAwake: true
         };
         trackUsageEvent("cook_start");
@@ -5333,6 +5435,21 @@
       }
       if (action === "toggle-cook-mode" && state.cookOverlay) {
         state.cookOverlay.mode = state.cookOverlay.mode === "fiche" ? "list" : "fiche"; render(); return;
+      }
+      if ((action === "cook-prev-step" || action === "cook-next-step") && state.cookOverlay) {
+        changeCookStep(action === "cook-next-step" ? 1 : -1);
+        return;
+      }
+      if (action === "cook-toggle-step" && state.cookOverlay) {
+        const stepIndex = Number(target.dataset.idx);
+        if (Number.isInteger(stepIndex) && stepIndex >= 0) {
+          const collapsedSteps = new Set(state.cookOverlay.collapsedSteps || []);
+          if (collapsedSteps.has(stepIndex)) collapsedSteps.delete(stepIndex);
+          else collapsedSteps.add(stepIndex);
+          state.cookOverlay.collapsedSteps = [...collapsedSteps];
+          renderPreservingCookListScroll();
+        }
+        return;
       }
       if (action === "toggle-cook-wakelock" && state.cookOverlay) {
         state.cookOverlay.keepScreenAwake = state.cookOverlay.keepScreenAwake === false ? true : false;
