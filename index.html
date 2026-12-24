@@ -5183,8 +5183,14 @@
         if (tab) {
           state.activeTab = tab;
           state.confirmRemoveMeal = null;
+          if (tab === "planning") {
+            state.selectedWeekMonday = toIsoDate(getMondayOfDate(new Date()));
+          }
           trackUsageEvent("tab_view", { tab });
           render();
+          if (tab === "planning") {
+            document.getElementById("today-day-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
         }
         return;
       }
