@@ -3322,6 +3322,8 @@
         printer: '<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/><path d="M18 12h.01"/>',
         "calendar-check": '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 15l2 2 4-4"/>',
         camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/>',
+        "magic-wand": '<path d="m5 19 9-9 2 2-9 9-2-2Z"/><path d="m18 3 .8 2.2L21 6l-2.2.8L18 9l-.8-2.2L15 6l2.2-.8L18 3Z"/><path d="m7 8 .5 1.5L9 10l-1.5.5L7 12l-.5-1.5L5 10l1.5-.5L7 8Z"/>',
+        "rabbit-hat": '<path d="M8 10V4.5a1.5 1.5 0 0 1 3 0v5m2 .5V4.5a1.5 1.5 0 0 1 3 0V10"/><path d="M9.5 5.5v3m5-3v3"/><path d="M8 11.5a4 3.7 0 1 1 8 0 4 3.7 0 0 1-8 0Z"/><path d="M10.5 11v.6m3-.6v.6m-2 1.5.5.4.5-.4"/><path d="M7.5 15.2h9l-.7 3.6H8.2l-.7-3.6Z"/><path d="M4 19.2c0-.7 3.6-1.2 8-1.2s8 .5 8 1.2-3.6 1.2-8 1.2-8-.5-8-1.2Z"/>',
         sparkles: '<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-2-5.8L4 11l6-2.2L12 3Z"/><path d="m19 14 1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3Z"/>',
         zap: '<path d="m13 2-3 9h7l-6 11 2-9H6l7-11Z"/>',
         close: '<path d="m18 6-12 12M6 6l12 12"/>',
@@ -3452,10 +3454,10 @@
               <button type="button" data-action="print-week-menu" title="Télécharger le PDF de la semaine" aria-label="Télécharger le PDF de la semaine" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 shadow-xs flex items-center justify-center transition">${renderIcon("printer", "h-4 w-4")}</button>
               ${!isCurrentWeek ? `<button type="button" data-action="today-week" title="Revenir à la semaine en cours" aria-label="Revenir à la semaine en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 shadow-xs flex items-center justify-center transition">${renderIcon("calendar-check", "h-4 w-4")}</button>` : `<button type="button" data-action="scroll-to-today" title="Aller au jour en cours" aria-label="Aller au jour en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100 hover:bg-indigo-200 border border-indigo-200 text-indigo-700 flex items-center justify-center active:scale-95 transition">${renderIcon("calendar-check", "h-4 w-4")}</button>`}
               <button type="button" data-action="autofill-dinners" title="Compléter automatiquement les repas du soir" aria-label="Compléter automatiquement les repas du soir" class="h-9 px-2.5 sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
-                <span class="h-6 w-6 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">${renderIcon("moon", "h-4 w-4")}</span><span class="${isLandscape ? "inline" : "hidden sm:inline"}">Soirs</span>
+                <span class="h-7 w-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">${renderIcon("magic-wand", "h-5 w-5")}</span><span class="${isLandscape ? "inline" : "hidden sm:inline"}">Soirs</span>
               </button>
               <button type="button" data-action="autofill-all" title="Compléter automatiquement tous les repas (midis et soirs)" aria-label="Compléter automatiquement tous les repas, midis et soirs" class="h-9 px-2.5 sm:w-auto sm:h-10 sm:px-3.5 rounded-xl bg-white hover:bg-violet-50 border border-violet-200 text-violet-800 text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
-                <span class="h-6 w-6 rounded-lg bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">${renderIcon("calendar-check", "h-4 w-4")}</span><span class="${isLandscape ? "inline" : "hidden sm:inline"}">Tous les repas</span>
+                <span class="h-7 w-7 rounded-lg bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">${renderIcon("rabbit-hat", "h-5 w-5")}</span><span class="${isLandscape ? "inline" : "hidden sm:inline"}">Tous les repas</span>
               </button>
             </div>
           </div>
