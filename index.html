@@ -2065,7 +2065,6 @@
       shoppingWeek1Monday: CURRENT_MONDAY_ISO,
       shoppingWeek2Monday: toIsoDate(addDaysToIso(CURRENT_MONDAY_ISO, 7)),
       selectedShoppingMealKeys: null,
-      shoppingMealSelectorExpanded: true,
       confirmClearShopping: false,
       recipes: Array.isArray(savedData?.recipes) && savedData.recipes.length ? savedData.recipes : DEFAULT_RECIPES,
       weeklyPlans: savedData?.weeklyPlans || {},
@@ -3494,6 +3493,7 @@
       plus: "add",
       minus: "remove",
       trash: "delete",
+      "delete-forever": "delete_forever",
       dice: "casino",
       search: "search",
       rotate: "refresh",
@@ -3571,6 +3571,7 @@
       plus: "➕",
       minus: "➖",
       trash: "🗑️",
+      "delete-forever": "🗑️",
       dice: "🎲",
       search: "🔍",
       rotate: "🔄",
@@ -4079,35 +4080,21 @@
             <div class="flex flex-wrap items-center gap-2">
               ${totalItems > 0 ? `
                 <button type="button" data-action="open-store-mode" class="h-9 sm:h-10 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs sm:text-sm font-bold shadow-md flex items-center gap-2">${renderIcon("cart", "h-4 w-4")}<span class="${isLandscape ? "inline" : "hidden sm:inline"}">Mode Magasin</span></button>
-                ${state.confirmClearShopping ? `
-                  <div class="flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2 py-1 rounded-xl">
-                    <button type="button" data-action="confirm-clear-shopping" class="h-8 px-2.5 rounded-lg bg-rose-600 text-white text-xs font-bold inline-flex items-center gap-1">${renderIcon("check", "h-3.5 w-3.5")}Vider</button>
-                    <button type="button" data-action="cancel-clear-shopping" title="Annuler" aria-label="Annuler" class="h-8 w-8 rounded-lg bg-slate-200 text-slate-700 flex items-center justify-center">${renderIcon("close")}</button>
-                  </div>
-                ` : `
-                  <button type="button" data-action="ask-clear-shopping" title="Vider la liste de courses" aria-label="Vider la liste de courses" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center transition hover:bg-rose-100">${renderIcon("trash")}</button>
-                `}
+                <button type="button" data-action="ask-clear-shopping" title="Vider la liste de courses" aria-label="Vider la liste de courses" class="h-9 px-3 sm:h-10 sm:px-4 rounded-xl bg-indigo-100/65 hover:bg-indigo-200 border border-indigo-300 text-indigo-800 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition">${renderIcon("delete-forever", "h-4 w-4")}<span>Vider la liste</span></button>
               ` : ""}
-              <button data-action="toggle-shop-meal-panel" class="h-9 sm:h-10 px-3 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5">
-                ${renderIcon(state.shoppingMealSelectorExpanded ? "clipboard" : "utensils", "h-4 w-4")}
-                <span class="hidden sm:inline">${state.shoppingMealSelectorExpanded ? "Masquer repas" : "Choisir repas"}</span>
-              </button>
             </div>
           </div>
 
           <div class="rounded-2xl border-2 border-indigo-200 bg-indigo-50/35 shadow-sm overflow-hidden">
             <div class="px-4 py-2.5 bg-indigo-100/75 border-b border-indigo-200/80 flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 font-extrabold text-sm text-indigo-950">${renderIcon("restaurant")}<span>Choix des menus</span><span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold">${state.selectedShoppingMealKeys.size}</span></div>
-              <button type="button" data-action="toggle-shop-meal-panel" title="${state.shoppingMealSelectorExpanded ? "Masquer les repas" : "Afficher les repas"}" aria-label="${state.shoppingMealSelectorExpanded ? "Masquer les repas" : "Afficher les repas"}" class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-indigo-700 hover:bg-indigo-100 transition">${renderIcon(state.shoppingMealSelectorExpanded ? "clipboard" : "utensils")}</button>
             </div>
-            ${state.shoppingMealSelectorExpanded ? `
-              <div class="p-4 bg-white/90 space-y-4">
+            <div class="p-4 bg-white/90 space-y-4">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div><label class="block text-xs font-bold text-slate-500 mb-1">Semaine 1</label><select id="shop-week1-selector" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm bg-white">${weekOptions.map((w) => `<option value="${w}" ${w === state.shoppingWeek1Monday ? "selected" : ""}>${formatWeekLabel(w)}</option>`).join("")}</select></div>
                   <div><label class="block text-xs font-bold text-slate-500 mb-1">Semaine 2</label><select id="shop-week2-selector" class="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm bg-white">${weekOptions.map((w) => `<option value="${w}" ${w === state.shoppingWeek2Monday ? "selected" : ""}>${formatWeekLabel(w)}</option>`).join("")}</select></div>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                  <button data-action="shop-preset-current-week" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">Semaine affichée</button>
                   <button data-action="shop-preset-wed" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold">Mercredi → Mercredi</button>
                   <button data-action="shop-preset-all" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">Tout cocher</button>
                   <button data-action="shop-preset-none" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">Tout décocher</button>
@@ -4122,8 +4109,7 @@
                   }).join("")}
                 </div>
                 <div class="flex justify-end"><button data-action="generate-shopping" class="h-10 px-5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-bold shadow-sm">Générer la liste (${state.selectedShoppingMealKeys.size})</button></div>
-              </div>
-            ` : ""}
+            </div>
           </div>
 
           <div class="rounded-2xl border-2 border-emerald-200 bg-emerald-50/25 shadow-sm overflow-hidden">
@@ -4167,6 +4153,28 @@
             </div>
           </div>
         </section>
+      `;
+    }
+
+    function renderClearShoppingConfirmation() {
+      if (!state.confirmClearShopping) return "";
+      const itemCount = state.shoppingList.length;
+      return `
+        <div data-action="close-clear-shopping" class="fixed inset-0 z-[80] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4" role="presentation">
+          <section role="dialog" aria-modal="true" aria-labelledby="clear-shopping-title" aria-describedby="clear-shopping-description" class="w-full max-w-md rounded-3xl bg-white p-5 sm:p-6 shadow-2xl border border-slate-200" data-clear-shopping-dialog="1">
+            <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 border border-rose-200">
+              ${renderIcon("delete-forever", "h-8 w-8")}
+            </div>
+            <h2 id="clear-shopping-title" class="text-center text-lg font-extrabold text-slate-900">Vider toute la liste de courses ?</h2>
+            <p id="clear-shopping-description" class="mt-2 text-center text-sm leading-relaxed text-slate-600">
+              Cette action supprimera les ${itemCount} ingrédient${itemCount > 1 ? "s" : ""} de la liste et ne peut pas être annulée.
+            </p>
+            <div class="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <button type="button" data-action="cancel-clear-shopping" class="h-10 px-4 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-bold hover:bg-slate-50 transition">Annuler</button>
+              <button type="button" data-action="confirm-clear-shopping" class="h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition">${renderIcon("delete-forever", "h-4 w-4")}Vider les ${itemCount} ingrédient${itemCount > 1 ? "s" : ""}</button>
+            </div>
+          </section>
+        </div>
       `;
     }
 
@@ -5458,6 +5466,7 @@
         ${renderHeader()}
         <main class="flex-1 pb-8">${bodyView}</main>
         ${renderModal()}
+        ${renderClearShoppingConfirmation()}
         ${renderAdminDeleteHouseholdConfirmation()}
         ${renderCookOverlay()}
         ${renderStoreOverlay()}
@@ -5732,16 +5741,6 @@
       if (action === "autofill-dinners") { runAutofill("dinners"); return; }
       if (action === "autofill-all") { runAutofill("all"); return; }
 
-      if (action === "toggle-shop-meal-panel") {
-        state.shoppingMealSelectorExpanded = !state.shoppingMealSelectorExpanded;
-        render(); return;
-      }
-      if (action === "shop-preset-current-week") {
-        state.selectedShoppingMealKeys = new Set(
-          getTwoWeeksMealsList().filter((meal) => meal.weekIso === state.shoppingWeek1Monday).map((meal) => meal.key)
-        );
-        render(); return;
-      }
       if (action === "shop-preset-wed") {
         state.selectedShoppingMealKeys = new Set(getTwoWeeksMealsList().filter((meal) => meal.isWedToWedDefault).map((meal) => meal.key));
         render(); return;
@@ -5766,7 +5765,6 @@
       }
       if (action === "generate-shopping") {
         generateShoppingFromSelectedKeys();
-        state.shoppingMealSelectorExpanded = false;
         render(); return;
       }
       if (action === "quick-add-shop-btn") {
@@ -5821,6 +5819,10 @@
         render(); return;
       }
       if (action === "cancel-clear-shopping") {
+        state.confirmClearShopping = false;
+        render(); return;
+      }
+      if (action === "close-clear-shopping" && e.target === target) {
         state.confirmClearShopping = false;
         render(); return;
       }
