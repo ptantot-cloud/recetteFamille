@@ -3770,8 +3770,11 @@
       const isLandscape = state.isMobileLandscape;
 
       return `
-        <section id="planning-section" class="landscape-section-pad max-w-7xl xl:max-w-[1600px] mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade">
-          <div class="no-print glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2 mb-3 flex-nowrap" : "p-2.5 sm:p-4 mb-5 flex-wrap"} shadow-sm flex items-center justify-between gap-2">
+        <section id="planning-section" class="landscape-section-pad max-w-7xl xl:max-w-[1600px] mx-auto px-3 sm:px-6 pt-4 sm:pt-6 animate-fade space-y-3 sm:space-y-5">
+          <div class="glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2.5" : "p-4"} shadow-sm">
+            <h2 class="font-extrabold text-base sm:text-lg text-slate-900">Planning</h2>
+          </div>
+          <div class="no-print glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2 flex-nowrap" : "p-2.5 sm:p-4 flex-wrap"} shadow-sm flex items-center justify-between gap-2">
             <div class="flex items-center h-9 sm:h-10 rounded-xl border border-indigo-200 bg-white shadow-xs ${isLandscape ? "w-auto min-w-[240px] max-w-[300px]" : "w-full sm:w-auto sm:min-w-[330px] sm:max-w-[400px]"} overflow-hidden">
               <button type="button" data-action="prev-week" title="Semaine précédente" aria-label="Semaine précédente" class="h-full px-2 sm:px-3 text-indigo-700 hover:bg-indigo-50 transition shrink-0">${renderIcon("chevron-left")}</button>
               <select id="week-selector" class="h-full flex-1 min-w-0 bg-transparent text-[11px] sm:text-sm font-semibold text-slate-800 px-1 focus:outline-none truncate">
