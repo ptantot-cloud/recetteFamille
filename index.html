@@ -3612,7 +3612,7 @@
 
       return `
         <header class="no-print sticky top-0 z-30 border-b border-indigo-100/80 bg-white/85 backdrop-blur-xl shadow-sm">
-          <div class="h-1 w-full bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-500"></div>
+          <div class="h-1 w-full" style="background-color:${APP_THEMES[normalizeHouseholdTheme(state.householdTheme)].metaColor}"></div>
           <div class="landscape-header-bar max-w-7xl mx-auto px-2.5 sm:px-4 lg:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3">
             <div class="flex items-center gap-2 sm:gap-3 lg:gap-5 min-w-0 flex-1 overflow-x-auto no-scrollbar">
               <div class="flex items-center gap-2 shrink-0">
