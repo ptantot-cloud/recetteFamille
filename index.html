@@ -3714,6 +3714,7 @@
                         <div class="landscape-meal-card h-[158px] sm:h-[196px] w-full rounded-xl border border-indigo-200 hover:border-indigo-400 bg-white shadow-sm overflow-hidden flex flex-col shrink-0 transition">
                           <div class="landscape-meal-card-img h-20 relative bg-gradient-to-br from-indigo-50 via-violet-50 to-indigo-100/70 flex items-center justify-center shrink-0">
                             <span class="absolute top-1 left-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-950/60 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${renderMealIcon(slot.icon, "h-3 w-3")} ${slot.label}</span>
+                            <span class="absolute bottom-1 left-1.5 h-5 px-1.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider leading-none backdrop-blur-xs border bg-slate-900/55 text-white border-white/25 inline-flex items-center justify-center">Repas libre</span>
                             <span class="select-none">${renderMealIcon(icon, "h-10 w-10")}</span>
                             <button type="button" data-action="ask-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" title="Retirer ce repas du planning" aria-label="Retirer ce repas du planning" class="absolute top-1 right-1.5 h-8 w-8 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white flex items-center justify-center transition">${renderIcon("close", "h-4 w-4")}</button>
                             ${state.confirmRemoveMeal?.dayIndex === dIdx && state.confirmRemoveMeal?.slotKey === slot.key ? `
@@ -3726,13 +3727,12 @@
                               </div>
                             ` : ""}
                           </div>
-                          <div class="px-2 py-1.5 sm:p-2 flex-1 min-h-0 flex flex-col justify-between gap-1">
+                          <div class="px-2 py-1 sm:p-2 flex-1 min-h-0 flex flex-col gap-1">
                             <div>
-                              <span class="inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9px] font-extrabold uppercase tracking-wider mb-0.5">Repas libre</span>
-                              <div class="text-xs font-bold text-indigo-950 line-clamp-2 leading-tight sm:leading-snug">${escapeHtml(entry.freeMeal.label)}</div>
+                              <div class="text-xs font-bold text-indigo-950 ${isLandscape ? "line-clamp-1" : "line-clamp-2"} leading-tight sm:leading-snug">${escapeHtml(entry.freeMeal.label)}</div>
                             </div>
-                            <div class="flex items-center justify-end pt-1 border-t border-slate-100 shrink-0">
-                              <button type="button" data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" data-open-free="1" class="h-7 px-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[11px] font-semibold text-indigo-700 whitespace-nowrap transition">Modifier</button>
+                            <div class="mt-auto flex items-center justify-end pt-0.5 border-t border-slate-100 shrink-0">
+                              <button type="button" data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" data-open-free="1" class="h-8 px-2.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[11px] font-semibold text-indigo-700 whitespace-nowrap transition">Modifier</button>
                             </div>
                           </div>
                         </div>
@@ -3746,7 +3746,7 @@
                             <span class="inline-flex items-center gap-1">${renderMealIcon(slot.icon, "h-4 w-4")} ${slot.label}</span>
                           </button>
                           <div class="flex items-center gap-1.5 mt-1">
-                            <button type="button" data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="h-7 px-2 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-[11px] font-semibold text-slate-600 hover:text-indigo-700 whitespace-nowrap transition">Ajouter</button>
+                            <button type="button" data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="h-8 px-2 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-[11px] font-semibold text-slate-600 hover:text-indigo-700 whitespace-nowrap transition">Ajouter</button>
                             <button type="button" data-action="reroll-single-meal" data-day="${dIdx}" data-slot="${slot.key}" title="Ajouter un repas au hasard" aria-label="Ajouter un repas au hasard" class="h-8 w-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 flex items-center justify-center active:scale-95 transition shrink-0">${renderIcon("dice", "h-4 w-4")}</button>
                           </div>
                         </div>
@@ -3774,10 +3774,10 @@
                           ` : ""}
                         </div>
                         <div class="px-2 py-1.5 sm:p-2 flex-1 min-h-0 flex flex-col justify-between gap-1">
-                          <div data-action="open-detail" data-id="${rec.id}" data-guests="${entry.guests || 4}" class="text-xs font-bold text-indigo-950 hover:text-indigo-700 line-clamp-1 sm:line-clamp-3 cursor-pointer leading-tight sm:leading-snug">${escapeHtml(rec.title)}</div>
+                          <div data-action="open-detail" data-id="${rec.id}" data-guests="${entry.guests || 4}" class="text-xs font-bold text-indigo-950 hover:text-indigo-700 ${isLandscape ? "line-clamp-1" : "line-clamp-1 sm:line-clamp-3"} cursor-pointer leading-tight sm:leading-snug">${escapeHtml(rec.title)}</div>
                           <div class="flex items-center justify-between gap-1 pt-1 border-t border-slate-100 shrink-0">
                             <div class="flex items-center gap-1.5">
-                              <button type="button" data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="h-7 px-2 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-[11px] font-semibold text-slate-600 hover:text-indigo-700 whitespace-nowrap transition">Changer</button>
+                              <button type="button" data-action="open-pick-meal" data-day="${dIdx}" data-slot="${slot.key}" class="h-8 px-2 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-[11px] font-semibold text-slate-600 hover:text-indigo-700 whitespace-nowrap transition">Changer</button>
                               <button type="button" data-action="reroll-single-meal" data-day="${dIdx}" data-slot="${slot.key}" title="Remplacer par une autre idée intelligente" aria-label="Remplacer par une autre idée intelligente" class="h-8 w-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 flex items-center justify-center active:scale-95 transition shrink-0">${renderIcon("dice", "h-4 w-4")}</button>
                             </div>
                             <button type="button" data-action="start-cook" data-id="${rec.id}" data-guests="${entry.guests || 4}" title="Cuisiner" aria-label="Cuisiner" class="h-8 w-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 inline-flex items-center justify-center transition shrink-0">${renderIcon("chef", "h-4 w-4")}</button>
