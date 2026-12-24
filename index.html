@@ -94,6 +94,16 @@
 
     @media (max-width: 639px) and (orientation: portrait) {
       .nav-recipes-count { display: none; }
+      .nav-event-button { display: none !important; }
+      .landscape-header-bar {
+        gap: 0.25rem !important;
+        padding-left: 0.35rem !important;
+        padding-right: 0.35rem !important;
+      }
+      .landscape-header-bar > div:first-child { gap: 0.35rem !important; }
+      .landscape-header-bar nav { gap: 0 !important; padding: 0.15rem !important; }
+      .landscape-header-bar nav button { gap: 0.25rem !important; padding-left: 0.45rem !important; padding-right: 0.45rem !important; }
+      .landscape-header-bar > div:last-child { gap: 0.25rem !important; margin-left: 0 !important; }
       .cook-list-layout {
         display: grid !important;
         grid-template-columns: minmax(0, 1fr) !important;
@@ -3293,7 +3303,7 @@
             </div>
             <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-1">
               ${activeEvent ? `
-                <button data-action="preview-special-event" title="${escapeHtml(activeEvent.title)}" aria-label="${escapeHtml(activeEvent.title)}" class="relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-br ${activeEvent.theme} text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition shrink-0">
+                <button data-action="preview-special-event" title="${escapeHtml(activeEvent.title)}" aria-label="${escapeHtml(activeEvent.title)}" class="nav-event-button relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-br ${activeEvent.theme} text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition shrink-0">
                   <span>${escapeHtml(activeEvent.emoji || "🎉")}</span>
                 </button>
               ` : ""}
