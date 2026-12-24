@@ -1957,6 +1957,7 @@
       pinRequired: false,
       pinRequiredCode: "",
       pinRequiredMessage: "",
+      pinDraft: "",
       specialEventPopup: null,
       specialEventResetAt: 0,
       forceReloadAt: 0,
@@ -2849,6 +2850,7 @@
           state.pinRequired = false;
           state.pinRequiredCode = "";
           state.pinRequiredMessage = "";
+          state.pinDraft = "";
           state.syncStatus = "error";
           if (state.modal?.type === "sync") state.modal.syncDiagnostic = "Ce foyer n'existe pas.";
           showToast("Ce foyer n'existe pas.", "amber");
@@ -2883,6 +2885,7 @@
         state.pinRequired = false;
         state.pinRequiredCode = "";
         state.pinRequiredMessage = "";
+        state.pinDraft = "";
         state.householdCode = hCode;
         if (requiredPin) {
           state.householdPin = requiredPin;
@@ -4906,8 +4909,10 @@
             <p class="text-sm text-slate-600">Le foyer <strong class="text-indigo-700">${escapeHtml(state.pinRequiredCode)}</strong> est protégé.</p>
             ${state.pinRequiredMessage ? `<p class="text-xs font-bold text-rose-600">${escapeHtml(state.pinRequiredMessage)}</p>` : ""}
             <div class="flex flex-col gap-2 pt-2">
-              <input id="pin-gate-input" type="password" placeholder="Saisir le code PIN" class="h-11 rounded-xl border border-indigo-300 px-3 text-center font-bold tracking-widest text-slate-900" />
-              <button data-action="pin-gate-submit" class="h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">Déverrouiller</button>
+              <form id="pin-gate-form" class="flex flex-col gap-2">
+                <input id="pin-gate-input" type="password" value="${escapeHtml(state.pinDraft)}" autocomplete="off" placeholder="Saisir le code PIN" class="h-11 rounded-xl border border-indigo-300 px-3 text-center font-bold tracking-widest text-slate-900" />
+                <button type="submit" class="h-11 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold shadow-sm">Déverrouiller</button>
+              </form>
             </div>
           </div>
         </div>
@@ -5802,11 +5807,6 @@
         await connectCloudSync(state.firebaseConfigJson, hVal, pVal || "");
         render(); return;
       }
-      if (action === "pin-gate-submit") {
-        const pVal = document.getElementById("pin-gate-input")?.value || "";
-        await connectCloudSync(state.firebaseConfigJson, state.pinRequiredCode || state.householdCode, pVal);
-        render(); return;
-      }
       if (action === "copy-share-link") {
         const url = target.dataset.url || "";
         if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(() => showToast("Lien copié !")).catch(() => {});
@@ -5913,7 +5913,9 @@
     });
 
     document.addEventListener("input", (e) => {
-      if (e.target.id === "recipe-library-search") {
+      if (e.target.id === "pin-gate-input") {
+        state.pinDraft = e.target.value;
+      } else if (e.target.id === "recipe-library-search") {
         state.recipeSearchFilter = e.target.value;
         state.recipeVisibleLimit = 50;
         const pos = e.target.selectionStart;
@@ -5939,6 +5941,14 @@
       } else if (e.target.id === "photo-ingredient-name" && state.photoOverlay) {
         state.photoOverlay.ingredientDraft = e.target.value;
       }
+    });
+
+    document.addEventListener("submit", async (e) => {
+      if (e.target.id !== "pin-gate-form") return;
+      e.preventDefault();
+      const pVal = document.getElementById("pin-gate-input")?.value || "";
+      await connectCloudSync(state.firebaseConfigJson, state.pinRequiredCode || state.householdCode, pVal);
+      render();
     });
 
     window.addEventListener("resize", () => {
