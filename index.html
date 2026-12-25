@@ -727,6 +727,11 @@
     // 1. CONSTANTES & CATALOGUE INITIAL
     // =========================================================================
     const TARGET_HOUSEHOLD_SERVINGS = 4;
+    const HOUSEHOLD_SERVING_OPTIONS = [1, 2, 3, 4, 5, 6, 8];
+    function normalizeHouseholdServings(value) {
+      const servings = Number(value);
+      return HOUSEHOLD_SERVING_OPTIONS.includes(servings) ? servings : TARGET_HOUSEHOLD_SERVINGS;
+    }
     const ADMIN_HOUSEHOLD_CODE = "FAMILLE-TANTOT";
     const DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
     const MEAL_SLOTS = [
@@ -2080,6 +2085,7 @@
       householdCode: initialCode,
       householdTheme: savedCfg.householdCode === initialCode ? (savedCfg.householdTheme || "popote") : "popote",
       householdIconStyle: savedCfg.householdCode === initialCode ? (savedCfg.householdIconStyle || "rounded") : "rounded",
+      householdServings: savedCfg.householdCode === initialCode ? normalizeHouseholdServings(savedCfg.householdServings) : TARGET_HOUSEHOLD_SERVINGS,
       householdPins: savedPinsMap,
       householdPin: initialPin,
       firebaseConfigJson: savedCfg.firebaseConfigJson || DEFAULT_FIREBASE_CONFIG_JSON,
@@ -2227,6 +2233,7 @@
           householdCode: state.householdCode,
           householdTheme: normalizeHouseholdTheme(state.householdTheme),
           householdIconStyle: normalizeHouseholdIconStyle(state.householdIconStyle),
+          householdServings: normalizeHouseholdServings(state.householdServings),
           householdPin: String(state.householdPin || "").trim(),
           householdPins: state.householdPins || {},
           firebaseConfigJson: state.firebaseConfigJson,
@@ -2512,6 +2519,7 @@
             pin: String(state.householdPin || "").trim(),
             theme: normalizeHouseholdTheme(state.householdTheme),
             iconStyle: normalizeHouseholdIconStyle(state.householdIconStyle),
+            householdServings: normalizeHouseholdServings(state.householdServings),
             weeklyPlans: JSON.parse(JSON.stringify(state.weeklyPlans || {})),
             shoppingList: state.shoppingList,
             savedShoppingLists: state.savedShoppingLists || [],
@@ -3071,6 +3079,7 @@
         const savedIconStyleForHousehold = currentSavedCfg.householdCode === hCode ? currentSavedCfg.householdIconStyle : "rounded";
         state.householdTheme = normalizeHouseholdTheme(householdData.theme || savedThemeForHousehold);
         state.householdIconStyle = normalizeHouseholdIconStyle(householdData.iconStyle || savedIconStyleForHousehold);
+        state.householdServings = normalizeHouseholdServings(householdData.householdServings);
         applyHouseholdAppearance();
         if (requiredPin) {
           state.householdPin = requiredPin;
@@ -3139,6 +3148,7 @@
             pin: requiredPin,
             theme: state.householdTheme,
             iconStyle: state.householdIconStyle,
+            householdServings: state.householdServings,
             weeklyPlans: {},
             shoppingList: [],
             savedShoppingLists: [],
@@ -3188,6 +3198,7 @@
           if (Array.isArray(remote.favoriteRecipeIds)) state.favoriteRecipeIds = [...remote.favoriteRecipeIds];
           if (typeof remote.theme === "string") state.householdTheme = normalizeHouseholdTheme(remote.theme);
           if (typeof remote.iconStyle === "string") state.householdIconStyle = normalizeHouseholdIconStyle(remote.iconStyle);
+          if (typeof remote.householdServings === "number") state.householdServings = normalizeHouseholdServings(remote.householdServings);
           isApplyingRemoteSnapshot = false;
           applyHouseholdAppearance();
           persistConfig();
@@ -3348,7 +3359,7 @@
       const chosenMeals = meals.filter((m) => state.selectedShoppingMealKeys.has(m.key));
       const aggregated = [];
       chosenMeals.forEach((m) => {
-        const ratio = (m.guests || 4) / (m.recipe.servings || 4);
+        const ratio = (m.guests || state.householdServings) / (m.recipe.servings || 4);
         const seenInMeal = new Set();
         (m.recipe.ingredients || []).forEach((ing) => {
           const canon = canonicalizeIngredientForShopping(ing.name, ing.quantity, ing.unit, ing.aisle);
@@ -3380,7 +3391,7 @@
         slotKey,
         entry,
         recipe,
-        guests: entry?.guests || TARGET_HOUSEHOLD_SERVINGS
+        guests: entry?.guests || state.householdServings
       };
     }
 
@@ -3697,6 +3708,16 @@
       if (state.syncStatus === "error") showToast("Impossible de synchroniser l’apparence du foyer.", "amber");
       else if (state.syncStatus === "connected") showToast("Apparence enregistrée pour tout le foyer.");
       else showToast("Apparence enregistrée sur cet appareil. Connectez le foyer pour la partager.");
+      render();
+    }
+
+    async function saveHouseholdServings() {
+      state.householdServings = normalizeHouseholdServings(state.householdServings);
+      persistConfig();
+      await persistState();
+      if (state.syncStatus === "error") showToast("Impossible de synchroniser le nombre de personnes du foyer.", "amber");
+      else if (state.syncStatus === "connected") showToast("Nombre de personnes enregistré pour tout le foyer.");
+      else showToast("Nombre de personnes enregistré sur cet appareil. Connectez le foyer pour le partager.");
       render();
     }
 
@@ -4271,7 +4292,7 @@
                     <div class="flex items-center gap-1.5">
                       <label for="pick-meal-guests" class="hidden sm:inline text-xs font-bold text-slate-500">Convives :</label>
                       <select id="pick-meal-guests" class="h-8 sm:h-9 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs sm:text-sm font-semibold text-slate-800">
-                        ${[1, 2, 3, 4, 5, 6, 8].map((n) => `<option value="${n}" ${n === guests ? "selected" : ""}>${n} pers.</option>`).join("")}
+                        ${HOUSEHOLD_SERVING_OPTIONS.map((n) => `<option value="${n}" ${n === guests ? "selected" : ""}>${n} pers.</option>`).join("")}
                       </select>
                     </div>
                     <button type="button" data-action="close-modal" title="Fermer" aria-label="Fermer" class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 transition hover:bg-slate-200">${renderIcon("close")}</button>
@@ -4941,6 +4962,21 @@
                         </div>
                       </label>
                     </div>
+                  </section>
+                  <section class="space-y-3 p-4 rounded-2xl border border-slate-200 bg-white">
+                    <div class="flex items-center gap-2">
+                      ${renderIcon("users", "h-5 w-5 text-indigo-700")}
+                      <div>
+                        <h4 class="font-extrabold text-sm text-slate-900">Nombre de personnes</h4>
+                        <p class="text-[11px] text-slate-500">Présélectionné pour les nouveaux repas et utilisé pour calculer les quantités.</p>
+                      </div>
+                    </div>
+                    <label class="block space-y-1.5">
+                      <span class="text-xs font-bold text-slate-700">Personnes par repas</span>
+                      <select id="household-servings-select" class="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none">
+                        ${HOUSEHOLD_SERVING_OPTIONS.map((n) => `<option value="${n}" ${normalizeHouseholdServings(state.householdServings) === n ? "selected" : ""}>${n} personne${n > 1 ? "s" : ""}</option>`).join("")}
+                      </select>
+                    </label>
                   </section>
                 `}
               </div>
@@ -5621,7 +5657,7 @@
         dayIndex,
         slotKey,
         search: "",
-        guests: entry?.guests || TARGET_HOUSEHOLD_SERVINGS,
+        guests: entry?.guests || state.householdServings,
         suggestions: buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey),
         favoritesOnly: false,
         categoryFilter: "Toutes",
@@ -5654,7 +5690,7 @@
             .sort((a, b) => b.sc - a.sc);
           const pick = ranked[0]?.r;
           if (pick) {
-            plan[`${d}-${sKey}`] = { recipeId: pick.id, guests: TARGET_HOUSEHOLD_SERVINGS };
+            plan[`${d}-${sKey}`] = { recipeId: pick.id, guests: state.householdServings };
             used.add(pick.id);
             added++;
           }
@@ -5970,7 +6006,7 @@
         const ideas = buildSmartMealSuggestions(state.selectedWeekMonday, dIdx, sKey, excl);
         if (ideas.length) {
           const pick = ideas[Math.floor(Math.random() * Math.min(3, ideas.length))].recipe;
-          state.weeklyPlans[state.selectedWeekMonday][`${dIdx}-${sKey}`] = { recipeId: pick.id, guests: curEntry?.guests || TARGET_HOUSEHOLD_SERVINGS };
+          state.weeklyPlans[state.selectedWeekMonday][`${dIdx}-${sKey}`] = { recipeId: pick.id, guests: curEntry?.guests || state.householdServings };
           trackUsageEvent("reroll");
           persistState(true);
           render();
@@ -6038,7 +6074,7 @@
 
       if (action === "open-detail") {
         const id = target.dataset.id;
-        const guests = Number(target.dataset.guests) || TARGET_HOUSEHOLD_SERVINGS;
+        const guests = Number(target.dataset.guests) || state.householdServings;
         if (state.photoOverlay) {
           const photoScrollEl = document.getElementById("photo-overlay-scroll");
           if (photoScrollEl) state.photoOverlay.savedScrollTop = photoScrollEl.scrollTop;
@@ -6164,7 +6200,7 @@
       }
       if (action === "assign-meal" && state.modal?.type === "pickMeal") {
         const recId = target.dataset.recipeId;
-        const guests = Number(document.getElementById("pick-meal-guests")?.value) || state.modal.guests || TARGET_HOUSEHOLD_SERVINGS;
+        const guests = Number(document.getElementById("pick-meal-guests")?.value) || state.modal.guests || state.householdServings;
         if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
         state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = { recipeId: recId, guests };
         state.modal = null;
@@ -6174,7 +6210,7 @@
 
       if (action === "start-cook") {
         const id = target.dataset.id;
-        const guests = Number(target.dataset.guests) || TARGET_HOUSEHOLD_SERVINGS;
+        const guests = Number(target.dataset.guests) || state.householdServings;
         state.modal = null;
         state.cookOverlay = {
           recipeId: id,
@@ -6351,7 +6387,7 @@
 
         state.weeklyPlans[mondayIso][slotKeyFull] = {
           recipeId: rec.id,
-          guests: rec.servings || TARGET_HOUSEHOLD_SERVINGS
+          guests: state.householdServings
         };
         state.selectedWeekMonday = mondayIso;
         persistState(true);
@@ -6631,6 +6667,10 @@
       } else if (e.target.id === "household-icon-style-select") {
         state.householdIconStyle = e.target.value;
         saveHouseholdAppearance();
+        return;
+      } else if (e.target.id === "household-servings-select") {
+        state.householdServings = normalizeHouseholdServings(e.target.value);
+        saveHouseholdServings();
         return;
       }
       if (e.target.id === "photo-file-input" && e.target.files && e.target.files.length > 0 && state.photoOverlay) {
