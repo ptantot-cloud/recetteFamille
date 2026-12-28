@@ -4034,7 +4034,7 @@
                         }"
                       >${renderIcon("star", "h-3.5 w-3.5")}</button>
                       <span class="absolute top-2 right-2 h-5 px-2 rounded-full bg-slate-900/75 text-white text-[10px] font-bold inline-flex items-center">
-                        ${renderIcon("timer", "h-3.5 w-3.5")} ${rec.prepTime || 30}m · 4p
+                        ${renderIcon("timer", "h-3.5 w-3.5")} ${rec.prepTime || 30}m
                       </span>
                       <span
                         title="Cuisinée ou programmée ${timesCooked} fois"
@@ -4328,9 +4328,9 @@
           ? "bg-amber-950/55 text-white border-amber-200/45"
           : "bg-rose-950/55 text-white border-rose-200/45";
       return `
-        <span title="Nutri-Score ${Math.round(score)}/100 · ${escapeHtml(label)}" aria-label="Nutri-Score ${Math.round(score)}/100, ${escapeHtml(label)}" class="absolute bottom-2 right-2 h-5 px-2 rounded-full text-[10px] font-bold backdrop-blur-xs border inline-flex items-center gap-1 ${scoreStyle}">
+        <span title="Nutri-Score ${Math.round(score)} · ${escapeHtml(label)}" aria-label="Nutri-Score ${Math.round(score)}, ${escapeHtml(label)}" class="absolute bottom-2 right-2 h-5 px-2 rounded-full text-[10px] font-bold backdrop-blur-xs border inline-flex items-center gap-1 ${scoreStyle}">
           ${renderIcon("nutrition", "h-3 w-3")}
-          <span>${Math.round(score)}/100</span>
+          <span>${Math.round(score)}</span>
         </span>
       `;
     }
@@ -4599,22 +4599,22 @@
                   <div class="flex min-w-0 flex-1 items-center justify-between gap-1 text-[11px] sm:text-sm font-semibold text-slate-600">
                     <span class="inline-flex shrink-0 items-center gap-0.5" title="Temps de préparation">${renderIcon("timer", "h-3.5 w-3.5")} ${rec.prepTime || 30}m</span>
                     <div class="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-indigo-800">
-                      <button type="button" data-action="detail-change-guests" data-delta="-1" title="Diminuer le nombre de convives" aria-label="Diminuer le nombre de convives" class="h-6 w-6 rounded-full bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-700 flex items-center justify-center transition">${renderIcon("minus", "h-3 w-3")}</button>
+                      <button type="button" data-action="detail-change-guests" data-delta="-1" title="Diminuer le nombre de convives" aria-label="Diminuer le nombre de convives" class="h-8 w-8 rounded-full bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-700 flex items-center justify-center transition">${renderIcon("minus", "h-4 w-4")}</button>
                       <span class="text-[10px] font-extrabold whitespace-nowrap" title="${detailGuests} personnes">${renderIcon("users", "mr-0.5 inline h-3 w-3")} ${detailGuests}</span>
-                      <button type="button" data-action="detail-change-guests" data-delta="1" title="Augmenter le nombre de convives" aria-label="Augmenter le nombre de convives" class="h-6 w-6 rounded-full bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-700 flex items-center justify-center transition">${renderIcon("plus", "h-3 w-3")}</button>
+                      <button type="button" data-action="detail-change-guests" data-delta="1" title="Augmenter le nombre de convives" aria-label="Augmenter le nombre de convives" class="h-8 w-8 rounded-full bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-700 flex items-center justify-center transition">${renderIcon("plus", "h-4 w-4")}</button>
                     </div>
                     <span title="${timesCooked} fois cuisinée ou programmée" class="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 text-xs font-bold">${timesCooked}×</span>
                     ${renderRecipeNutritionScoreButton(rec, !!state.modal.showNutrition)}
-                    <button type="button" data-action="toggle-favorite" data-id="${rec.id}" title="${isFav ? "Retirer des favoris" : "Ajouter aux favoris"}" aria-label="${isFav ? "Retirer des favoris" : "Ajouter aux favoris"}" class="h-7 w-7 shrink-0 rounded-lg border p-0 text-xs font-bold flex items-center justify-center transition ${isFav ? "bg-amber-400 border-amber-300 text-white" : "bg-white border-slate-200 text-slate-600 hover:border-amber-300 hover:text-amber-600"}">
-                      ${renderIcon("star", "h-3.5 w-3.5")}
+                    <button type="button" data-action="toggle-favorite" data-id="${rec.id}" title="${isFav ? "Retirer des favoris" : "Ajouter aux favoris"}" aria-label="${isFav ? "Retirer des favoris" : "Ajouter aux favoris"}" class="h-8 w-8 shrink-0 rounded-lg border p-0 text-xs font-bold flex items-center justify-center transition ${isFav ? "bg-amber-400 border-amber-300 text-white" : "bg-white border-slate-200 text-slate-600 hover:border-amber-300 hover:text-amber-600"}">
+                      ${renderIcon("star", "h-4 w-4")}
                     </button>
                   </div>
                   <div class="flex shrink-0 items-center gap-1">
-                    <button type="button" data-action="download-recipe-pdf" data-id="${rec.id}" title="Télécharger la fiche recette en PDF (1 page paysage)" aria-label="Télécharger la fiche recette en PDF" class="h-7 w-7 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold flex items-center justify-center shadow-xs transition">
-                      ${renderIcon("printer", "h-3.5 w-3.5")}
+                    <button type="button" data-action="download-recipe-pdf" data-id="${rec.id}" title="Télécharger la fiche recette en PDF (1 page paysage)" aria-label="Télécharger la fiche recette en PDF" class="h-8 w-8 rounded-lg bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold flex items-center justify-center shadow-xs transition">
+                      ${renderIcon("printer", "h-4 w-4")}
                     </button>
-                    ${canManageRecipes() ? `<button type="button" data-action="toggle-edit-recipe" title="Modifier la recette" aria-label="Modifier la recette" class="h-7 w-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center">${renderIcon("edit", "h-3.5 w-3.5")}</button>` : ""}
-                    <button type="button" data-action="start-cook" data-id="${rec.id}" data-guests="${detailGuests}" title="Cuisiner" aria-label="Cuisiner" class="h-7 w-7 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center">${renderIcon("chef", "h-3.5 w-3.5")}</button>
+                    ${canManageRecipes() ? `<button type="button" data-action="toggle-edit-recipe" title="Modifier la recette" aria-label="Modifier la recette" class="h-8 w-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center">${renderIcon("edit", "h-4 w-4")}</button>` : ""}
+                    <button type="button" data-action="start-cook" data-id="${rec.id}" data-guests="${detailGuests}" title="Cuisiner" aria-label="Cuisiner" class="h-8 w-8 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center">${renderIcon("chef", "h-4 w-4")}</button>
                   </div>
                 </div>
                 ${state.modal.showNutrition ? renderRecipeNutritionDetails(rec) : ""}
