@@ -1,4 +1,4 @@
-const CACHE_NAME = "popote-app-shell-v10";
+const CACHE_NAME = "popote-app-shell-v11";
 const APP_SHELL = [
   "./index.html",
   "./manifest.json",
