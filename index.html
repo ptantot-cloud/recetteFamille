@@ -728,6 +728,17 @@
     // =========================================================================
     const TARGET_HOUSEHOLD_SERVINGS = 4;
     const HOUSEHOLD_SERVING_OPTIONS = [1, 2, 3, 4, 5, 6, 8];
+    const RECIPE_PREP_TIME_FILTERS = [
+      { id: "15", label: "15 min", maxMinutes: 15 },
+      { id: "25", label: "25 min", maxMinutes: 25 },
+      { id: "35", label: "35 min", maxMinutes: 35 },
+      { id: "over35", label: ">35 min", maxMinutes: Infinity }
+    ];
+    function getRecipePrepTimeFilterId(prepTime) {
+      const minutes = Number(prepTime) || 30;
+      return RECIPE_PREP_TIME_FILTERS.find((filter) => minutes <= filter.maxMinutes)?.id || "over35";
+    }
+
     function normalizeHouseholdServings(value) {
       const servings = Number(value);
       return HOUSEHOLD_SERVING_OPTIONS.includes(servings) ? servings : TARGET_HOUSEHOLD_SERVINGS;
@@ -937,42 +948,64 @@
       return String(Math.round(n * 100) / 100).replace(".", ",");
     }
 
-    function scaleIngredientQuantity(baseQty, unit, ratio) {
-      const q = Number(baseQty);
-      if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(ratio) || ratio === 1) {
+    function scaleIngredientQuantity(baseQty, unit, ratio, ingredientName = "") {
+      const baseQuantity = Number(baseQty);
+      if (!Number.isFinite(baseQuantity) || baseQuantity <= 0 || !Number.isFinite(ratio)) {
         return { quantity: baseQty, unit: unit || "" };
       }
-      const scaled = q * ratio;
       const u = String(unit || "").trim().toLowerCase();
+      const name = String(ingredientName).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      let quantity = baseQuantity;
+      let scaledUnit = unit || "";
 
-      if (/^(pi[èe]ce|gousse|tige|sachet|paquet|tranche|bouquet|bo[îi]te|pot|bocal|brin)/.test(u)) {
+      if (/^sachet/.test(u) && /\bepices?\b/.test(name)) {
+        quantity *= 2;
+        scaledUnit = "c. à café";
+      } else if (/^paquet/.test(u) && /\bcrevettes?\b/.test(name)) {
+        quantity *= 200;
+        scaledUnit = "g";
+      } else if (/^paquet/.test(u) && /\bpoulet\b/.test(name)) {
+        quantity *= 400;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /\bsauce soja\b/.test(name)) {
+        quantity *= 40;
+        scaledUnit = "ml";
+      }
+
+      const scaled = quantity * ratio;
+      const scaledUnitNormalized = String(scaledUnit || "").trim().toLowerCase();
+      if (ratio === 1 && quantity === baseQuantity) {
+        return { quantity: baseQty, unit: unit || "" };
+      }
+
+      if (/^(pi[èe]ce|gousse|tige|sachet|paquet|tranche|bouquet|bo[îi]te|pot|bocal|brin)/.test(scaledUnitNormalized)) {
         const rounded = scaled < 0.75 ? 0.5 : (scaled < 3 ? Math.round(scaled * 2) / 2 : Math.round(scaled));
-        return { quantity: Math.max(0.5, rounded), unit: unit || "" };
+        return { quantity: Math.max(0.5, rounded), unit: scaledUnit };
       }
-      if (/^(c\.\s*à|cuill[èe]re|cs|cc)/.test(u)) {
-        return { quantity: Math.max(0.5, Math.round(scaled * 2) / 2), unit: unit || "" };
+      if (/^(c\.\s*à|cuill[èe]re|cs|cc)/.test(scaledUnitNormalized)) {
+        return { quantity: Math.max(0.5, Math.round(scaled * 2) / 2), unit: scaledUnit };
       }
-      if (/^(g|gr|gramme)/.test(u)) {
+      if (/^(g|gr|gramme)/.test(scaledUnitNormalized)) {
         const rounded = scaled >= 100 ? Math.round(scaled / 5) * 5 : Math.round(scaled);
         if (rounded >= 1000) return { quantity: Math.round((rounded / 1000) * 100) / 100, unit: "kg" };
         return { quantity: Math.max(1, rounded), unit: "g" };
       }
-      if (/^(kg|kilogramme)/.test(u)) {
+      if (/^(kg|kilogramme)/.test(scaledUnitNormalized)) {
         const grams = scaled * 1000;
         if (grams < 1000) return { quantity: Math.max(10, Math.round(grams / 10) * 10), unit: "g" };
         return { quantity: Math.round((grams / 1000) * 20) / 20, unit: "kg" };
       }
-      if (/^(ml|millilitre)/.test(u)) {
+      if (/^(ml|millilitre)/.test(scaledUnitNormalized)) {
         const rounded = scaled >= 100 ? Math.round(scaled / 10) * 10 : Math.round(scaled / 5) * 5;
         if (rounded >= 1000) return { quantity: Math.round((rounded / 1000) * 100) / 100, unit: "L" };
         return { quantity: Math.max(5, rounded), unit: "ml" };
       }
-      if (/^(l|litre)/.test(u)) {
+      if (/^(l|litre)/.test(scaledUnitNormalized)) {
         const ml = scaled * 1000;
         if (ml < 1000) return { quantity: Math.max(50, Math.round(ml / 10) * 10), unit: "ml" };
         return { quantity: Math.round((ml / 1000) * 20) / 20, unit: "L" };
       }
-      return { quantity: Math.round(scaled * 10) / 10, unit: unit || "" };
+      return { quantity: Math.round(scaled * 10) / 10, unit: scaledUnit };
     }
 
     function normalizeUnitToBase(unit, qty) {
@@ -1477,7 +1510,7 @@
 
       const listToUse = matched.length ? matched : (stepIndex === 0 ? ingredients : []);
       return listToUse.map((ing) => {
-        const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio);
+        const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio, ing.name);
         return {
           name: ing.name,
           qtyText: `${formatQty(scaled.quantity)} ${scaled.unit || ""}`.trim()
@@ -2080,6 +2113,7 @@
       favoriteRecipeIds: Array.isArray(savedData?.favoriteRecipeIds) ? savedData.favoriteRecipeIds : [],
       recipeFavoritesOnly: false,
       recipeNutritionFilter: ["Sain", "Bon", "Correct", "Passable"],
+      recipePrepTimeFilter: RECIPE_PREP_TIME_FILTERS.map((filter) => filter.id),
       recipeCategoryFilter: "Toutes",
       recipeSearchFilter: "",
       recipeVisibleLimit: 50,
@@ -3364,7 +3398,7 @@
         const seenInMeal = new Set();
         (m.recipe.ingredients || []).forEach((ing) => {
           const canon = canonicalizeIngredientForShopping(ing.name, ing.quantity, ing.unit, ing.aisle);
-          const scaled = scaleIngredientQuantity(canon.quantity, canon.unit, ratio);
+          const scaled = scaleIngredientQuantity(canon.quantity, canon.unit, ratio, canon.name);
           const normKey = canon.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
           const isFirst = normKey && !seenInMeal.has(normKey);
           if (normKey) seenInMeal.add(normKey);
@@ -3950,12 +3984,13 @@
         const nutritionType = getNutritionRating(score)?.label || "";
         const matchNutrition = state.recipeNutritionFilter.includes(nutritionType)
           || (!nutritionType && state.recipeNutritionFilter.length === 4);
+        const matchPrepTime = state.recipePrepTimeFilter.includes(getRecipePrepTimeFilterId(r.prepTime));
         const matchSearch =
           !q ||
           r.title.toLowerCase().includes(q) ||
           (r.subtitle || "").toLowerCase().includes(q) ||
           (r.ingredients || []).some((i) => i.name.toLowerCase().includes(q));
-        return matchCat && matchNutrition && matchSearch;
+        return matchCat && matchNutrition && matchPrepTime && matchSearch;
       });
       const visibleLimit = Number(state.recipeVisibleLimit) || 50;
       const visibleRecipes = filtered.slice(0, visibleLimit);
@@ -3995,6 +4030,13 @@
                   const selected = state.recipeNutritionFilter.includes(type);
                   const category = NUTRITION_RATING_CATEGORIES.find((item) => item.label === type);
                   return `<button type="button" data-action="toggle-recipe-nutrition-filter" data-nutrition="${type}" aria-pressed="${selected}" class="h-8 px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition ${selected ? `${category.buttonClass} shadow-xs` : "bg-slate-100 text-slate-500 hover:bg-slate-200"}">${selected ? category.emoji : "⚪"} ${type}</button>`;
+                }).join("")}
+              </div>
+              <div role="group" aria-label="Filtrer par temps de préparation" class="order-4 basis-full sm:order-4 sm:basis-auto inline-flex h-10 sm:h-11 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-1.5 shadow-xs">
+                <span class="px-1 text-indigo-600">${renderIcon("timer", "h-4 w-4")}</span>
+                ${RECIPE_PREP_TIME_FILTERS.map((filter) => {
+                  const selected = state.recipePrepTimeFilter.includes(filter.id);
+                  return `<button type="button" data-action="toggle-recipe-prep-time-filter" data-prep-time="${filter.id}" aria-pressed="${selected}" class="h-8 px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition ${selected ? "bg-indigo-100 text-indigo-800 shadow-xs" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}">${filter.label}</button>`;
                 }).join("")}
               </div>
               <div class="relative order-2 basis-0 min-w-0 flex items-center flex-1 sm:order-3 sm:basis-auto sm:w-72 h-10 sm:h-11 rounded-xl border-2 border-indigo-300 bg-white shadow-xs focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-200 transition">
@@ -4638,7 +4680,7 @@
                   <h4 class="text-xs font-extrabold uppercase tracking-wider text-indigo-700 mb-2">Ingrédients (${detailGuests} pers.)</h4>
                   <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-sm">
                     ${(rec.ingredients || []).map((i) => {
-                      const scaled = scaleIngredientQuantity(i.quantity, i.unit, detailRatio);
+                      const scaled = scaleIngredientQuantity(i.quantity, i.unit, detailRatio, i.name);
                       return `<li class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-100"><span class="text-slate-700">${escapeHtml(i.name)}</span><span class="font-bold text-indigo-700 text-xs whitespace-nowrap">${escapeHtml(formatQty(scaled.quantity))} ${escapeHtml(scaled.unit || "")}</span></li>`;
                     }).join("")}
                   </ul>
@@ -5182,7 +5224,7 @@
                 <ul class="space-y-1.5 text-xs sm:text-sm">
                   ${(rec.ingredients || []).map((ing, idx) => {
                     const isChecked = checkedIng.includes(idx);
-                    const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio);
+                    const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio, ing.name);
                     return `
                       <li data-action="toggle-cook-ing" data-idx="${idx}" class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80 cursor-pointer ${isChecked ? "opacity-45 line-through" : ""}">
                         <span class="flex items-center gap-2 min-w-0">
@@ -6201,6 +6243,18 @@
           if (selected.has(type)) selected.delete(type);
           else selected.add(type);
           state.recipeNutritionFilter = Array.from(selected);
+          state.recipeVisibleLimit = 50;
+          render();
+        }
+        return;
+      }
+      if (action === "toggle-recipe-prep-time-filter") {
+        const filterId = target.dataset.prepTime;
+        if (RECIPE_PREP_TIME_FILTERS.some((filter) => filter.id === filterId)) {
+          const selected = new Set(state.recipePrepTimeFilter);
+          if (selected.has(filterId)) selected.delete(filterId);
+          else selected.add(filterId);
+          state.recipePrepTimeFilter = Array.from(selected);
           state.recipeVisibleLimit = 50;
           render();
         }
