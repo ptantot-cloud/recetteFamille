@@ -4014,7 +4014,7 @@
           <div class="glass-card rounded-2xl border border-indigo-100 ${isLandscape ? "p-2.5 flex-row" : "p-4 flex-col sm:flex-row"} shadow-sm flex sm:items-center justify-between gap-3">
             <div>
               <h2 class="font-extrabold text-base sm:text-lg text-slate-900">Carnet de recettes partagé</h2>
-              <p class="text-xs text-slate-500">${visibleRecipes.length} affichée(s) sur ${filtered.length} (${state.recipes.length} au total · ${favCount} favori(s)) · ${escapeHtml(state.householdCode)}</p>
+              <p id="recipe-search-results-count" class="text-xs text-slate-500">${visibleRecipes.length} affichée(s) sur ${filtered.length} (${state.recipes.length} au total · ${favCount} favori(s)) · ${escapeHtml(state.householdCode)}</p>
             </div>
             <div class="flex flex-wrap items-center gap-2 ${isLandscape ? "w-auto" : "w-full sm:w-auto"}">
               <button
@@ -4053,7 +4053,7 @@
               <div class="relative order-2 basis-0 min-w-0 flex items-center flex-1 sm:order-3 sm:basis-auto sm:w-72 h-10 sm:h-11 rounded-xl border-2 border-indigo-300 bg-white shadow-xs focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-200 transition">
                 <span class="pl-3.5 text-indigo-600 select-none pointer-events-none">${renderIcon("search")}</span>
                 <input id="recipe-library-search" type="text" value="${escapeHtml(state.recipeSearchFilter)}" placeholder="Rechercher un plat, un ingrédient..." class="w-full h-full bg-transparent px-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none" />
-                ${state.recipeSearchFilter ? `<button type="button" data-action="clear-recipe-search" title="Effacer la recherche" aria-label="Effacer la recherche" class="mr-1 inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition">${renderIcon("close")}</button>` : ""}
+                <button type="button" data-action="clear-recipe-search" title="Effacer la recherche" aria-label="Effacer la recherche" class="mr-1 inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition ${state.recipeSearchFilter ? "" : "hidden"}">${renderIcon("close")}</button>
               </div>
             </div>
           </div>
@@ -4075,6 +4075,7 @@
             }).join("")}
           </div>
 
+          <div id="recipe-search-results">
           ${filtered.length === 0 ? `
             <div class="rounded-2xl border border-dashed border-slate-300 bg-white/70 p-10 text-center space-y-2">
               <div class="text-2xl">${renderIcon(state.recipeFavoritesOnly ? "star" : "restaurant", "h-7 w-7")}</div>
@@ -4140,6 +4141,7 @@
               </div>
             ` : ""}
           `}
+          </div>
         </section>
       `;
     }
@@ -4551,7 +4553,7 @@
                   <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/90">
                     <div class="flex items-center gap-2">
                       <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800">${renderIcon("book", "mr-1 inline h-4 w-4")}Recettes</span>
-                      <span class="px-2 py-0.5 rounded-full bg-slate-700 text-white text-[10px] font-bold">${searchMatches.length}</span>
+                      <span id="pick-meal-search-results-count" class="px-2 py-0.5 rounded-full bg-slate-700 text-white text-[10px] font-bold">${searchMatches.length}</span>
                     </div>
                     <button
                       type="button"
@@ -4575,7 +4577,7 @@
                   <div class="relative flex items-center rounded-xl border-2 border-indigo-300 bg-white shadow-xs focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-200 transition">
                     <span class="pl-3.5 text-indigo-600 select-none pointer-events-none">${renderIcon("search")}</span>
                     <input id="pick-meal-search" type="text" value="${escapeHtml(search || "")}" placeholder="Rechercher une recette ou un ingrédient..." class="w-full h-11 bg-transparent px-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none" />
-                    ${search ? `<button type="button" data-action="clear-pick-meal-search" title="Effacer la recherche" aria-label="Effacer la recherche" class="mr-1 inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition">${renderIcon("close")}</button>` : ""}
+                    <button type="button" data-action="clear-pick-meal-search" title="Effacer la recherche" aria-label="Effacer la recherche" class="mr-1 inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition ${search ? "" : "hidden"}">${renderIcon("close")}</button>
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5 pb-1">
                     ${categories.map((cat) => {
@@ -4591,7 +4593,7 @@
                       `;
                     }).join("")}
                   </div>
-                  <div class="space-y-2">
+                  <div id="pick-meal-search-results" class="space-y-2">
                     ${searchMatches.length === 0 ? `
                       <div class="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center text-xs text-slate-500">Aucune recette ne correspond à ce filtre.</div>
                     ` : searchMatches.map((r) => `
@@ -5186,6 +5188,34 @@
       return "";
     }
 
+    function replaceSearchResultsRegion(markup, resultsId, countId, clearAction, query) {
+      const currentResults = document.getElementById(resultsId);
+      if (!currentResults) return false;
+      const template = document.createElement("template");
+      template.innerHTML = markup;
+      const nextResults = template.content.querySelector(`#${resultsId}`);
+      if (!nextResults) return false;
+      currentResults.replaceWith(nextResults);
+      const currentCount = document.getElementById(countId);
+      const nextCount = template.content.querySelector(`#${countId}`);
+      if (currentCount && nextCount) currentCount.textContent = nextCount.textContent;
+      const clearButton = document.querySelector(`[data-action="${clearAction}"]`);
+      if (clearButton) clearButton.classList.toggle("hidden", !query);
+      return true;
+    }
+
+    function refreshRecipeSearchResults() {
+      if (state.activeTab !== "recipes") return;
+      if (replaceSearchResultsRegion(renderRecipesView(), "recipe-search-results", "recipe-search-results-count", "clear-recipe-search", state.recipeSearchFilter)) {
+        setupRecipesInfiniteScroll();
+      }
+    }
+
+    function refreshPickMealSearchResults() {
+      if (state.modal?.type !== "pickMeal") return;
+      replaceSearchResultsRegion(renderModal(), "pick-meal-search-results", "pick-meal-search-results-count", "clear-pick-meal-search", state.modal.search || "");
+    }
+
     function renderCookOverlay() {
       if (!state.cookOverlay) return "";
       const { recipeId, guests, mode, activeStep, checkedIng, keepScreenAwake, wakeLockBadgeText } = state.cookOverlay;
@@ -5778,7 +5808,7 @@
       recipesScrollObserver = new IntersectionObserver((entries) => {
         if (entries.some((e) => e.isIntersecting)) {
           state.recipeVisibleLimit = (Number(state.recipeVisibleLimit) || 50) + 50;
-          render();
+          refreshRecipeSearchResults();
         }
       }, { rootMargin: "220px" });
       recipesScrollObserver.observe(sentinel);
@@ -6946,22 +6976,35 @@
       }
     });
 
+    document.addEventListener("compositionstart", (e) => {
+      if (["recipe-library-search", "pick-meal-search"].includes(e.target.id)) {
+        e.target.dataset.textComposition = "true";
+      }
+    });
+
+    document.addEventListener("compositionend", (e) => {
+      const target = e.target;
+      if (target.id === "recipe-library-search") {
+        state.recipeSearchFilter = target.value;
+        delete target.dataset.textComposition;
+        requestAnimationFrame(refreshRecipeSearchResults);
+      } else if (target.id === "pick-meal-search" && state.modal?.type === "pickMeal") {
+        state.modal.search = target.value;
+        delete target.dataset.textComposition;
+        requestAnimationFrame(refreshPickMealSearchResults);
+      }
+    });
+
     document.addEventListener("input", (e) => {
       if (e.target.id === "pin-gate-input") {
         state.pinDraft = e.target.value;
       } else if (e.target.id === "recipe-library-search") {
         state.recipeSearchFilter = e.target.value;
         state.recipeVisibleLimit = 50;
-        const pos = e.target.selectionStart;
-        render();
-        const el = document.getElementById("recipe-library-search");
-        if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+        if (!e.isComposing && e.target.dataset.textComposition !== "true") refreshRecipeSearchResults();
       } else if (e.target.id === "pick-meal-search" && state.modal?.type === "pickMeal") {
         state.modal.search = e.target.value;
-        const pos = e.target.selectionStart;
-        render();
-        const el = document.getElementById("pick-meal-search");
-        if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+        if (!e.isComposing && e.target.dataset.textComposition !== "true") refreshPickMealSearchResults();
       } else if (e.target.id === "sync-household-input" && state.modal?.type === "sync") {
         state.modal.householdDraft = e.target.value;
       } else if (e.target.id === "sync-household-pin-input" && state.modal?.type === "sync") {
