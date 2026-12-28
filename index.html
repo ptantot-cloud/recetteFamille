@@ -393,6 +393,7 @@
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900 flex flex-col" data-theme="popote" data-icon-style="rounded">
   <div id="app" class="flex-1 flex flex-col"></div>
+  <button id="dictation-toggle" type="button" data-action="toggle-dictation" aria-label="Démarrer la dictée" aria-pressed="false" title="Dicter dans le champ sélectionné" class="hidden fixed z-[70] h-9 w-9 rounded-full border border-indigo-300 bg-white text-indigo-700 shadow-lg flex items-center justify-center transition hover:bg-indigo-50"></button>
 
   <script>
     const photoAnalysisCache = new Map();
@@ -3529,6 +3530,8 @@
       "chevron-right": "chevron_right",
       "chevron-up": "keyboard_arrow_up",
       "chevron-down": "keyboard_arrow_down",
+      mic: "mic",
+      "mic-off": "mic_off",
       printer: "print",
       "calendar-check": "event_available",
       camera: "photo_camera",
@@ -3607,6 +3610,8 @@
       "chevron-right": "➡️",
       "chevron-up": "⬆️",
       "chevron-down": "⬇️",
+      mic: "🎙️",
+      "mic-off": "🔇",
       printer: "🖨️",
       "calendar-check": "🗓️",
       camera: "📷",
@@ -5697,6 +5702,180 @@
       return `<div class="no-print fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl ${bg} text-white text-xs sm:text-sm font-bold shadow-xl animate-fade max-w-[92vw] text-center">${escapeHtml(state.toast.message)}</div>`;
     }
 
+    let dictationTarget = null;
+    let dictationRecognition = null;
+    let dictationOriginalPaddingRight = "";
+    let dictationPrefix = "";
+    let dictationSuffix = "";
+    let dictationFinalText = "";
+    let dictationInterimText = "";
+    let dictationErrorMessage = "";
+
+    function isDictationInput(element) {
+      if (!(element instanceof HTMLElement) || element.disabled || element.readOnly) return false;
+      if (element instanceof HTMLTextAreaElement) return true;
+      if (!(element instanceof HTMLInputElement)) return false;
+      return ["text", "search", "url", "email", "tel"].includes((element.type || "text").toLowerCase());
+    }
+
+    function formatFrenchDictation(text, complete, appendSentenceEnd) {
+      let formatted = String(text || "")
+        .replace(/\bpoint d['’]interrogation\b/giu, "?")
+        .replace(/\bpoint d['’]exclamation\b/giu, "!")
+        .replace(/\bvirgule\b/giu, ",")
+        .replace(/\bpoint\b/giu, ".")
+        .replace(/\s+/g, " ")
+        .trim()
+        .replace(/\s+([,.;:!?])/g, "$1")
+        .replace(/([,;:!?])(?=\S)/g, "$1 ");
+      formatted = formatted.replace(/(^|[.!?]\s+)([\p{L}])/gu, (_, lead, letter) => `${lead}${letter.toLocaleUpperCase("fr-FR")}`);
+      if (complete && appendSentenceEnd && formatted && !/[.!?…]$/u.test(formatted)) formatted += ".";
+      return formatted;
+    }
+
+    function updateDictationButton() {
+      const button = document.getElementById("dictation-toggle");
+      if (!button || !dictationTarget?.isConnected) return;
+      const rect = dictationTarget.getBoundingClientRect();
+      const trailingAction = Array.from(dictationTarget.parentElement?.children || [])
+        .filter((child) => child !== dictationTarget && child instanceof HTMLButtonElement)
+        .map((child) => child.getBoundingClientRect())
+        .filter((actionRect) => actionRect.width > 0 && actionRect.left >= rect.right - 48 && actionRect.top < rect.bottom && actionRect.bottom > rect.top)
+        .sort((a, b) => a.left - b.left)[0];
+      const rightEdge = trailingAction ? trailingAction.left - 2 : rect.right - 2;
+      const left = Math.max(4, Math.min(window.innerWidth - 40, rightEdge - 36));
+      const top = dictationTarget instanceof HTMLTextAreaElement ? rect.top + 4 : rect.top + (rect.height - 34) / 2;
+      button.style.left = `${left}px`;
+      button.style.top = `${Math.max(4, Math.min(window.innerHeight - 38, top))}px`;
+    }
+
+    function showDictationControl(target) {
+      if (dictationTarget && dictationTarget !== target) dictationTarget.style.paddingRight = dictationOriginalPaddingRight;
+      dictationTarget = target;
+      dictationOriginalPaddingRight = target.style.paddingRight;
+      const currentPadding = Number.parseFloat(getComputedStyle(target).paddingRight) || 0;
+      target.style.paddingRight = `${Math.max(44, currentPadding)}px`;
+      const button = document.getElementById("dictation-toggle");
+      if (!button) return;
+      button.hidden = false;
+      button.className = "fixed z-[70] h-9 w-9 rounded-full border border-indigo-300 bg-white text-indigo-700 shadow-lg flex items-center justify-center transition hover:bg-indigo-50";
+      button.innerHTML = `${renderIcon("mic", "h-5 w-5")}<span class="sr-only">Démarrer la dictée</span>`;
+      updateDictationButton();
+    }
+
+    function hideDictationControl() {
+      if (dictationRecognition) {
+        dictationRecognition.stop();
+        return;
+      }
+      if (dictationTarget) dictationTarget.style.paddingRight = dictationOriginalPaddingRight;
+      dictationTarget = null;
+      const button = document.getElementById("dictation-toggle");
+      if (button) {
+        button.hidden = true;
+        button.className = "hidden fixed z-[70] h-9 w-9 rounded-full border border-indigo-300 bg-white text-indigo-700 shadow-lg items-center justify-center transition hover:bg-indigo-50";
+      }
+    }
+
+    function insertDictationText(text, complete) {
+      if (!dictationTarget?.isConnected) return;
+      const appendSentenceEnd = dictationTarget instanceof HTMLTextAreaElement;
+      const content = formatFrenchDictation(text, complete, appendSentenceEnd);
+      if (!content) return;
+      const separator = dictationPrefix && !/\s$/.test(dictationPrefix) ? " " : "";
+      const insertion = `${separator}${content}`;
+      dictationTarget.value = `${dictationPrefix}${insertion}${dictationSuffix}`;
+      const cursor = dictationPrefix.length + insertion.length;
+      try { dictationTarget.setSelectionRange(cursor, cursor); } catch {}
+    }
+
+    function toggleDictation() {
+      if (dictationRecognition) {
+        dictationRecognition.stop();
+        return;
+      }
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        showToast("La dictée vocale n’est pas disponible dans ce navigateur.");
+        return;
+      }
+      if (!dictationTarget?.isConnected) {
+        showToast("Sélectionnez d’abord un champ de texte à remplir.");
+        return;
+      }
+
+      const recognition = new SpeechRecognition();
+      dictationRecognition = recognition;
+      const start = dictationTarget.selectionStart ?? dictationTarget.value.length;
+      const end = dictationTarget.selectionEnd ?? start;
+      dictationPrefix = dictationTarget.value.slice(0, start);
+      dictationSuffix = dictationTarget.value.slice(end);
+      dictationFinalText = "";
+      dictationInterimText = "";
+      dictationErrorMessage = "";
+      recognition.lang = "fr-FR";
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+      recognition.onresult = (event) => {
+        let finalText = "";
+        let interimText = "";
+        for (let index = 0; index < event.results.length; index++) {
+          const result = event.results[index];
+          if (result.isFinal) finalText += result[0].transcript;
+          else interimText += result[0].transcript;
+        }
+        dictationFinalText = finalText;
+        dictationInterimText = interimText;
+        const currentText = `${finalText}${finalText && interimText && !/\s$/.test(finalText) ? " " : ""}${interimText}`;
+        insertDictationText(currentText, !interimText);
+      };
+      recognition.onerror = (event) => {
+        if (event.error !== "no-speech" && event.error !== "aborted") {
+          dictationErrorMessage = event.error === "not-allowed"
+            ? "Autorisez l’accès au microphone pour utiliser la dictée."
+            : "La dictée vocale a rencontré un problème. Réessayez.";
+        }
+      };
+      recognition.onend = () => {
+        const finalText = dictationFinalText || dictationInterimText;
+        if (finalText && dictationTarget?.isConnected) {
+          insertDictationText(finalText, true);
+          dictationTarget.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        dictationRecognition = null;
+        const button = document.getElementById("dictation-toggle");
+        if (button) {
+          button.setAttribute("aria-pressed", "false");
+          button.setAttribute("aria-label", "Démarrer la dictée");
+          button.title = "Dicter dans le champ sélectionné";
+          button.className = "fixed z-[70] h-9 w-9 rounded-full border border-indigo-300 bg-white text-indigo-700 shadow-lg flex items-center justify-center transition hover:bg-indigo-50";
+          button.innerHTML = `${renderIcon("mic", "h-5 w-5")}<span class="sr-only">Démarrer la dictée</span>`;
+        }
+        if (dictationTarget?.isConnected) updateDictationButton();
+        if (dictationErrorMessage) showToast(dictationErrorMessage);
+        setTimeout(() => {
+          if (dictationTarget && (!dictationTarget.isConnected || (document.activeElement !== dictationTarget && document.activeElement?.id !== "dictation-toggle"))) hideDictationControl();
+        }, 0);
+      };
+      recognition.onstart = () => {
+        const button = document.getElementById("dictation-toggle");
+        if (!button) return;
+        button.setAttribute("aria-pressed", "true");
+        button.setAttribute("aria-label", "Arrêter la dictée");
+        button.title = "Arrêter la dictée";
+        button.className = "fixed z-[70] h-9 w-9 rounded-full border border-rose-300 bg-rose-600 text-white shadow-lg flex items-center justify-center transition animate-pulse";
+        button.innerHTML = `${renderIcon("mic-off", "h-5 w-5")}<span class="sr-only">Arrêter la dictée</span>`;
+        updateDictationButton();
+      };
+      try {
+        recognition.start();
+      } catch {
+        dictationRecognition = null;
+        showToast("Impossible de démarrer la dictée. Vérifiez l’accès au microphone.");
+      }
+    }
+
     function renderAdminDeleteHouseholdConfirmation() {
       const code = state.confirmDeleteHousehold;
       if (!code) return "";
@@ -5917,10 +6096,31 @@
       cookFicheSwipeStart = null;
     });
 
+    document.addEventListener("focusin", (event) => {
+      if (isDictationInput(event.target)) showDictationControl(event.target);
+      else if (event.target.id !== "dictation-toggle" && dictationTarget) hideDictationControl();
+    });
+    document.addEventListener("focusout", (event) => {
+      if (event.target !== dictationTarget) return;
+      setTimeout(() => {
+        if (document.activeElement !== dictationTarget && document.activeElement?.id !== "dictation-toggle") hideDictationControl();
+      }, 0);
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (event.target.closest?.("#dictation-toggle")) event.preventDefault();
+    }, true);
+    window.addEventListener("scroll", updateDictationButton, true);
+    window.addEventListener("resize", updateDictationButton);
+
     document.addEventListener("click", async (e) => {
       const target = e.target.closest("[data-action]");
       if (!target) return;
       const action = target.dataset.action;
+
+      if (action === "toggle-dictation") {
+        toggleDictation();
+        return;
+      }
 
       if (action === "select-household-theme") {
         const themeId = normalizeHouseholdTheme(target.dataset.themeId);
