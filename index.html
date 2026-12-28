@@ -739,6 +739,13 @@
       const minutes = Number(prepTime) || 30;
       return RECIPE_PREP_TIME_FILTERS.find((filter) => minutes <= filter.maxMinutes)?.id || "over35";
     }
+    function toggleFilterSelection(selectedValues, allValues, value) {
+      const selected = new Set(selectedValues);
+      if (allValues.every((option) => selected.has(option))) return [value];
+      if (selected.has(value)) selected.delete(value);
+      else selected.add(value);
+      return Array.from(selected);
+    }
 
     function normalizeHouseholdServings(value) {
       const servings = Number(value);
@@ -3963,9 +3970,19 @@
 
     function renderRecipesView() {
       const favCount = (state.favoriteRecipeIds || []).filter((id) => state.recipes.some((r) => r.id === id)).length;
-      const scopeRecipes = state.recipeFavoritesOnly
+      const favoriteScopedRecipes = state.recipeFavoritesOnly
         ? state.recipes.filter((r) => isFavoriteRecipe(r.id))
         : state.recipes;
+      const matchesNutritionAndTime = (recipe) => {
+        const rating = getRecipeHealthRating(recipe);
+        const score = Number(rating?.score);
+        const nutritionType = getNutritionRating(score)?.label || "";
+        const matchNutrition = state.recipeNutritionFilter.includes(nutritionType)
+          || (!nutritionType && state.recipeNutritionFilter.length === NUTRITION_RATING_CATEGORIES.length);
+        const matchPrepTime = state.recipePrepTimeFilter.includes(getRecipePrepTimeFilterId(recipe.prepTime));
+        return matchNutrition && matchPrepTime;
+      };
+      const scopeRecipes = favoriteScopedRecipes.filter(matchesNutritionAndTime);
 
       const allCats = new Set(["Toutes"]);
       scopeRecipes.forEach((r) => getRecipeEffectiveCategories(r).forEach((c) => allCats.add(c)));
@@ -3984,18 +4001,12 @@
       const q = (state.recipeSearchFilter || "").trim().toLowerCase();
       const filtered = scopeRecipes.filter((r) => {
         const matchCat = activeCat === "Toutes" || getRecipeEffectiveCategories(r).includes(activeCat);
-        const rating = getRecipeHealthRating(r);
-        const score = Number(rating?.score);
-        const nutritionType = getNutritionRating(score)?.label || "";
-        const matchNutrition = state.recipeNutritionFilter.includes(nutritionType)
-          || (!nutritionType && state.recipeNutritionFilter.length === 4);
-        const matchPrepTime = state.recipePrepTimeFilter.includes(getRecipePrepTimeFilterId(r.prepTime));
         const matchSearch =
           !q ||
           r.title.toLowerCase().includes(q) ||
           (r.subtitle || "").toLowerCase().includes(q) ||
           (r.ingredients || []).some((i) => i.name.toLowerCase().includes(q));
-        return matchCat && matchNutrition && matchPrepTime && matchSearch;
+        return matchCat && matchSearch;
       });
       const visibleLimit = Number(state.recipeVisibleLimit) || 50;
       const visibleRecipes = filtered.slice(0, visibleLimit);
@@ -6439,10 +6450,11 @@
       if (action === "toggle-recipe-nutrition-filter") {
         const type = target.dataset.nutrition;
         if (["Sain", "Bon", "Correct", "Passable"].includes(type)) {
-          const selected = new Set(state.recipeNutritionFilter);
-          if (selected.has(type)) selected.delete(type);
-          else selected.add(type);
-          state.recipeNutritionFilter = Array.from(selected);
+          state.recipeNutritionFilter = toggleFilterSelection(
+            state.recipeNutritionFilter,
+            NUTRITION_RATING_CATEGORIES.map((category) => category.label),
+            type
+          );
           state.recipeVisibleLimit = 50;
           render();
         }
@@ -6451,10 +6463,11 @@
       if (action === "toggle-recipe-prep-time-filter") {
         const filterId = target.dataset.prepTime;
         if (RECIPE_PREP_TIME_FILTERS.some((filter) => filter.id === filterId)) {
-          const selected = new Set(state.recipePrepTimeFilter);
-          if (selected.has(filterId)) selected.delete(filterId);
-          else selected.add(filterId);
-          state.recipePrepTimeFilter = Array.from(selected);
+          state.recipePrepTimeFilter = toggleFilterSelection(
+            state.recipePrepTimeFilter,
+            RECIPE_PREP_TIME_FILTERS.map((filter) => filter.id),
+            filterId
+          );
           state.recipeVisibleLimit = 50;
           render();
         }
