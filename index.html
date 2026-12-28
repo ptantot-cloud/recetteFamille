@@ -3994,7 +3994,7 @@
                 ${["Sain", "Bon", "Correct", "Passable"].map((type) => {
                   const selected = state.recipeNutritionFilter.includes(type);
                   const category = NUTRITION_RATING_CATEGORIES.find((item) => item.label === type);
-                  return `<button type="button" data-action="toggle-recipe-nutrition-filter" data-nutrition="${type}" aria-pressed="${selected}" class="h-8 px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition ${selected ? `${category.buttonClass} shadow-xs` : "bg-slate-100 text-slate-500 hover:bg-slate-200"}">${category.emoji} ${type}</button>`;
+                  return `<button type="button" data-action="toggle-recipe-nutrition-filter" data-nutrition="${type}" aria-pressed="${selected}" class="h-8 px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition ${selected ? `${category.buttonClass} shadow-xs` : "bg-slate-100 text-slate-500 hover:bg-slate-200"}">${selected ? category.emoji : "⚪"} ${type}</button>`;
                 }).join("")}
               </div>
               <div class="relative order-2 basis-0 min-w-0 flex items-center flex-1 sm:order-3 sm:basis-auto sm:w-72 h-10 sm:h-11 rounded-xl border-2 border-indigo-300 bg-white shadow-xs focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-200 transition">
