@@ -2358,6 +2358,8 @@
       wakeLockStatus: "inactive",
       adminHouseholds: [],
       statsPeriod: "all",
+      statsSelectedDay: toIsoDate(new Date()),
+      statsCalendarMonth: toIsoDate(new Date()).slice(0, 7),
       statsHouseholdFilter: "ALL",
       statsViewMode: "overview",
       statsDetailTab: "planning",
@@ -2365,6 +2367,8 @@
         sessions: 0,
         tabViews: { planning: 0, recipes: 0, shopping: 0 },
         recipeViews: 0,
+        recipePrints: 0,
+        nutritionDetailsViews: 0,
         cookStarts: 0,
         storeModeOpens: 0,
         shoppingGenerations: 0,
@@ -2821,6 +2825,8 @@
         sessions: 0,
         tabViews: { planning: 0, recipes: 0, shopping: 0 },
         recipeViews: 0,
+        recipePrints: 0,
+        nutritionDetailsViews: 0,
         cookStarts: 0,
         storeModeOpens: 0,
         shoppingGenerations: 0,
@@ -2845,6 +2851,8 @@
         sessions: 0,
         tabViews: { planning: 0, recipes: 0, shopping: 0 },
         recipeViews: 0,
+        recipePrints: 0,
+        nutritionDetailsViews: 0,
         cookStarts: 0,
         storeModeOpens: 0,
         shoppingGenerations: 0,
@@ -2869,6 +2877,8 @@
         shopping: Number(raw.tabViews?.shopping) || 0
       };
       base.recipeViews = Number(raw.recipeViews) || 0;
+      base.recipePrints = Number(raw.recipePrints) || 0;
+      base.nutritionDetailsViews = Number(raw.nutritionDetailsViews) || 0;
       base.cookStarts = Number(raw.cookStarts) || 0;
       base.storeModeOpens = Number(raw.storeModeOpens) || 0;
       base.shoppingGenerations = Number(raw.shoppingGenerations) || 0;
@@ -2895,6 +2905,8 @@
             shopping: Number(v.tabViews?.shopping) || 0
           };
           b.recipeViews = Number(v.recipeViews) || 0;
+          b.recipePrints = Number(v.recipePrints) || 0;
+          b.nutritionDetailsViews = Number(v.nutritionDetailsViews) || 0;
           b.cookStarts = Number(v.cookStarts) || 0;
           b.storeModeOpens = Number(v.storeModeOpens) || 0;
           b.shoppingGenerations = Number(v.shoppingGenerations) || 0;
@@ -2944,6 +2956,10 @@
         const t = ["planning", "recipes", "shopping"].includes(tabName) ? tabName : "planning";
         bucket.tabViews[t] = (Number(bucket.tabViews[t]) || 0) + 1;
       } else if (eventName === "recipe_view") bucket.recipeViews += 1;
+      else if (eventName === "recipe_print") {
+        bucket.recipePrints += 1;
+        bucket.pdfExports += 1;
+      } else if (eventName === "nutrition_detail_view") bucket.nutritionDetailsViews += 1;
       else if (eventName === "cook_start") bucket.cookStarts += 1;
       else if (eventName === "store_open") bucket.storeModeOpens += 1;
       else if (eventName === "shopping_generate") bucket.shoppingGenerations += 1;
@@ -3074,7 +3090,7 @@
       }, 1200);
     }
 
-    function getFilteredStatsForHousehold(rawStats, period = "all") {
+    function getFilteredStatsForHousehold(rawStats, period = "all", selectedDay = toIsoDate(new Date())) {
       const s = normalizeUsageStats(rawStats);
       if (period === "all") return s;
 
@@ -3082,7 +3098,10 @@
       const { dayKey } = getPeriodKeysForDate(now);
       let sourceMap;
       let sourceEntries;
-      if (period === "today") {
+      if (period === "day") {
+        sourceMap = s.byHour;
+        sourceEntries = Object.entries(sourceMap).filter(([key]) => key.startsWith(`${selectedDay}T`));
+      } else if (period === "today") {
         sourceMap = s.byHour;
         sourceEntries = Object.entries(sourceMap).filter(([key]) => key.startsWith(`${dayKey}T`));
       } else if (period === "7d") {
@@ -3116,6 +3135,8 @@
         out.tabViews.recipes += b.tabViews?.recipes || 0;
         out.tabViews.shopping += b.tabViews?.shopping || 0;
         out.recipeViews += b.recipeViews || 0;
+        out.recipePrints += b.recipePrints || 0;
+        out.nutritionDetailsViews += b.nutritionDetailsViews || 0;
         out.cookStarts += b.cookStarts || 0;
         out.storeModeOpens += b.storeModeOpens || 0;
         out.shoppingGenerations += b.shoppingGenerations || 0;
@@ -3135,16 +3156,18 @@
       return out;
     }
 
-    function aggregateTimelineSeries(householdsList, granularity = "month", householdFilter = "ALL", statsPeriod = "all") {
+    function aggregateTimelineSeries(householdsList, granularity = "month", householdFilter = "ALL", statsPeriod = "all", selectedDay = toIsoDate(new Date())) {
       const targetList = householdFilter === "ALL"
         ? householdsList
         : householdsList.filter((h) => h.code === householdFilter);
       const now = new Date();
-      const { dayKey, weekKey, monthKey } = getPeriodKeysForDate(now);
+      const { weekKey, monthKey } = getPeriodKeysForDate(now);
+      const dayKey = statsPeriod === "day" ? selectedDay : toIsoDate(now);
       let sourceKeys = null;
       let cutoffDay = null;
-      if (statsPeriod === "today") {
-        sourceKeys = new Set(Array.from({ length: now.getHours() + 1 }, (_, hour) => `${dayKey}T${String(hour).padStart(2, "0")}`));
+      if (statsPeriod === "today" || statsPeriod === "day") {
+        const hourCount = statsPeriod === "day" ? 24 : now.getHours() + 1;
+        sourceKeys = new Set(Array.from({ length: hourCount }, (_, hour) => `${dayKey}T${String(hour).padStart(2, "0")}`));
       } else if (statsPeriod === "7d") {
         const cutoff = new Date(now);
         cutoff.setHours(0, 0, 0, 0);
@@ -3196,7 +3219,7 @@
         key, sessions: 0, cookStarts: 0, storeModeOpens: 0, recipeViews: 0, totalEvents: 0
       });
       let expectedKeys = [];
-      if (statsPeriod === "today") {
+      if (statsPeriod === "today" || statsPeriod === "day") {
         expectedKeys = Array.from({ length: 6 }, (_, block) => `${dayKey}T${String(block * 4).padStart(2, "0")}`);
       } else if (statsPeriod === "7d") {
         const start = new Date(now);
@@ -3237,48 +3260,6 @@
           }
           return { ...row, label };
         });
-    }
-
-    function exportAdminStatsCsv(householdsList, period) {
-      const rows = [
-        ["Foyer", "Periode", "Sessions", "Vues Planning", "Vues Recettes", "Vues Courses", "Fiches ouvertes", "Mode Cuisine", "Mode Magasin", "Listes generees", "Remplissages auto", "Repas ajoutés", "Repas retirés", "Relances", "Repas libres", "Exports PDF", "Total actions", "Repas au planning", "Favoris", "Derniere activite"]
-      ];
-      householdsList.forEach((h) => {
-        const s = getFilteredStatsForHousehold(h.rawUsageStats, period);
-        rows.push([
-          h.code,
-          period,
-          s.sessions,
-          s.tabViews.planning,
-          s.tabViews.recipes,
-          s.tabViews.shopping,
-          s.recipeViews,
-          s.cookStarts,
-          s.storeModeOpens,
-          s.shoppingGenerations,
-          s.autofillRuns,
-          s.plannedMeals,
-          s.mealRemovals,
-          s.rerollRuns,
-          s.freeMealsAdded,
-          s.pdfExports,
-          s.totalEvents,
-          h.plansCount,
-          h.favCount,
-          h.updatedAt || ""
-        ]);
-      });
-      const csv = rows.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
-      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `popote-stats-${period}-${toIsoDate(new Date())}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showToast("Export CSV des statistiques téléchargé !");
     }
 
     async function fetchAdminHouseholds() {
@@ -5298,12 +5279,15 @@
         const statsPeriod = state.statsPeriod || "all";
         const statsHouseholdFilter = state.statsHouseholdFilter || "ALL";
         const statsPeriodLabels = {
+          day: "Jour précis",
           today: "Aujourd'hui",
           "7d": "7 jours",
           month: "1 mois",
           "6m": "6 mois",
           all: "Tout"
         };
+        const statsSelectedDay = state.statsSelectedDay || toIsoDate(new Date());
+        const statsCalendarMonth = state.statsCalendarMonth || statsSelectedDay.slice(0, 7);
         const statsHouseholds = isAdmin ? state.adminHouseholds : [{
           code: state.householdCode,
           updatedAt: state.usageStats.lastSeenAt,
@@ -5314,7 +5298,7 @@
         const effectiveHouseholdFilter = isAdmin ? statsHouseholdFilter : state.householdCode;
         const statsRows = statsHouseholds.map((h) => ({
           ...h,
-          filtered: getFilteredStatsForHousehold(h.rawUsageStats, statsPeriod)
+          filtered: getFilteredStatsForHousehold(h.rawUsageStats, statsPeriod, statsSelectedDay)
         }));
         const filteredRowsForCards = effectiveHouseholdFilter === "ALL"
           ? statsRows
@@ -5327,6 +5311,8 @@
           acc.recipes += u.tabViews?.recipes || 0;
           acc.shopping += u.tabViews?.shopping || 0;
           acc.recipeViews += u.recipeViews || 0;
+          acc.recipePrints += u.recipePrints || 0;
+          acc.nutritionDetailsViews += u.nutritionDetailsViews || 0;
           acc.cookStarts += u.cookStarts || 0;
           acc.storeModeOpens += u.storeModeOpens || 0;
           acc.shoppingGenerations += u.shoppingGenerations || 0;
@@ -5342,7 +5328,7 @@
           return acc;
         }, {
           sessions: 0, planning: 0, recipes: 0, shopping: 0,
-          recipeViews: 0, cookStarts: 0, storeModeOpens: 0,
+          recipeViews: 0, recipePrints: 0, nutritionDetailsViews: 0, cookStarts: 0, storeModeOpens: 0,
           shoppingGenerations: 0, autofillRuns: 0, plannedMeals: 0, mealRemovals: 0, rerollRuns: 0,
           freeMealsAdded: 0, pdfExports: 0, totalEvents: 0,
           plansCount: 0, favCount: 0
@@ -5353,10 +5339,10 @@
         const pctRecipes = totalTabViews ? Math.round((globalTotals.recipes / totalTabViews) * 100) : 0;
         const pctShopping = totalTabViews ? Math.max(0, 100 - pctPlanning - pctRecipes) : 0;
 
-        const seriesGranularity = statsPeriod === "today" ? "hour"
+        const seriesGranularity = statsPeriod === "today" || statsPeriod === "day" ? "hour"
           : statsPeriod === "7d" ? "day"
             : statsPeriod === "month" ? "week" : "month";
-        const timelineSeries = aggregateTimelineSeries(statsHouseholds, seriesGranularity, effectiveHouseholdFilter, statsPeriod);
+        const timelineSeries = aggregateTimelineSeries(statsHouseholds, seriesGranularity, effectiveHouseholdFilter, statsPeriod, statsSelectedDay);
         const maxTimelineVal = Math.max(1, ...timelineSeries.map((pt) => pt.totalEvents || 0));
         const hasTimelineActivity = timelineSeries.some((pt) => (pt.totalEvents || 0) > 0);
 
@@ -5364,6 +5350,25 @@
 
         const statsViewMode = state.statsViewMode || "overview";
         const statsDetailTab = state.statsDetailTab || "planning";
+        const statsCalendarDate = new Date(`${statsCalendarMonth}-01T12:00:00`);
+        const statsCalendarYear = statsCalendarDate.getFullYear();
+        const statsCalendarMonthIndex = statsCalendarDate.getMonth();
+        const statsCalendarOffset = (statsCalendarDate.getDay() + 6) % 7;
+        const statsCalendarDayCount = new Date(statsCalendarYear, statsCalendarMonthIndex + 1, 0).getDate();
+        const statsCalendarActivity = {};
+        (effectiveHouseholdFilter === "ALL" ? statsHouseholds : statsHouseholds.filter((h) => h.code === effectiveHouseholdFilter))
+          .forEach((household) => Object.entries(normalizeUsageStats(household.rawUsageStats).byDay).forEach(([day, bucket]) => {
+            statsCalendarActivity[day] = (statsCalendarActivity[day] || 0) + (bucket.totalEvents || 0) + (bucket.sessions || 0);
+          }));
+        const statsCalendarCells = [
+          ...Array.from({ length: statsCalendarOffset }, () => null),
+          ...Array.from({ length: statsCalendarDayCount }, (_, index) => {
+            const date = new Date(statsCalendarYear, statsCalendarMonthIndex, index + 1, 12);
+            return { iso: toIsoDate(date), day: index + 1 };
+          })
+        ];
+        const currentCalendarMonth = toIsoDate(new Date()).slice(0, 7);
+        const statsCalendarMonthLabel = statsCalendarDate.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
 
         const moduleStatsConfig = [
           {
@@ -5387,10 +5392,12 @@
             label: "Recettes",
             icon: "book",
             color: "violet",
-            total: globalTotals.recipes + globalTotals.recipeViews + globalTotals.cookStarts,
+            total: globalTotals.recipes + globalTotals.recipeViews + globalTotals.recipePrints + globalTotals.nutritionDetailsViews + globalTotals.cookStarts,
             metrics: [
               { label: "Vues catalogue", val: globalTotals.recipes },
               { label: "Fiches ouvertes", val: globalTotals.recipeViews },
+              { label: "Recettes imprimées", val: globalTotals.recipePrints },
+              { label: "Détails nutrition consultés", val: globalTotals.nutritionDetailsViews },
               { label: "Mode cuisine", val: globalTotals.cookStarts },
               { label: "Recettes favorites", val: globalTotals.favCount }
             ]
@@ -5566,14 +5573,38 @@
                         <div class="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
                           <button type="button" data-action="stats-set-view" data-view="overview" aria-pressed="${statsViewMode === "overview"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "overview" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Synthèse</button>
                           <button type="button" data-action="stats-set-view" data-view="details" aria-pressed="${statsViewMode === "details"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "details" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Détails</button>
+                          ${isAdmin ? `<button type="button" data-action="stats-set-view" data-view="compare" aria-pressed="${statsViewMode === "compare"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "compare" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Comparatifs</button>` : ""}
                         </div>
                         <div class="ml-auto flex items-center gap-1">
                           ${isAdmin ? `<button type="button" data-action="admin-refresh-households" title="Actualiser" aria-label="Actualiser les foyers" ${state.adminLoading ? "disabled" : ""} class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-indigo-300 hover:text-indigo-700 disabled:cursor-wait disabled:opacity-50">${renderIcon("rotate", state.adminLoading ? "h-4 w-4 animate-spin" : "h-4 w-4")}</button>` : ""}
-                          <button type="button" data-action="stats-export-csv" title="Exporter en CSV" aria-label="Exporter les statistiques en CSV" class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-[11px] font-bold text-white shadow-sm transition hover:bg-emerald-700">${renderIcon("download", "h-3.5 w-3.5")}CSV</button>
                           ${isAdmin ? `<button type="button" data-action="admin-reset-usage-stats" title="Réinitialiser toutes les statistiques" aria-label="Réinitialiser toutes les statistiques" ${state.adminLoading ? "disabled" : ""} class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 text-rose-600 transition hover:bg-rose-50 disabled:opacity-50">${renderIcon("trash")}</button>` : ""}
                         </div>
                       </div>
                     </div>
+
+                    ${statsPeriod === "day" ? `
+                      <section class="rounded-2xl border border-slate-200 bg-white p-3.5">
+                        <div class="mb-3 flex items-center justify-between gap-2">
+                          <button type="button" data-action="stats-calendar-month" data-delta="-1" aria-label="Mois précédent" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">${renderIcon("chevron-left", "h-4 w-4")}</button>
+                          <h4 class="text-sm font-extrabold capitalize text-slate-800">${escapeHtml(statsCalendarMonthLabel)}</h4>
+                          <button type="button" data-action="stats-calendar-month" data-delta="1" aria-label="Mois suivant" ${statsCalendarMonth >= currentCalendarMonth ? "disabled" : ""} class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">${renderIcon("chevron-right", "h-4 w-4")}</button>
+                        </div>
+                        <div class="grid grid-cols-7 gap-1 text-center">
+                          ${["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."].map((day) => `<span class="py-1 text-[10px] font-bold uppercase text-slate-400">${day}</span>`).join("")}
+                          ${statsCalendarCells.map((cell) => {
+                            if (!cell) return `<span></span>`;
+                            const hasActivity = (statsCalendarActivity[cell.iso] || 0) > 0;
+                            const isSelected = statsSelectedDay === cell.iso;
+                            const isFuture = cell.iso > toIsoDate(new Date());
+                            return `<button type="button" data-action="stats-select-day" data-date="${cell.iso}" aria-pressed="${isSelected}" aria-label="${cell.day} ${statsCalendarMonthLabel}${hasActivity ? `, ${statsCalendarActivity[cell.iso]} actions` : ""}" ${isFuture ? "disabled" : ""} class="relative mx-auto flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-35 ${isSelected ? "bg-indigo-600 text-white shadow-sm" : hasActivity ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200" : "text-slate-600 hover:bg-slate-100"}">${cell.day}${hasActivity && !isSelected ? `<span class="absolute bottom-1 h-1 w-1 rounded-full bg-emerald-600"></span>` : ""}</button>`;
+                          }).join("")}
+                        </div>
+                        <div class="mt-2 flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-500">
+                          <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-emerald-200"></span>Jours avec activité</span>
+                          <span class="text-indigo-700">${new Date(`${statsSelectedDay}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
+                        </div>
+                      </section>
+                    ` : ""}
 
                     ${state.adminError && isAdmin ? `<div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">${escapeHtml(state.adminError)}</div>` : ""}
                     ${state.adminLoading ? `
@@ -5700,6 +5731,37 @@
                           `;
                         }).join("") || `<div class="py-5 text-center text-xs text-slate-400">Aucune activité sur cette période.</div>`}
                       </div>
+                    ` : statsViewMode === "compare" && isAdmin ? `
+                      <section class="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5">
+                        <div>
+                          <h4 class="text-sm font-extrabold text-slate-900">Comparatif des foyers</h4>
+                          <p class="mt-1 text-[11px] text-slate-500">Indicateurs pour ${statsPeriodLabels[statsPeriod].toLowerCase()} · sélectionnez un foyer pour filtrer les autres vues.</p>
+                        </div>
+                        ${statsRows.length ? `<div class="grid gap-2 sm:grid-cols-2">
+                          ${statsRows.map((h) => {
+                            const u = h.filtered || {};
+                            const isSelected = effectiveHouseholdFilter === h.code;
+                            const comparisonMetrics = [
+                              ["Sessions", u.sessions || 0],
+                              ["Actions", u.totalEvents || 0],
+                              ["Fiches ouvertes", u.recipeViews || 0],
+                              ["Impressions", u.recipePrints || 0],
+                              ["Détails nutrition", u.nutritionDetailsViews || 0],
+                              ["Mode cuisine", u.cookStarts || 0],
+                              ["Mode magasin", u.storeModeOpens || 0]
+                            ];
+                            return `<button type="button" data-action="stats-pick-household" data-code="${escapeHtml(h.code)}" aria-pressed="${isSelected}" class="rounded-2xl border p-3 text-left transition ${isSelected ? "border-indigo-300 bg-indigo-50/70 ring-1 ring-indigo-200" : "border-slate-200 bg-slate-50/50 hover:border-indigo-300 hover:bg-white"}">
+                              <span class="flex items-center justify-between gap-2">
+                                <span class="truncate text-xs font-extrabold text-slate-900">${escapeHtml(h.code)}</span>
+                                ${h.code === ADMIN_HOUSEHOLD_CODE ? `<span class="shrink-0 rounded bg-indigo-600 px-1.5 py-0.5 text-[9px] font-bold text-white">ADMIN</span>` : ""}
+                              </span>
+                              <span class="mt-2 grid grid-cols-2 gap-1.5">
+                                ${comparisonMetrics.map(([label, value]) => `<span class="rounded-lg bg-white px-2 py-1.5"><span class="block text-[9px] font-semibold text-slate-500">${label}</span><span class="text-sm font-extrabold text-slate-800">${value}</span></span>`).join("")}
+                              </span>
+                            </button>`;
+                          }).join("")}
+                        </div>` : `<div class="py-6 text-center text-xs text-slate-400">Aucun foyer à comparer.</div>`}
+                      </section>
                     ` : `
                       <div class="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200 bg-slate-100 p-1.5">
                         ${moduleStatsConfig.map((m) => `
@@ -5725,38 +5787,6 @@
                         </div>
                       </section>
 
-                      <section class="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5">
-                        <div class="flex items-center justify-between">
-                          <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">${isAdmin ? `Comparatif par foyer (${statsRows.length})` : "Activité de votre foyer"}</h4>
-                          ${isAdmin ? `<span class="text-[10px] text-slate-400">Sélectionnez un foyer pour filtrer</span>` : ""}
-                        </div>
-                        <div class="space-y-2 max-h-60 overflow-y-auto pr-1">
-                          ${statsRows.map((h) => {
-                            const u = h.filtered || {};
-                            const isSelected = effectiveHouseholdFilter === h.code;
-                            const lastStr = h.updatedAt ? new Date(h.updatedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
-                            const activityPct = Math.round((Math.max(0, u.totalEvents || 0) / Math.max(1, ...statsRows.map((r) => r.filtered?.totalEvents || 0))) * 100);
-                            return `
-                              <button type="button" data-action="stats-pick-household" data-code="${escapeHtml(h.code)}" aria-pressed="${isSelected}" ${isAdmin ? "" : "disabled"} class="w-full rounded-2xl border p-3 text-left transition disabled:cursor-default ${isSelected ? "border-indigo-300 bg-indigo-50/70 ring-1 ring-indigo-200" : "border-slate-200 bg-slate-50/50 hover:border-indigo-300 hover:bg-white"}">
-                                <div class="flex flex-wrap items-center justify-between gap-2">
-                                  <div class="flex items-center gap-2">
-                                    <span class="font-extrabold text-xs text-slate-900">${escapeHtml(h.code)}</span>
-                                    ${h.code === ADMIN_HOUSEHOLD_CODE ? `<span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[9px] font-bold">ADMIN</span>` : ""}
-                                  </div>
-                                  <span class="text-[10px] text-slate-500">Dernière activité : ${lastStr}</span>
-                                </div>
-                                <span class="mt-2 block h-1.5 overflow-hidden rounded-full bg-slate-200"><span class="block h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style="width:${activityPct}%"></span></span>
-                                <div class="flex flex-wrap gap-1.5 text-[10px] font-bold">
-                                  <span class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700">${u.sessions || 0} sess.</span>
-                                  <span class="px-2 py-0.5 rounded-lg bg-violet-50 text-violet-700">${u.totalEvents || 0} act.</span>
-                                  <span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700">${u.cookStarts || 0} cuis.</span>
-                                  <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700">${u.storeModeOpens || 0} mag.</span>
-                                </div>
-                              </button>
-                            `;
-                          }).join("")}
-                        </div>
-                      </section>
                     `}
                   </div>
                 ` : `
@@ -7105,6 +7135,7 @@
         render(); return;
       }
       if (action === "toggle-nutrition-details" && state.modal?.type === "detail") {
+        if (!state.modal.showNutrition) trackUsageEvent("nutrition_detail_view");
         state.modal.showNutrition = !state.modal.showNutrition;
         render(); return;
       }
@@ -7115,7 +7146,10 @@
       }
       if (action === "download-recipe-pdf") {
         const rec = state.recipes.find((r) => r.id === target.dataset.id);
-        if (rec) { trackUsageEvent("pdf_export"); generateRecipePdf(rec); }
+        if (rec) {
+          trackUsageEvent("recipe_print");
+          generateRecipePdf(rec);
+        }
         return;
       }
       if (action === "toggle-edit-recipe" && state.modal?.type === "detail") {
@@ -7715,7 +7749,9 @@
         await adminDeleteHousehold(target.dataset.code); return;
       }
       if (action === "stats-set-view") {
-        state.statsViewMode = target.dataset.view || "overview"; render(); return;
+        const view = target.dataset.view || "overview";
+        if (view === "compare" && !canManageRecipes()) return;
+        state.statsViewMode = view; render(); return;
       }
       if (action === "stats-set-detail-tab") {
         state.statsDetailTab = target.dataset.detailTab || "planning"; render(); return;
@@ -7726,19 +7762,18 @@
         state.statsHouseholdFilter = state.statsHouseholdFilter === c ? "ALL" : c;
         render(); return;
       }
-      if (action === "stats-export-csv") {
-        let exportRows = canManageRecipes() ? state.adminHouseholds : [{
-          code: state.householdCode,
-          rawUsageStats: state.usageStats,
-          plansCount: 0,
-          favCount: 0,
-          updatedAt: state.usageStats.lastSeenAt
-        }];
-        if (canManageRecipes() && state.statsHouseholdFilter !== "ALL") {
-          exportRows = exportRows.filter((household) => household.code === state.statsHouseholdFilter);
-        }
-        exportAdminStatsCsv(exportRows, state.statsPeriod || "all");
-        return;
+      if (action === "stats-select-day") {
+        state.statsSelectedDay = target.dataset.date;
+        state.statsCalendarMonth = target.dataset.date.slice(0, 7);
+        render(); return;
+      }
+      if (action === "stats-calendar-month") {
+        const [year, month] = (state.statsCalendarMonth || state.statsSelectedDay.slice(0, 7)).split("-").map(Number);
+        const delta = Number(target.dataset.delta) || 0;
+        const nextMonth = toIsoDate(new Date(year, month - 1 + delta, 1, 12)).slice(0, 7);
+        const currentMonth = toIsoDate(new Date()).slice(0, 7);
+        if (delta < 0 || nextMonth <= currentMonth) state.statsCalendarMonth = nextMonth;
+        render(); return;
       }
     });
 
@@ -7798,6 +7833,7 @@
         render();
       } else if (e.target.id === "stats-period-filter") {
         state.statsPeriod = e.target.value;
+        if (e.target.value === "day") state.statsCalendarMonth = state.statsSelectedDay.slice(0, 7);
         render();
       } else if (e.target.id === "stats-household-filter") {
         state.statsHouseholdFilter = e.target.value; render();
