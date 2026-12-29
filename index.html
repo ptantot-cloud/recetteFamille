@@ -3040,16 +3040,35 @@
       return out;
     }
 
-    function aggregateTimelineSeries(householdsList, period = "week", householdFilter = "ALL") {
+    function aggregateTimelineSeries(householdsList, period = "week", householdFilter = "ALL", statsPeriod = "all") {
       const targetList = householdFilter === "ALL"
         ? householdsList
         : householdsList.filter((h) => h.code === householdFilter);
+
+      const now = new Date();
+      const { dayKey, weekKey, monthKey } = getPeriodKeysForDate(now);
+      const periodKeys = new Set();
+      if (statsPeriod === "day") periodKeys.add(dayKey);
+      else if (statsPeriod === "week") periodKeys.add(weekKey);
+      else if (statsPeriod === "month") periodKeys.add(monthKey);
+      else if (statsPeriod === "7d" || statsPeriod === "30d") {
+        const cutoff = new Date(now);
+        cutoff.setHours(0, 0, 0, 0);
+        cutoff.setDate(cutoff.getDate() - (statsPeriod === "7d" ? 6 : 29));
+        const cutoffIso = toIsoDate(cutoff);
+        targetList.forEach((h) => {
+          Object.keys(normalizeUsageStats(h.rawUsageStats).byDay || {}).forEach((key) => {
+            if (key >= cutoffIso) periodKeys.add(key);
+          });
+        });
+      }
 
       const bucketMap = {};
       targetList.forEach((h) => {
         const stats = normalizeUsageStats(h.rawUsageStats);
         const source = period === "month" ? stats.byMonth : period === "day" ? stats.byDay : stats.byWeek;
         Object.entries(source || {}).forEach(([key, b]) => {
+          if (periodKeys.size > 0 && !periodKeys.has(key)) return;
           if (!bucketMap[key]) {
             bucketMap[key] = { key, sessions: 0, cookStarts: 0, storeModeOpens: 0, recipeViews: 0, totalEvents: 0 };
           }
@@ -5121,7 +5140,7 @@
         const pctShopping = Math.max(0, 100 - pctPlanning - pctRecipes);
 
         const seriesGranularity = (statsPeriod === "month") ? "month" : (statsPeriod === "day" || statsPeriod === "7d" || statsPeriod === "30d") ? "day" : "week";
-        const timelineSeries = aggregateTimelineSeries(state.adminHouseholds, seriesGranularity, statsHouseholdFilter);
+        const timelineSeries = aggregateTimelineSeries(state.adminHouseholds, seriesGranularity, statsHouseholdFilter, statsPeriod);
         const maxTimelineVal = Math.max(1, ...timelineSeries.map((pt) => pt.totalEvents || 0));
 
         const topHousehold = [...statsRows].sort((a, b) => (b.filtered?.totalEvents || 0) - (a.filtered?.totalEvents || 0))[0] || null;
@@ -5333,26 +5352,59 @@
                     ${state.adminLoading ? `
                       <div class="p-8 text-center text-xs text-slate-500 font-semibold">Chargement des statistiques...</div>
                     ` : statsViewMode === "overview" ? `
+                      <section class="relative overflow-hidden rounded-3xl bg-slate-950 p-4 text-white sm:p-5">
+                        <div class="absolute -right-16 -top-20 h-48 w-48 rounded-full bg-indigo-500/25 blur-2xl"></div>
+                        <div class="relative flex flex-wrap items-end justify-between gap-4">
+                          <div>
+                            <div class="text-[10px] font-extrabold uppercase tracking-[0.18em] text-indigo-300">Vue d'ensemble</div>
+                            <div class="mt-1 text-3xl font-black tracking-tight">${globalTotals.totalEvents}</div>
+                            <div class="mt-1 text-xs text-slate-300">actions enregistrées sur <strong class="text-white">${statsPeriodLabels[statsPeriod].toLower ? statsPeriodLabels[statsPeriod].toLowerCase() : statsPeriodLabels[statsPeriod]}</strong></div>
+                          </div>
+                          <div class="grid grid-cols-2 gap-2 sm:flex">
+                            <div class="min-w-24 rounded-2xl border border-white/10 bg-white/[0.07] px-3 py-2.5">
+                              <div class="text-[10px] font-bold text-slate-400">Sessions</div>
+                              <div class="mt-0.5 text-xl font-extrabold">${globalTotals.sessions}</div>
+                            </div>
+                            <div class="min-w-24 rounded-2xl border border-white/10 bg-white/[0.07] px-3 py-2.5">
+                              <div class="text-[10px] font-bold text-slate-400">Foyers actifs</div>
+                              <div class="mt-0.5 text-xl font-extrabold">${activeHouseholdsCount}<span class="text-xs text-slate-400">/${state.adminHouseholds.length}</span></div>
+                            </div>
+                          </div>
+                        </div>
+                      </section>
+
                       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                        <div class="p-3 rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white">
-                          <div class="text-[10px] font-bold uppercase text-indigo-600">Sessions</div>
-                          <div class="text-2xl font-extrabold text-indigo-950 mt-0.5">${globalTotals.sessions}</div>
-                          <div class="text-[10px] text-slate-500 mt-0.5">${activeHouseholdsCount}/${state.adminHouseholds.length} foyers actifs</div>
+                        <div class="group p-3 rounded-2xl border border-violet-200 bg-violet-50/70">
+                          <div class="flex items-center justify-between gap-2">
+                            <div class="text-[10px] font-bold uppercase text-violet-600">Fiches</div>
+                            ${renderIcon("book", "h-4 w-4 text-violet-400")}
+                          </div>
+                          <div class="text-2xl font-extrabold text-violet-950 mt-1">${globalTotals.recipeViews}</div>
+                          <div class="text-[10px] text-violet-700/70 mt-0.5">${globalTotals.cookStarts} cuis.</div>
                         </div>
-                        <div class="p-3 rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white">
-                          <div class="text-[10px] font-bold uppercase text-violet-600">Actions totales</div>
-                          <div class="text-2xl font-extrabold text-violet-950 mt-0.5">${globalTotals.totalEvents}</div>
-                          <div class="text-[10px] text-slate-500 mt-0.5">${globalTotals.recipeViews} fiches ouvertes</div>
+                        <div class="group p-3 rounded-2xl border border-amber-200 bg-amber-50/70">
+                          <div class="flex items-center justify-between gap-2">
+                            <div class="text-[10px] font-bold uppercase text-amber-600">Cuisine</div>
+                            ${renderIcon("chef", "h-4 w-4 text-amber-500")}
+                          </div>
+                          <div class="text-2xl font-extrabold text-amber-950 mt-1">${globalTotals.cookStarts}</div>
+                          <div class="text-[10px] text-amber-700/70 mt-0.5">${globalTotals.pdfExports} PDF</div>
                         </div>
-                        <div class="p-3 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white">
-                          <div class="text-[10px] font-bold uppercase text-amber-600">Mode Cuisine</div>
-                          <div class="text-2xl font-extrabold text-amber-950 mt-0.5">${globalTotals.cookStarts}</div>
-                          <div class="text-[10px] text-slate-500 mt-0.5">${globalTotals.pdfExports} PDF générés</div>
+                        <div class="group p-3 rounded-2xl border border-emerald-200 bg-emerald-50/70">
+                          <div class="flex items-center justify-between gap-2">
+                            <div class="text-[10px] font-bold uppercase text-emerald-600">Courses</div>
+                            ${renderIcon("cart", "h-4 w-4 text-emerald-500")}
+                          </div>
+                          <div class="text-2xl font-extrabold text-emerald-950 mt-1">${globalTotals.storeModeOpens}</div>
+                          <div class="text-[10px] text-emerald-700/70 mt-0.5">${globalTotals.shoppingGenerations} listes</div>
                         </div>
-                        <div class="p-3 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white">
-                          <div class="text-[10px] font-bold uppercase text-emerald-600">Mode Magasin</div>
-                          <div class="text-2xl font-extrabold text-emerald-950 mt-0.5">${globalTotals.storeModeOpens}</div>
-                          <div class="text-[10px] text-slate-500 mt-0.5">${globalTotals.shoppingGenerations} listes créées</div>
+                        <div class="group p-3 rounded-2xl border border-indigo-200 bg-indigo-50/70">
+                          <div class="flex items-center justify-between gap-2">
+                            <div class="text-[10px] font-bold uppercase text-indigo-600">Planning</div>
+                            ${renderIcon("calendar", "h-4 w-4 text-indigo-500")}
+                          </div>
+                          <div class="text-2xl font-extrabold text-indigo-950 mt-1">${globalTotals.planning}</div>
+                          <div class="text-[10px] text-indigo-700/70 mt-0.5">${globalTotals.autofillRuns} auto</div>
                         </div>
                       </div>
 
@@ -5394,6 +5446,30 @@
                             }).join("")}
                           </div>
                         `}
+                      </div>
+
+                      <div class="rounded-2xl border border-slate-200 bg-white p-4">
+                        <div class="mb-3 flex items-center justify-between gap-2">
+                          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Foyers les plus actifs</div>
+                          <span class="text-[10px] font-semibold text-slate-400">${statsPeriodLabels[statsPeriod]}</span>
+                        </div>
+                        ${statsRows.filter((h) => (h.filtered?.totalEvents || 0) > 0).sort((a, b) => (b.filtered?.totalEvents || 0) - (a.filtered?.totalEvents || 0)).slice(0, 4).map((h, index) => {
+                          const actions = h.filtered?.totalEvents || 0;
+                          const rankMax = Math.max(1, ...statsRows.map((r) => r.filtered?.totalEvents || 0));
+                          const rankPct = Math.round((actions / rankMax) * 100);
+                          return `
+                            <button type="button" data-action="stats-pick-household" data-code="${escapeHtml(h.code)}" class="mb-2 flex w-full items-center gap-3 rounded-xl border ${statsHouseholdFilter === h.code ? "border-indigo-300 bg-indigo-50" : "border-slate-100 bg-slate-50/70"} px-3 py-2 text-left transition hover:border-indigo-300">
+                              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${index === 0 ? "bg-indigo-600 text-white" : "bg-white text-slate-500 border border-slate-200"} text-[11px] font-black">${index + 1}</span>
+                              <span class="min-w-0 flex-1">
+                                <span class="flex items-center justify-between gap-2">
+                                  <span class="truncate text-xs font-extrabold text-slate-800">${escapeHtml(h.code)}</span>
+                                  <span class="text-xs font-black text-slate-700">${actions} act.</span>
+                                </span>
+                                <span class="mt-1 block h-1.5 overflow-hidden rounded-full bg-slate-200"><span class="block h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style="width:${rankPct}%"></span></span>
+                              </span>
+                            </button>
+                          `;
+                        }).join("") || `<div class="py-5 text-center text-xs text-slate-400">Aucune activité sur cette période.</div>`}
                       </div>
                     ` : `
                       <div class="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
