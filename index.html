@@ -991,7 +991,31 @@
       let quantity = baseQuantity;
       let scaledUnit = unit || "";
 
-      if (/^sachet/.test(u) && /pate pour tajine/.test(name)) {
+      if (/^sachet/.test(u) && /\bzaatar\b/.test(name)) {
+        quantity *= 2;
+        scaledUnit = "cc";
+      } else if (/^sachet/.test(u) && /betteraves? rouges?/.test(name)) {
+        quantity *= 250;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /melasse de grenade/.test(name)) {
+        quantity *= 25;
+        scaledUnit = "g";
+      } else if (/^pi[èe]ce/.test(u) && /petits pois.*conserve/.test(name)) {
+        quantity *= 250;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /cacahu[eè]tes?/.test(name)) {
+        quantity *= 30;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /ail et herbes/.test(name)) {
+        quantity *= 2;
+        scaledUnit = "cc";
+      } else if (/^sachet/.test(u) && /\bpaprika\b/.test(name)) {
+        quantity *= 2;
+        scaledUnit = "cc";
+      } else if (/^paquet/.test(u) && /bleu d['’]auvergne/.test(name)) {
+        quantity *= 125;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /pate pour tajine/.test(name)) {
         quantity *= 40;
         scaledUnit = "g";
       } else if (/^sachet/.test(u) && /abricots? secs?/.test(name)) {
