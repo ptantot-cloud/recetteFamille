@@ -1010,6 +1010,30 @@
       } else if (/^sachet/.test(u) && /\bgraines? de sesame\b/.test(name)) {
         quantity *= 10;
         scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /\b(orig(?:an|a)|thym|herbes? de provence)\b/.test(name)) {
+        quantity *= 2;
+        scaledUnit = "c. à café";
+      } else if (/^sachet/.test(u) && /\bpesto\b/.test(name)) {
+        quantity *= 100;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && (/\bparmesan\b/.test(name) || /fromage rape.*italien|italien.*fromage rape/.test(name))) {
+        quantity *= 60;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /fromage rape.*\bgruyere\b|\bgruyere\b.*fromage rape/.test(name)) {
+        quantity *= 100;
+        scaledUnit = "g";
+      } else if (/^paquet/.test(u) && /lait de coco/.test(name)) {
+        quantity *= 200;
+        scaledUnit = "ml";
+      } else if (/^paquet/.test(u) && /\b(curry|paprika|italien(?:ne)?s?|coriandre|epices?)\b/.test(name)) {
+        quantity *= 2;
+        scaledUnit = "c. à café";
+      } else if (/^paquet/.test(u) && /chair a saucisse/.test(name)) {
+        quantity *= 400;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /\bsauce bulgogi\b/.test(name)) {
+        quantity *= 40;
+        scaledUnit = "g";
       }
 
       let scaled = quantity * ratio;
