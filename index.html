@@ -971,6 +971,14 @@
       return String(Math.round(n * 100) / 100).replace(".", ",");
     }
 
+    function formatIngredientQuantity(qty, unit) {
+      const uStr = String(unit || "").trim();
+      const normalizedUnit = uStr.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      if (/^(?:1\s+)?selon le gout$/.test(normalizedUnit)) return uStr.replace(/^1\s+/i, "");
+      const qStr = formatQty(qty);
+      return [qStr, uStr].filter(Boolean).join(" ");
+    }
+
     function scaleIngredientQuantity(baseQty, unit, ratio, ingredientName = "") {
       const baseQuantity = Number(baseQty);
       if (!Number.isFinite(baseQuantity) || baseQuantity <= 0 || !Number.isFinite(ratio)) {
@@ -1159,10 +1167,11 @@
     }
 
     function formatQuantityCapsule(qty, unit) {
-      const qStr = formatQty(qty);
+      const formatted = formatIngredientQuantity(qty, unit);
       const uStr = String(unit || "").trim();
-      if (!uStr || /^pi[èe]ce\(s\)$/i.test(uStr) || /^lot$/i.test(uStr)) return qStr || uStr;
-      return `${qStr} ${uStr}`.trim();
+      if (/^(?:1\s+)?selon le go[uû]t$/i.test(uStr)) return formatted;
+      if (!uStr || /^pi[èe]ce\(s\)$/i.test(uStr) || /^lot$/i.test(uStr)) return formatQty(qty) || uStr;
+      return formatted;
     }
 
     function isBogusStepLine(raw) {
@@ -1455,7 +1464,7 @@
       for (const ing of ingredients) {
         if (curIngY + ingLineH > maxIngY) break;
         const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ingredientRatio, ing.name);
-        const qtyStr = toPdfSafeText(`${formatQty(scaled.quantity)} ${scaled.unit || ""}`.trim());
+        const qtyStr = toPdfSafeText(formatIngredientQuantity(scaled.quantity, scaled.unit));
         const nameStr = toPdfSafeText(ing.name || "");
 
         doc.setFillColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
@@ -1638,7 +1647,7 @@
         const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ratio, ing.name);
         return {
           name: ing.name,
-          qtyText: `${formatQty(scaled.quantity)} ${scaled.unit || ""}`.trim()
+          qtyText: formatIngredientQuantity(scaled.quantity, scaled.unit)
         };
       });
     }
@@ -3472,6 +3481,11 @@
     function parseIngredientLine(line) {
       const s = String(line || "").trim().replace(/^[•\-*]\s*/, "").replace(/\s+/g, " ");
       if (!s || s.length < 2) return null;
+      const tasteMatch = s.match(/^(?:1\s+)?selon le go[uû]t\s+(.+)$/i);
+      if (tasteMatch) {
+        const name = tasteMatch[1].trim();
+        return { name: name.charAt(0).toUpperCase() + name.slice(1), quantity: 1, unit: "selon le goût", aisle: guessAisle(name) };
+      }
       const m = s.match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|gr|l|ml|cl|c\.\s*à\s*soupe|c\.\s*à\s*café|pièce\(s\)|gousse\(s\)|tige\(s\)|sachet\(s\)|paquet\(s\))?\s+(.+)$/i);
       if (m) {
         const qty = parseFloat(m[1].replace(",", ".")) || 1;
@@ -4864,7 +4878,7 @@
         const detailRatio = detailGuests / (rec.servings || TARGET_HOUSEHOLD_SERVINGS);
 
         if (isEditing) {
-          const ingLines = (rec.ingredients || []).map((i) => `${formatQty(i.quantity)} ${i.unit || ""} ${i.name}`.replace(/\s+/g, " ").trim()).join("\n");
+          const ingLines = (rec.ingredients || []).map((i) => `${formatIngredientQuantity(i.quantity, i.unit)} ${i.name}`.replace(/\s+/g, " ").trim()).join("\n");
           const stepLines = (rec.steps || []).map((s) => s.text).join("\n\n");
           return `
             <div data-action="close-modal-bg" class="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
@@ -4929,7 +4943,7 @@
                   <ul class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-sm">
                     ${(rec.ingredients || []).map((i) => {
                       const scaled = scaleIngredientQuantity(i.quantity, i.unit, detailRatio, i.name);
-                      return `<li class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-100"><span class="text-slate-700">${escapeHtml(i.name)}</span><span class="font-bold text-indigo-700 text-xs whitespace-nowrap">${escapeHtml(formatQty(scaled.quantity))} ${escapeHtml(scaled.unit || "")}</span></li>`;
+                      return `<li class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-100"><span class="text-slate-700">${escapeHtml(i.name)}</span><span class="font-bold text-indigo-700 text-xs whitespace-nowrap">${escapeHtml(formatIngredientQuantity(scaled.quantity, scaled.unit))}</span></li>`;
                     }).join("")}
                   </ul>
                 </div>
@@ -5539,7 +5553,7 @@
                           <span aria-hidden="true" class="w-1.5 h-1.5 rounded-full shrink-0 ${isChecked ? "bg-emerald-400" : "bg-indigo-400"}"></span>
                           <span class="truncate text-slate-200">${escapeHtml(ing.name)}</span>
                         </span>
-                        <span class="font-bold text-indigo-300 text-xs whitespace-nowrap shrink-0">${escapeHtml(formatQty(scaled.quantity))} ${escapeHtml(scaled.unit || "")}</span>
+                        <span class="font-bold text-indigo-300 text-xs whitespace-nowrap shrink-0">${escapeHtml(formatIngredientQuantity(scaled.quantity, scaled.unit))}</span>
                       </li>
                     `;
                   }).join("")}
