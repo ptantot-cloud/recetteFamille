@@ -1335,9 +1335,11 @@
 
       let curIngY = ingTopY + 12.2;
       const maxIngY = ingTopY + ingBoxH - 2.5;
+      const ingredientRatio = servingsCount / (recipe.servings || TARGET_HOUSEHOLD_SERVINGS);
       for (const ing of ingredients) {
         if (curIngY + ingLineH > maxIngY) break;
-        const qtyStr = toPdfSafeText(`${formatQty(ing.quantity)} ${ing.unit || ""}`.trim());
+        const scaled = scaleIngredientQuantity(ing.quantity, ing.unit, ingredientRatio, ing.name);
+        const qtyStr = toPdfSafeText(`${formatQty(scaled.quantity)} ${scaled.unit || ""}`.trim());
         const nameStr = toPdfSafeText(ing.name || "");
 
         doc.setFillColor(brandIndigo[0], brandIndigo[1], brandIndigo[2]);
