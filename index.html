@@ -1034,11 +1034,33 @@
       } else if (/^sachet/.test(u) && /\bsauce bulgogi\b/.test(name)) {
         quantity *= 40;
         scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /\bmayonnaise\b/.test(name)) {
+        quantity *= 75;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /\bsauce ravigote\b/.test(name)) {
+        quantity *= 37.5;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /\boignons? frits?\b/.test(name)) {
+        quantity *= 30;
+        scaledUnit = "g";
+      } else if (/^pi[èe]ce/.test(u) && /\b(parmigiano|parmesan)\b/.test(name)) {
+        quantity *= 50;
+        scaledUnit = "g";
+      } else if (/^pi[èe]ce/.test(u) && /\bmozz?arel{1,2}a\b/.test(name)) {
+        quantity *= 125;
+        scaledUnit = "g";
+      } else if (/^paquet/.test(u) && /cheddar.*rape|rape.*cheddar/.test(name)) {
+        quantity *= 150;
+        scaledUnit = "g";
+      } else if (/^paquet/.test(u) && /(?:viande hachee.*(?:boeuf|bœuf)|(?:boeuf|bœuf).*hachee)/.test(name)) {
+        quantity *= 400;
+        scaledUnit = "g";
       }
 
+      const isTeaspoonUnit = /^(cc|c\.c\.?|c\.\s*à\s*c\.?|c\.\s*à\s*caf[ée]|cuill[èe]res?\s+à\s+caf[ée])$/.test(String(scaledUnit || "").trim().toLowerCase());
+      if (isTeaspoonUnit) scaledUnit = "cc";
       let scaled = quantity * ratio;
       let scaledUnitNormalized = String(scaledUnit || "").trim().toLowerCase();
-      const isTeaspoonUnit = /^(cc|c\.c\.?|c\.\s*à\s*c\.?|c\.\s*à\s*caf[ée]|cuill[èe]res?\s+à\s+caf[ée])$/.test(scaledUnitNormalized);
       if (isTeaspoonUnit && scaled > 10) {
         scaled /= 3;
         scaledUnit = "c. à soupe";
