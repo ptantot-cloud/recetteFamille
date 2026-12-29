@@ -1028,6 +1028,20 @@
       } else if (/^sachet/.test(u) && /\bcurry madras\b/.test(name)) {
         quantity *= 20;
         scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /\bcurry rouge\b/.test(name)) {
+        quantity *= 2;
+        scaledUnit = "cc";
+      } else if (/^sachet/.test(u) && /\bcumin en poudre\b/.test(name)) {
+        quantity *= 2;
+        scaledUnit = "cc";
+      } else if (/^sachet/.test(u) && /concentre de tomate/.test(name)) {
+        quantity *= 2;
+        scaledUnit = "c. à soupe";
+      } else if (/^pot/.test(u) && /beurre de cacahu[eè]tes?/.test(name)) {
+        scaledUnit = "c. à soupe";
+      } else if (/^paquet/.test(u) && /\bpois chiches?\b/.test(name)) {
+        quantity *= 250;
+        scaledUnit = "g";
       } else if (/^sachet/.test(u) && /\bepinards?\b/.test(name)) {
         quantity *= 200;
         scaledUnit = "g";
