@@ -2227,7 +2227,7 @@
       shoppingList: Array.isArray(savedData?.shoppingList) ? savedData.shoppingList : [],
       savedShoppingLists: Array.isArray(savedData?.savedShoppingLists) ? savedData.savedShoppingLists : [],
       favoriteRecipeIds: Array.isArray(savedData?.favoriteRecipeIds) ? savedData.favoriteRecipeIds : [],
-      recipeFavoritesOnly: false,
+      recipeFavoritesOnly: savedCfg.householdCode === initialCode && savedCfg.householdFavoritesOnlyByDefault === true,
       recipeNutritionFilter: ["Sain", "Bon", "Correct", "Passable"],
       recipePrepTimeFilter: RECIPE_PREP_TIME_FILTERS.map((filter) => filter.id),
       recipeCategoryFilter: "Toutes",
@@ -2240,6 +2240,7 @@
       householdNutritionCategories: savedCfg.householdCode === initialCode
         ? normalizeHouseholdNutritionCategories(savedCfg.householdNutritionCategories)
         : [...HOUSEHOLD_NUTRITION_CATEGORY_LABELS],
+      householdFavoritesOnlyByDefault: savedCfg.householdCode === initialCode && savedCfg.householdFavoritesOnlyByDefault === true,
       householdPins: savedPinsMap,
       householdPin: initialPin,
       firebaseConfigJson: savedCfg.firebaseConfigJson || DEFAULT_FIREBASE_CONFIG_JSON,
@@ -2364,7 +2365,7 @@
         }
       }
 
-      const eligibleRecipes = state.recipes.filter(matchesHouseholdNutritionPreference);
+      const eligibleRecipes = state.recipes.filter(matchesPickMealFilters);
       const pool = eligibleRecipes.filter((r) => !excludeIds.has(r.id));
       const source = pool.length > 0 ? pool : eligibleRecipes;
 
@@ -2390,6 +2391,7 @@
           householdIconStyle: normalizeHouseholdIconStyle(state.householdIconStyle),
           householdServings: normalizeHouseholdServings(state.householdServings),
           householdNutritionCategories: normalizeHouseholdNutritionCategories(state.householdNutritionCategories),
+          householdFavoritesOnlyByDefault: state.householdFavoritesOnlyByDefault === true,
           householdPin: String(state.householdPin || "").trim(),
           householdPins: state.householdPins || {},
           firebaseConfigJson: state.firebaseConfigJson,
@@ -2677,6 +2679,7 @@
             iconStyle: normalizeHouseholdIconStyle(state.householdIconStyle),
             householdServings: normalizeHouseholdServings(state.householdServings),
             householdNutritionCategories: normalizeHouseholdNutritionCategories(state.householdNutritionCategories),
+            householdFavoritesOnlyByDefault: state.householdFavoritesOnlyByDefault === true,
             weeklyPlans: JSON.parse(JSON.stringify(state.weeklyPlans || {})),
             shoppingList: state.shoppingList,
             savedShoppingLists: state.savedShoppingLists || [],
@@ -3083,6 +3086,7 @@
           theme: "popote",
           iconStyle: "rounded",
           householdNutritionCategories: [...HOUSEHOLD_NUTRITION_CATEGORY_LABELS],
+          householdFavoritesOnlyByDefault: false,
           weeklyPlans: {},
           shoppingList: [],
           savedShoppingLists: [],
@@ -3244,6 +3248,10 @@
         state.householdNutritionCategories = normalizeHouseholdNutritionCategories(
           householdData.householdNutritionCategories ?? savedNutritionCategoriesForHousehold
         );
+        state.householdFavoritesOnlyByDefault = typeof householdData.householdFavoritesOnlyByDefault === "boolean"
+          ? householdData.householdFavoritesOnlyByDefault
+          : currentSavedCfg.householdCode === hCode && currentSavedCfg.householdFavoritesOnlyByDefault === true;
+        state.recipeFavoritesOnly = state.householdFavoritesOnlyByDefault;
         applyHouseholdAppearance();
         if (requiredPin) {
           state.householdPin = requiredPin;
@@ -3314,6 +3322,7 @@
             iconStyle: state.householdIconStyle,
             householdServings: state.householdServings,
             householdNutritionCategories: normalizeHouseholdNutritionCategories(state.householdNutritionCategories),
+            householdFavoritesOnlyByDefault: state.householdFavoritesOnlyByDefault === true,
             weeklyPlans: {},
             shoppingList: [],
             savedShoppingLists: [],
@@ -3366,6 +3375,10 @@
           if (typeof remote.householdServings === "number") state.householdServings = normalizeHouseholdServings(remote.householdServings);
           if (Array.isArray(remote.householdNutritionCategories)) {
             state.householdNutritionCategories = normalizeHouseholdNutritionCategories(remote.householdNutritionCategories);
+          }
+          if (typeof remote.householdFavoritesOnlyByDefault === "boolean") {
+            state.householdFavoritesOnlyByDefault = remote.householdFavoritesOnlyByDefault;
+            state.recipeFavoritesOnly = remote.householdFavoritesOnlyByDefault;
           }
           isApplyingRemoteSnapshot = false;
           applyHouseholdAppearance();
@@ -3896,6 +3909,17 @@
       if (state.syncStatus === "error") showToast("Impossible de synchroniser les catégories nutritionnelles du foyer.", "amber");
       else if (state.syncStatus === "connected") showToast("Catégories nutritionnelles enregistrées pour tout le foyer.");
       else showToast("Catégories enregistrées sur cet appareil. Connectez le foyer pour les partager.");
+      render();
+    }
+
+    async function saveHouseholdFavoritesDefault() {
+      state.householdFavoritesOnlyByDefault = state.householdFavoritesOnlyByDefault === true;
+      state.recipeFavoritesOnly = state.householdFavoritesOnlyByDefault;
+      persistConfig();
+      await persistState();
+      if (state.syncStatus === "error") showToast("Impossible de synchroniser la préférence des favoris du foyer.", "amber");
+      else if (state.syncStatus === "connected") showToast("Préférence des favoris enregistrée pour tout le foyer.");
+      else showToast("Préférence enregistrée sur cet appareil. Connectez le foyer pour la partager.");
       render();
     }
 
@@ -4510,6 +4534,21 @@
       return selectedCategories.length === HOUSEHOLD_NUTRITION_CATEGORY_LABELS.length;
     }
 
+    function matchesPickMealFilters(recipe) {
+      if (!matchesHouseholdNutritionPreference(recipe)) return false;
+      const modal = state.modal?.type === "pickMeal" ? state.modal : null;
+      const prepTimeFilter = modal?.prepTimeFilter || RECIPE_PREP_TIME_FILTERS.map((filter) => filter.id);
+      const nutritionFilter = modal?.nutritionFilter || normalizeHouseholdNutritionCategories(state.householdNutritionCategories);
+      if (!prepTimeFilter.includes(getRecipePrepTimeFilterId(recipe.prepTime))) return false;
+      const rating = getRecipeHealthRating(recipe);
+      const category = getNutritionRating(Number(rating?.score));
+      const matchesScore = category
+        ? nutritionFilter.includes(category.label)
+        : nutritionFilter.length === normalizeHouseholdNutritionCategories(state.householdNutritionCategories).length;
+      if (!matchesScore) return false;
+      return !modal?.favoritesOnly || isFavoriteRecipe(recipe.id);
+    }
+
     const NUTRITION_RATING_CATEGORIES = [
       { label: "Sain", emoji: "🟢", minScore: 85, buttonClass: "bg-emerald-50 border-emerald-200 text-emerald-800", badgeClass: "bg-emerald-950/55 text-white border-emerald-200/45" },
       { label: "Bon", emoji: "🟡", minScore: 70, buttonClass: "bg-amber-50 border-amber-200 text-amber-800", badgeClass: "bg-amber-950/55 text-white border-amber-200/45" },
@@ -4598,7 +4637,7 @@
         const slotObj = MEAL_SLOTS.find((s) => s.key === slotKey) || MEAL_SLOTS[0];
         const cookCounts = getRecipeCookWindowCounts();
 
-        const nutritionScopedRecipes = state.recipes.filter(matchesHouseholdNutritionPreference);
+        const nutritionScopedRecipes = state.recipes.filter(matchesPickMealFilters);
         const scopeRecipes = favoritesOnly
           ? nutritionScopedRecipes.filter((r) => isFavoriteRecipe(r.id))
           : nutritionScopedRecipes;
@@ -4665,7 +4704,7 @@
                     </div>
                   ` : ""}
                 </div>
-                ${!q && !favoritesOnly && activeCat === "Toutes" && suggestions?.length ? `
+                ${!q && activeCat === "Toutes" && suggestions?.length ? `
                   <div class="rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-violet-50/45 to-white p-3.5 sm:p-4 shadow-xs">
                     <div class="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-indigo-200/70">
                       <div class="flex items-center gap-2">
@@ -4693,7 +4732,7 @@
                     </div>
                   </div>
                 ` : ""}
-                ${!q && !favoritesOnly && activeCat === "Toutes" && !suggestions?.length ? `
+                ${!q && activeCat === "Toutes" && !suggestions?.length ? `
                   <p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Aucune recette ne correspond aux catégories nutritionnelles choisies dans les paramètres du foyer.</p>
                 ` : ""}
 
@@ -4727,7 +4766,21 @@
                     <input id="pick-meal-search" type="text" value="${escapeHtml(search || "")}" placeholder="Rechercher une recette ou un ingrédient..." class="w-full h-11 bg-transparent px-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none" />
                     <button type="button" data-action="clear-pick-meal-search" title="Effacer la recherche" aria-label="Effacer la recherche" class="mr-1 inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition ${search ? "" : "hidden"}">${renderIcon("close")}</button>
                   </div>
-                  <div class="flex flex-wrap items-center gap-1.5 pb-1">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div class="flex min-w-0 items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1" role="group" aria-label="Filtrer par score nutritionnel">
+                      ${NUTRITION_RATING_CATEGORIES.filter((category) => state.householdNutritionCategories.includes(category.label)).map((category) => {
+                        const selected = state.modal.nutritionFilter.includes(category.label);
+                        return `<button type="button" data-action="toggle-pick-meal-nutrition-filter" data-nutrition="${category.label}" aria-pressed="${selected}" class="h-8 shrink-0 rounded-lg px-2 text-[10px] font-bold transition ${selected ? category.buttonClass : "bg-slate-100 text-slate-500"}">${selected ? category.emoji : "⚪"} ${category.label}</button>`;
+                      }).join("")}
+                    </div>
+                    <div class="flex min-w-0 items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1" role="group" aria-label="Filtrer par temps de préparation">
+                      ${RECIPE_PREP_TIME_FILTERS.map((filter) => {
+                        const selected = state.modal.prepTimeFilter.includes(filter.id);
+                        return `<button type="button" data-action="toggle-pick-meal-prep-time-filter" data-prep-time="${filter.id}" aria-pressed="${selected}" class="h-8 shrink-0 rounded-lg px-2 text-[10px] font-bold transition ${selected ? "bg-indigo-100 text-indigo-800" : "bg-slate-100 text-slate-500"}">${filter.label}</button>`;
+                      }).join("")}
+                    </div>
+                  </div>
+                  <div class="flex flex-nowrap items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1" role="group" aria-label="Filtrer par catégorie de recette">
                     ${categories.map((cat) => {
                       const active = activeCat === cat;
                       const count = categoryCounts[cat] || 0;
@@ -5342,6 +5395,18 @@
                     </div>
                     <p class="text-[11px] text-slate-500">Choisissez au moins une catégorie. Sans score disponible, une recette reste incluse seulement lorsque toutes les catégories sont sélectionnées.</p>
                     <a href="./guide-score-nutrition.html" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 underline decoration-indigo-300 underline-offset-2 hover:text-indigo-900">Voir la fiche : comprendre le score nutrition ${renderIcon("link", "h-3.5 w-3.5")}</a>
+                  </section>
+                  <section class="flex items-center justify-between gap-4 p-4 rounded-2xl border border-amber-200 bg-white">
+                    <div class="flex items-start gap-2 min-w-0">
+                      ${renderIcon("star", "h-5 w-5 text-amber-500")}
+                      <div>
+                        <h4 class="font-extrabold text-sm text-slate-900">Favoris activés par défaut</h4>
+                        <p class="text-[11px] text-slate-500">Au lancement, affiche uniquement les recettes favorites dans les filtres de recettes et de planning.</p>
+                      </div>
+                    </div>
+                    <button type="button" data-action="toggle-household-favorites-default" role="switch" aria-checked="${state.householdFavoritesOnlyByDefault}" aria-label="Activer les favoris par défaut" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${state.householdFavoritesOnlyByDefault ? "bg-amber-400" : "bg-slate-300"}">
+                      <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition ${state.householdFavoritesOnlyByDefault ? "translate-x-5" : "translate-x-0.5"}"></span>
+                    </button>
                   </section>
                 `}
               </div>
@@ -6051,12 +6116,15 @@
         slotKey,
         search: "",
         guests: entry?.guests || state.householdServings,
-        suggestions: buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey),
-        favoritesOnly: false,
+        suggestions: [],
+        favoritesOnly: state.householdFavoritesOnlyByDefault,
+        nutritionFilter: normalizeHouseholdNutritionCategories(state.householdNutritionCategories),
+        prepTimeFilter: RECIPE_PREP_TIME_FILTERS.map((filter) => filter.id),
         categoryFilter: "Toutes",
         freeExpanded: openFree || Boolean(entry?.freeMeal),
         freeText: entry?.freeMeal?.label || ""
       };
+      state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey);
       render();
     }
 
@@ -6461,6 +6529,11 @@
         await saveHouseholdNutritionCategories();
         return;
       }
+      if (action === "toggle-household-favorites-default") {
+        state.householdFavoritesOnlyByDefault = !state.householdFavoritesOnlyByDefault;
+        await saveHouseholdFavoritesDefault();
+        return;
+      }
       if (action === "toggle-recipe-nutrition-filter") {
         const type = target.dataset.nutrition;
         if (["Sain", "Bon", "Correct", "Passable"].includes(type)) {
@@ -6632,7 +6705,29 @@
         render(); return;
       }
       if (action === "toggle-pick-meal-fav-switch" && state.modal?.type === "pickMeal") {
-        state.modal.favoritesOnly = !state.modal.favoritesOnly; render(); return;
+        state.modal.favoritesOnly = !state.modal.favoritesOnly;
+        state.modal.categoryFilter = "Toutes";
+        state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, state.modal.dayIndex, state.modal.slotKey);
+        render(); return;
+      }
+      if ((action === "toggle-pick-meal-nutrition-filter" || action === "toggle-pick-meal-prep-time-filter") && state.modal?.type === "pickMeal") {
+        const isNutritionFilter = action === "toggle-pick-meal-nutrition-filter";
+        const values = isNutritionFilter ? state.modal.nutritionFilter : state.modal.prepTimeFilter;
+        const allowed = isNutritionFilter
+          ? state.householdNutritionCategories
+          : RECIPE_PREP_TIME_FILTERS.map((filter) => filter.id);
+        const value = isNutritionFilter ? target.dataset.nutrition : target.dataset.prepTime;
+        if (!allowed.includes(value)) return;
+        if (values.includes(value) && values.length === 1) {
+          showToast("Gardez au moins un filtre sélectionné.", "amber");
+          return;
+        }
+        const nextValues = values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
+        if (isNutritionFilter) state.modal.nutritionFilter = nextValues;
+        else state.modal.prepTimeFilter = nextValues;
+        state.modal.categoryFilter = "Toutes";
+        state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, state.modal.dayIndex, state.modal.slotKey);
+        render(); return;
       }
       if (action === "filter-pick-meal-cat" && state.modal?.type === "pickMeal") {
         state.modal.categoryFilter = target.dataset.cat || "Toutes"; render(); return;
