@@ -2370,6 +2370,7 @@
         shoppingGenerations: 0,
         autofillRuns: 0,
         plannedMeals: 0,
+        mealRemovals: 0,
         rerollRuns: 0,
         freeMealsAdded: 0,
         pdfExports: 0,
@@ -2800,7 +2801,7 @@
             favoriteRecipeIds: state.favoriteRecipeIds || [],
             updatedAt: new Date().toISOString()
           };
-          await setDoc(doc(fbDb, "popote_households", state.householdCode), householdPayload);
+          await setDoc(doc(fbDb, "popote_households", state.householdCode), householdPayload, { merge: true });
           if (options.saveRecipes === true) {
             lastLocalCatalogMutationAt = Date.now();
             await saveCatalogShardedToFirestore(state.recipes);
@@ -2825,6 +2826,7 @@
         shoppingGenerations: 0,
         autofillRuns: 0,
         plannedMeals: 0,
+        mealRemovals: 0,
         rerollRuns: 0,
         freeMealsAdded: 0,
         pdfExports: 0,
@@ -2848,6 +2850,7 @@
         shoppingGenerations: 0,
         autofillRuns: 0,
         plannedMeals: 0,
+        mealRemovals: 0,
         rerollRuns: 0,
         freeMealsAdded: 0,
         pdfExports: 0,
@@ -2871,6 +2874,7 @@
       base.shoppingGenerations = Number(raw.shoppingGenerations) || 0;
       base.autofillRuns = Number(raw.autofillRuns) || 0;
       base.plannedMeals = Number(raw.plannedMeals) || 0;
+      base.mealRemovals = Number(raw.mealRemovals) || 0;
       base.rerollRuns = Number(raw.rerollRuns) || 0;
       base.freeMealsAdded = Number(raw.freeMealsAdded) || 0;
       base.pdfExports = Number(raw.pdfExports) || 0;
@@ -2896,6 +2900,7 @@
           b.shoppingGenerations = Number(v.shoppingGenerations) || 0;
           b.autofillRuns = Number(v.autofillRuns) || 0;
           b.plannedMeals = Number(v.plannedMeals) || 0;
+          b.mealRemovals = Number(v.mealRemovals) || 0;
           b.rerollRuns = Number(v.rerollRuns) || 0;
           b.freeMealsAdded = Number(v.freeMealsAdded) || 0;
           b.pdfExports = Number(v.pdfExports) || 0;
@@ -2946,6 +2951,7 @@
         bucket.autofillRuns += 1;
         bucket.plannedMeals += eventCount;
       } else if (eventName === "meal_planned") bucket.plannedMeals += eventCount;
+      else if (eventName === "meal_removed") bucket.mealRemovals += 1;
       else if (eventName === "reroll") bucket.rerollRuns = (Number(bucket.rerollRuns) || 0) + 1;
       else if (eventName === "free_meal") bucket.freeMealsAdded = (Number(bucket.freeMealsAdded) || 0) + 1;
       else if (eventName === "pdf_export") bucket.pdfExports += 1;
@@ -2963,6 +2969,19 @@
       try {
         localStorage.setItem(`${STATS_STORAGE_KEY}_${normalizeHouseholdCode(code)}`, JSON.stringify(stats));
       } catch {}
+    }
+
+    async function restoreLocalUsageStatsToCloud(code, localStats) {
+      const { doc, runTransaction } = window.__FB_SDK__;
+      const householdRef = doc(fbDb, "popote_households", code);
+      await runTransaction(fbDb, async (transaction) => {
+        const householdDoc = await transaction.get(householdRef);
+        const remoteStats = normalizeUsageStats(householdDoc.data()?.usageStats);
+        const remoteResetAt = remoteStats.resetAt ? Date.parse(remoteStats.resetAt) : 0;
+        const localResetAt = localStats.resetAt ? Date.parse(localStats.resetAt) : 0;
+        if (remoteResetAt > localResetAt || localStats.totalEvents <= remoteStats.totalEvents) return;
+        transaction.set(householdRef, { usageStats: localStats }, { merge: true });
+      });
     }
 
     function applyUsageEventToStats(stats, event) {
@@ -3102,6 +3121,7 @@
         out.shoppingGenerations += b.shoppingGenerations || 0;
         out.autofillRuns += b.autofillRuns || 0;
         out.plannedMeals += b.plannedMeals || 0;
+        out.mealRemovals += b.mealRemovals || 0;
         out.rerollRuns += b.rerollRuns || 0;
         out.freeMealsAdded += b.freeMealsAdded || 0;
         out.pdfExports += b.pdfExports || 0;
@@ -3221,7 +3241,7 @@
 
     function exportAdminStatsCsv(householdsList, period) {
       const rows = [
-        ["Foyer", "Periode", "Sessions", "Vues Planning", "Vues Recettes", "Vues Courses", "Fiches ouvertes", "Mode Cuisine", "Mode Magasin", "Listes generees", "Remplissages auto", "Repas ajoutés", "Relances", "Repas libres", "Exports PDF", "Total actions", "Repas au planning", "Favoris", "Derniere activite"]
+        ["Foyer", "Periode", "Sessions", "Vues Planning", "Vues Recettes", "Vues Courses", "Fiches ouvertes", "Mode Cuisine", "Mode Magasin", "Listes generees", "Remplissages auto", "Repas ajoutés", "Repas retirés", "Relances", "Repas libres", "Exports PDF", "Total actions", "Repas au planning", "Favoris", "Derniere activite"]
       ];
       householdsList.forEach((h) => {
         const s = getFilteredStatsForHousehold(h.rawUsageStats, period);
@@ -3238,6 +3258,7 @@
           s.shoppingGenerations,
           s.autofillRuns,
           s.plannedMeals,
+          s.mealRemovals,
           s.rerollRuns,
           s.freeMealsAdded,
           s.pdfExports,
@@ -3586,6 +3607,13 @@
           state.usageStats = remoteResetAt > localResetAt || (remoteResetAt && !localResetAt)
             ? remoteStats
             : localStats.totalEvents > remoteStats.totalEvents ? localStats : remoteStats;
+          if (localResetAt >= remoteResetAt && localStats.totalEvents > remoteStats.totalEvents) {
+            try {
+              await restoreLocalUsageStatsToCloud(hCode, localStats);
+            } catch (err) {
+              console.error("Impossible de restaurer les statistiques locales dans le cloud.", err);
+            }
+          }
         } else {
           state.weeklyPlans = {};
           state.shoppingList = [];
@@ -5304,6 +5332,7 @@
           acc.shoppingGenerations += u.shoppingGenerations || 0;
           acc.autofillRuns += u.autofillRuns || 0;
           acc.plannedMeals += u.plannedMeals || 0;
+          acc.mealRemovals += u.mealRemovals || 0;
           acc.rerollRuns += u.rerollRuns || 0;
           acc.freeMealsAdded += u.freeMealsAdded || 0;
           acc.pdfExports += u.pdfExports || 0;
@@ -5314,7 +5343,7 @@
         }, {
           sessions: 0, planning: 0, recipes: 0, shopping: 0,
           recipeViews: 0, cookStarts: 0, storeModeOpens: 0,
-          shoppingGenerations: 0, autofillRuns: 0, plannedMeals: 0, rerollRuns: 0,
+          shoppingGenerations: 0, autofillRuns: 0, plannedMeals: 0, mealRemovals: 0, rerollRuns: 0,
           freeMealsAdded: 0, pdfExports: 0, totalEvents: 0,
           plansCount: 0, favCount: 0
         });
@@ -5342,10 +5371,11 @@
             label: "Planning",
             icon: "calendar",
             color: "indigo",
-            total: globalTotals.planning + globalTotals.plannedMeals + globalTotals.autofillRuns + globalTotals.rerollRuns + globalTotals.freeMealsAdded + globalTotals.pdfExports,
+            total: globalTotals.planning + globalTotals.plannedMeals + globalTotals.mealRemovals + globalTotals.autofillRuns + globalTotals.rerollRuns + globalTotals.freeMealsAdded + globalTotals.pdfExports,
             metrics: [
               { label: "Vues planning", val: globalTotals.planning },
               { label: "Repas ajoutés au planning", val: globalTotals.plannedMeals },
+              { label: "Repas retirés du planning", val: globalTotals.mealRemovals },
               { label: "Remplissage auto", val: globalTotals.autofillRuns },
               { label: "Relances idées", val: globalTotals.rerollRuns },
               { label: "Repas libres", val: globalTotals.freeMealsAdded },
@@ -6966,7 +6996,11 @@
         const dIdx = Number(target.dataset.day);
         const sKey = target.dataset.slot;
         if (state.weeklyPlans[state.selectedWeekMonday]) {
-          delete state.weeklyPlans[state.selectedWeekMonday][`${dIdx}-${sKey}`];
+          const slotId = `${dIdx}-${sKey}`;
+          if (state.weeklyPlans[state.selectedWeekMonday][slotId]) {
+            delete state.weeklyPlans[state.selectedWeekMonday][slotId];
+            trackUsageEvent("meal_removed");
+          }
         }
         state.confirmRemoveMeal = null;
         persistState(true);
@@ -7154,10 +7188,13 @@
       }
       if (action === "assign-free-meal" && state.modal?.type === "pickMeal") {
         if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
-        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
+        const slotId = `${state.modal.dayIndex}-${state.modal.slotKey}`;
+        const previousMeal = state.weeklyPlans[state.selectedWeekMonday][slotId];
+        state.weeklyPlans[state.selectedWeekMonday][slotId] = {
           freeMeal: { label: target.dataset.label, icon: target.dataset.icon || "restaurant" }
         };
         trackUsageEvent("free_meal");
+        if (!previousMeal?.recipeId && !previousMeal?.freeMeal) trackUsageEvent("meal_planned");
         state.modal = null;
         persistState(true);
         render(); return;
@@ -7166,10 +7203,13 @@
         const txt = document.getElementById("free-meal-text-input")?.value?.trim();
         if (!txt) return;
         if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
-        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = {
+        const slotId = `${state.modal.dayIndex}-${state.modal.slotKey}`;
+        const previousMeal = state.weeklyPlans[state.selectedWeekMonday][slotId];
+        state.weeklyPlans[state.selectedWeekMonday][slotId] = {
           freeMeal: { label: txt, icon: "restaurant" }
         };
         trackUsageEvent("free_meal");
+        if (!previousMeal?.recipeId && !previousMeal?.freeMeal) trackUsageEvent("meal_planned");
         state.modal = null;
         persistState(true);
         render(); return;
@@ -7418,6 +7458,7 @@
           recipeId: rec.id,
           guests: state.householdServings
         };
+        trackUsageEvent("meal_planned");
         state.selectedWeekMonday = mondayIso;
         persistState(true);
         showToast(`« ${rec.title} » ajouté au planning (${DAYS[dayIndex]} ${slotKey === "lunch" ? "Midi" : "Soir"}) !`);
@@ -7432,7 +7473,10 @@
         const rec = state.recipes.find((r) => r.id === recipeId);
 
         if (mondayIso && !Number.isNaN(dayIndex) && slotKey && state.weeklyPlans[mondayIso]) {
-          delete state.weeklyPlans[mondayIso][`${dayIndex}-${slotKey}`];
+          const slotId = `${dayIndex}-${slotKey}`;
+          if (!state.weeklyPlans[mondayIso][slotId]) return;
+          delete state.weeklyPlans[mondayIso][slotId];
+          trackUsageEvent("meal_removed");
           persistState(true);
           showToast(`« ${rec?.title || "Recette"} » retirée du planning.`);
           render();
@@ -7557,7 +7601,8 @@
       }
       if (action === "switch-sync-tab" && state.modal?.type === "sync") {
         state.modal.syncTab = target.dataset.tab || "household";
-        if ((state.modal.syncTab === "stats" || state.modal.syncTab === "households") && state.adminHouseholds.length === 0) fetchAdminHouseholds();
+        if (canManageRecipes() && state.modal.syncTab === "stats") fetchAdminHouseholds();
+        else if ((state.modal.syncTab === "stats" || state.modal.syncTab === "households") && state.adminHouseholds.length === 0) fetchAdminHouseholds();
         render(); return;
       }
       if (action === "admin-toggle-gemini-key-visibility" && state.modal?.type === "sync") {
