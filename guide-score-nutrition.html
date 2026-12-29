@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Guide simple pour comprendre, filtrer et consulter les scores nutritionnels des recettes.">
+  <title>Comprendre le score nutrition — Recette Famille</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #596579;
+      --line: #e2e8f0;
+      --paper: #fff;
+      --wash: #f5f7ff;
+      --brand: #4338ca;
+      --green: #047857;
+      --amber: #a16207;
+      --orange: #c2410c;
+      --red: #be123c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: linear-gradient(145deg, #eef2ff 0, #f8fafc 42rem, #f0fdf4 100%);
+      color: var(--ink);
+      font: 16px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .page { width: min(100% - 2rem, 940px); margin: 0 auto; padding: 2rem 0 3rem; }
+    .hero {
+      position: relative;
+      overflow: hidden;
+      padding: clamp(1.5rem, 5vw, 3.25rem);
+      border: 1px solid #dfe4ff;
+      border-radius: 2rem;
+      background: linear-gradient(125deg, #fff 5%, #eef2ff 100%);
+      box-shadow: 0 18px 50px #3730a312;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: .45rem;
+      padding: .35rem .7rem;
+      border: 1px solid #c7d2fe;
+      border-radius: 999px;
+      background: #fff;
+      color: var(--brand);
+      font-size: .75rem;
+      font-weight: 800;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+    h1 { max-width: 700px; margin: 1rem 0 .75rem; font-size: clamp(2rem, 6vw, 3.5rem); line-height: 1.06; letter-spacing: -.045em; }
+    h2 { margin: 0 0 .75rem; font-size: clamp(1.25rem, 3vw, 1.65rem); line-height: 1.2; letter-spacing: -.025em; }
+    h3 { margin: 0 0 .35rem; font-size: 1rem; }
+    p { margin: .4rem 0 0; color: var(--muted); }
+    .lead { max-width: 680px; font-size: clamp(1rem, 2.5vw, 1.15rem); }
+    .hero-score { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; margin-top: 1.5rem; }
+    .score-pill, .label {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+      padding: .4rem .8rem;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      font-size: .83rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .score-pill { background: #fff; border-color: var(--line); color: var(--ink); }
+    .score-pill strong { color: var(--brand); font-size: 1rem; }
+    .label.green { color: var(--green); background: #ecfdf5; border-color: #a7f3d0; }
+    .label.yellow { color: var(--amber); background: #fffbeb; border-color: #fde68a; }
+    .label.orange { color: var(--orange); background: #fff7ed; border-color: #fed7aa; }
+    .label.red { color: var(--red); background: #fff1f2; border-color: #fecdd3; }
+    main { display: grid; gap: 1rem; margin-top: 1rem; }
+    .card {
+      padding: clamp(1.2rem, 4vw, 1.75rem);
+      border: 1px solid var(--line);
+      border-radius: 1.5rem;
+      background: var(--paper);
+      box-shadow: 0 8px 24px #17203308;
+    }
+    .section-heading { display: flex; align-items: flex-start; gap: .8rem; }
+    .step {
+      display: inline-grid;
+      width: 2rem;
+      height: 2rem;
+      flex: 0 0 2rem;
+      place-items: center;
+      border-radius: .75rem;
+      background: #eef2ff;
+      color: var(--brand);
+      font-weight: 900;
+    }
+    .bands { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; margin-top: 1.1rem; }
+    .band { min-height: 108px; padding: .9rem; border: 1px solid var(--line); border-radius: 1rem; }
+    .band strong { display: block; margin-top: .55rem; font-size: 1.05rem; }
+    .band small { color: var(--muted); }
+    .band.green { background: #f0fdf4; border-color: #bbf7d0; }
+    .band.yellow { background: #fffbeb; border-color: #fde68a; }
+    .band.orange { background: #fff7ed; border-color: #fed7aa; }
+    .band.red { background: #fff1f2; border-color: #fecdd3; }
+    .two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin-top: 1rem; }
+    .mini-card { padding: 1rem; border-radius: 1rem; background: var(--wash); }
+    .mini-card p { font-size: .93rem; }
+    .tip {
+      margin-top: 1rem;
+      padding: .9rem 1rem;
+      border-left: 4px solid #818cf8;
+      border-radius: .5rem;
+      background: #eef2ff;
+      color: #3730a3;
+      font-size: .92rem;
+    }
+    .notice {
+      border-color: #c7d2fe;
+      background: linear-gradient(120deg, #eef2ff, #fff);
+    }
+    .notice p { color: #3f4b60; }
+    footer { padding: 1.25rem .25rem 0; color: #64748b; font-size: .8rem; text-align: center; }
+    @media (max-width: 650px) {
+      .page { width: min(100% - 1rem, 940px); padding-top: .5rem; }
+      .hero { border-radius: 1.4rem; }
+      .bands { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .two-col { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body { background: #fff; font-size: 11pt; }
+      .page { width: 100%; padding: 0; }
+      .hero, .card { box-shadow: none; break-inside: avoid; }
+      .hero { padding: 1.4rem; }
+      main { gap: .6rem; margin-top: .6rem; }
+      .card { padding: 1rem; }
+      footer { padding-top: .6rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <span class="eyebrow">🥗 Le guide pratique · Recette Famille</span>
+      <h1>Le score nutrition, simplement</h1>
+      <p class="lead">Repérez rapidement les recettes qui vous conviennent, comprenez la note et consultez les valeurs nutritionnelles détaillées.</p>
+      <div class="hero-score" aria-label="Échelle des scores">
+        <span class="score-pill"><strong>0–100</strong> points</span>
+        <span class="label green">🟢 Sain</span>
+        <span class="label yellow">🟡 Bon</span>
+        <span class="label orange">🟠 Correct</span>
+        <span class="label red">🔴 Passable</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="card" aria-labelledby="read-score">
+        <div class="section-heading">
+          <span class="step">01</span>
+          <div>
+            <h2 id="read-score">Comment lire le score ?</h2>
+            <p>Plus la note est élevée, plus la recette est favorable selon les informations nutritionnelles disponibles.</p>
+          </div>
+        </div>
+        <div class="bands">
+          <div class="band green"><span class="label green">🟢 Sain</span><strong>85–100</strong><small>Score élevé</small></div>
+          <div class="band yellow"><span class="label yellow">🟡 Bon</span><strong>70–84</strong><small>Bon équilibre estimé</small></div>
+          <div class="band orange"><span class="label orange">🟠 Correct</span><strong>50–69</strong><small>À comparer selon vos envies</small></div>
+          <div class="band red"><span class="label red">🔴 Passable</span><strong>0–49</strong><small>Score plus faible</small></div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="filter-score">
+        <div class="section-heading">
+          <span class="step">02</span>
+          <div>
+            <h2 id="filter-score">Filtrer les recettes</h2>
+            <p>Dans le carnet de recettes, utilisez les boutons colorés de qualité nutritionnelle au-dessus des cartes.</p>
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="mini-card">
+            <h3>Afficher une catégorie</h3>
+            <p>Au départ, toutes les catégories sont sélectionnées. Touchez une catégorie, par exemple <strong>Bon</strong>, pour n’afficher que celle-ci.</p>
+          </div>
+          <div class="mini-card">
+            <h3>Combiner plusieurs catégories</h3>
+            <p>Touchez les autres catégories voulues pour les ajouter ou les retirer du filtre. Les filtres de temps de préparation, favoris et recherche peuvent aussi être utilisés ensemble.</p>
+          </div>
+        </div>
+        <p class="tip">Une recette sans données suffisantes pour établir une note apparaît lorsque toutes les catégories nutritionnelles sont actives; elle peut être masquée si vous filtrez sur une catégorie précise.</p>
+      </section>
+
+      <section class="card" aria-labelledby="details-score">
+        <div class="section-heading">
+          <span class="step">03</span>
+          <div>
+            <h2 id="details-score">Afficher les détails nutritionnels</h2>
+            <p>Ouvrez une recette en touchant sa carte. Dans l’en-tête de la fiche, appuyez sur le petit bouton 🥗 portant le score. Appuyez à nouveau pour refermer le panneau.</p>
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="mini-card">
+            <h3>Ce que vous verrez</h3>
+            <p>La note sur 100, sa catégorie et les valeurs disponibles par portion : énergie, matières grasses, acides gras saturés, glucides, sucres, fibres, protéines, sel ou sodium.</p>
+          </div>
+          <div class="mini-card">
+            <h3>Lire la couverture</h3>
+            <p>La mention « données prises en compte » indique combien de valeurs nutritionnelles ont servi au calcul. Certaines informations peuvent manquer.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card notice" aria-labelledby="rules-score">
+        <div class="section-heading">
+          <span class="step">✦</span>
+          <div>
+            <h2 id="rules-score">Qu’est-ce qui influence la note ?</h2>
+            <p>Le calcul part de 100 points et ajuste la note selon les données disponibles par portion.</p>
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="mini-card">
+            <h3>La note peut baisser</h3>
+            <p>Une énergie élevée, un équilibre moins favorable entre matières grasses, glucides et protéines, ou davantage de graisses saturées, de sucres et de sel entraînent des retraits de points.</p>
+          </div>
+          <div class="mini-card">
+            <h3>La note peut monter</h3>
+            <p>Les fibres et les protéines peuvent apporter un bonus. Le résultat est limité à une échelle de 0 à 100 et arrondi au point entier.</p>
+          </div>
+        </div>
+        <p class="tip">C’est un indicateur simplifié propre à l’application, pas le Nutri-Score officiel. Il aide à comparer les recettes entre elles, mais ne remplace ni un avis médical ni les besoins alimentaires personnels.</p>
+      </section>
+    </main>
+    <footer>Guide utilisateur · Score calculé à partir des données nutritionnelles disponibles pour chaque portion.</footer>
+  </div>
+</body>
+</html>
