@@ -2544,8 +2544,18 @@
     function showToast(message, tone = "indigo") {
       state.toast = { message, tone };
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { state.toast = null; render(); }, 3200);
-      render();
+      toastTimer = setTimeout(() => {
+        state.toast = null;
+        document.getElementById("app-toast")?.remove();
+      }, 3200);
+      const appEl = document.getElementById("app");
+      if (!appEl) {
+        render();
+        return;
+      }
+      const currentToast = document.getElementById("app-toast");
+      if (currentToast) currentToast.outerHTML = renderToast();
+      else appEl.insertAdjacentHTML("beforeend", renderToast());
     }
 
     function sanitizeErrorMessage(raw, fallback = "Une erreur est survenue.") {
@@ -2805,6 +2815,22 @@
 
     function cloneWeeklyPlans(plans) {
       return plans && typeof plans === "object" ? JSON.parse(JSON.stringify(plans)) : {};
+    }
+
+    function getHouseholdRenderSignature() {
+      return JSON.stringify({
+        weeklyPlans: state.weeklyPlans,
+        shoppingList: state.shoppingList,
+        savedShoppingLists: state.savedShoppingLists,
+        favoriteRecipeIds: state.favoriteRecipeIds,
+        householdTheme: state.householdTheme,
+        householdIconStyle: state.householdIconStyle,
+        householdServings: state.householdServings,
+        householdNutritionCategories: state.householdNutritionCategories,
+        householdFavoritesOnlyByDefault: state.householdFavoritesOnlyByDefault,
+        recipeFavoritesOnly: state.recipeFavoritesOnly,
+        usageStats: state.usageStats
+      });
     }
 
     function mergeWeeklyPlanChanges(basePlans, localPlans, remotePlans) {
@@ -3892,6 +3918,7 @@
         fbUnsubscribeHousehold = sdk.onSnapshot(householdRef, (docSnap) => {
           if (!docSnap.exists() || docSnap.metadata.hasPendingWrites || docSnap.metadata.fromCache) return;
           const remote = docSnap.data() || {};
+          const renderStateBefore = getHouseholdRenderSignature();
           const remoteStats = normalizeUsageStats(remote.usageStats);
           const currentStats = normalizeUsageStats(state.usageStats);
           const currentResetAt = currentStats.resetAt ? Date.parse(currentStats.resetAt) : 0;
@@ -3935,7 +3962,9 @@
           isApplyingRemoteSnapshot = false;
           applyHouseholdAppearance();
           persistConfig();
-          persistState(hasPendingWeeklyPlanChanges === true); render();
+          persistState(hasPendingWeeklyPlanChanges === true);
+          const renderStateAfter = getHouseholdRenderSignature();
+          if (renderStateAfter !== renderStateBefore) render();
         }, () => { state.syncStatus = "error"; });
 
         state.syncStatus = "connected";
@@ -6927,7 +6956,7 @@
     function renderToast() {
       if (!state.toast) return "";
       const bg = state.toast.tone === "amber" ? "bg-amber-600" : "bg-indigo-700";
-      return `<div class="no-print fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl ${bg} text-white text-xs sm:text-sm font-bold shadow-xl animate-fade max-w-[92vw] text-center">${escapeHtml(state.toast.message)}</div>`;
+      return `<div id="app-toast" class="no-print fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl ${bg} text-white text-xs sm:text-sm font-bold shadow-xl animate-fade max-w-[92vw] text-center">${escapeHtml(state.toast.message)}</div>`;
     }
 
     function renderAdminDeleteHouseholdConfirmation() {
