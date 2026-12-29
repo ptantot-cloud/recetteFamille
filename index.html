@@ -6226,7 +6226,7 @@
               <span class="hidden sm:inline">${wakeLockBadgeText || (keepScreenAwake !== false ? "Écran actif" : "Auto")}</span>
             </button>
           </div>
-          <div id="store-mode-scroll" class="flex-1 overflow-y-auto p-3 sm:p-5">
+          <div id="store-mode-scroll" class="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
             <div class="landscape-store-grid max-w-4xl mx-auto space-y-4">
               ${renderedAisles}
             </div>
@@ -7051,9 +7051,10 @@
             if (isAisleComplete) state.storeOverlay.collapsedAisles[itemAisle] = true;
             else if (wasAisleComplete) state.storeOverlay.collapsedAisles[itemAisle] = false;
           }
-          await persistState(true);
+          const persistPromise = persistState(true);
           if (state.storeOverlay) renderPreservingStoreScroll();
           else render();
+          await persistPromise;
         }
         return;
       }
