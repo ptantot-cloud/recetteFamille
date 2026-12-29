@@ -4156,11 +4156,7 @@
       const q = (state.recipeSearchFilter || "").trim().toLowerCase();
       const filtered = scopeRecipes.filter((r) => {
         const matchCat = activeCat === "Toutes" || getRecipeEffectiveCategories(r).includes(activeCat);
-        const matchSearch =
-          !q ||
-          r.title.toLowerCase().includes(q) ||
-          (r.subtitle || "").toLowerCase().includes(q) ||
-          (r.ingredients || []).some((i) => i.name.toLowerCase().includes(q));
+        const matchSearch = matchesRecipeSearch(r, q);
         return matchCat && matchSearch;
       });
       const visibleLimit = Number(state.recipeVisibleLimit) || 50;
@@ -4534,6 +4530,25 @@
       return selectedCategories.length === HOUSEHOLD_NUTRITION_CATEGORY_LABELS.length;
     }
 
+    function matchesRecipeSearch(recipe, query, includeSubtitle = true) {
+      const terms = String(query || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9\s]/g, " ")
+        .split(/\s+/)
+        .filter(Boolean);
+      if (!terms.length) return true;
+
+      const searchableText = [
+        recipe?.title || "",
+        ...(includeSubtitle ? [recipe?.subtitle || ""] : []),
+        ...(recipe?.ingredients || []).map((ingredient) => ingredient?.name || "")
+      ].join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ");
+      const words = new Set(searchableText.split(/\s+/).filter(Boolean));
+      return terms.every((term) => words.has(term));
+    }
+
     function matchesPickMealFilters(recipe) {
       if (!matchesHouseholdNutritionPreference(recipe)) return false;
       const modal = state.modal?.type === "pickMeal" ? state.modal : null;
@@ -4657,10 +4672,7 @@
         const q = (search || "").trim().toLowerCase();
         const searchMatches = scopeRecipes.filter((r) => {
           const matchCat = activeCat === "Toutes" || getRecipeEffectiveCategories(r).includes(activeCat);
-          const matchSearch =
-            !q ||
-            r.title.toLowerCase().includes(q) ||
-            (r.ingredients || []).some((i) => i.name.toLowerCase().includes(q));
+          const matchSearch = matchesRecipeSearch(r, q, false);
           return matchCat && matchSearch;
         });
 
