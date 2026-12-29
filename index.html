@@ -977,6 +977,21 @@
       } else if (/^sachet/.test(u) && /\bsauce soja\b/.test(name)) {
         quantity *= 40;
         scaledUnit = "ml";
+      } else if (/^pi[èe]ce/.test(u) && /\bpoulet\b/.test(name)) {
+        quantity *= 100;
+        scaledUnit = "g";
+      } else if (/^pi[èe]ce/.test(u) && /\bsaumon\b/.test(name)) {
+        quantity *= 100;
+        scaledUnit = "g";
+      } else if (/^pi[èe]ce/.test(u) && /\bporc\b/.test(name)) {
+        quantity *= 100;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /\bhuile de sesame\b/.test(name)) {
+        quantity *= 10;
+        scaledUnit = "ml";
+      } else if (/^sachet/.test(u) && /\bsriracha\b/.test(name)) {
+        quantity *= 2;
+        scaledUnit = "c. à café";
       }
 
       const scaled = quantity * ratio;
