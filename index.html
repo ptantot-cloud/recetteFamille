@@ -5322,30 +5322,32 @@
                     </section>
                   </div>
                 ` : isStatsTab ? `
-                  <div class="space-y-4">
-                    <div class="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-3 flex flex-col gap-2.5">
-                      <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-1">
-                          ${Object.entries(statsPeriodLabels).map(([pKey, pLabel]) => `
-                            <button type="button" data-action="stats-set-period" data-period="${pKey}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${statsPeriod === pKey ? "bg-indigo-600 text-white shadow-xs" : "bg-white text-slate-600 border border-slate-200 hover:border-indigo-300"}">${pLabel}</button>
-                          `).join("")}
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                          <button type="button" data-action="stats-set-view" data-view="overview" class="h-8 px-2.5 rounded-lg text-[11px] font-bold border transition ${statsViewMode === "overview" ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300"}">Synthèse</button>
-                          <button type="button" data-action="stats-set-view" data-view="details" class="h-8 px-2.5 rounded-lg text-[11px] font-bold border transition ${statsViewMode === "details" ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300"}">Détails</button>
-                          <button type="button" data-action="admin-refresh-households" title="Actualiser" aria-label="Actualiser les foyers" class="h-8 w-8 rounded-lg bg-white border border-slate-200 text-slate-600 flex items-center justify-center hover:border-indigo-300 transition">${renderIcon("rotate")}</button>
-                          <button type="button" data-action="stats-export-csv" title="Exporter en CSV" class="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition inline-flex items-center gap-1">${renderIcon("download", "h-3.5 w-3.5")}CSV</button>
-                        </div>
-                      </div>
-                      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-indigo-100/80">
-                        <div class="flex items-center gap-2">
-                          <span class="text-[11px] font-bold text-slate-500">Foyer :</span>
-                          <select id="stats-household-filter" class="h-8 rounded-lg border border-indigo-200 bg-white px-2.5 text-xs font-bold text-slate-800">
+                  <div class="space-y-3">
+                    <div class="rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <label class="flex min-w-[8.5rem] flex-1 items-center gap-2 rounded-xl bg-slate-50 px-2.5">
+                          ${renderIcon("calendar", "h-4 w-4 shrink-0 text-indigo-600")}
+                          <span class="sr-only">Période</span>
+                          <select id="stats-period-filter" aria-label="Période des statistiques" class="h-9 min-w-0 flex-1 bg-transparent text-xs font-bold text-slate-800 focus:outline-none">
+                            ${Object.entries(statsPeriodLabels).map(([pKey, pLabel]) => `<option value="${pKey}" ${statsPeriod === pKey ? "selected" : ""}>${pLabel}</option>`).join("")}
+                          </select>
+                        </label>
+                        <label class="flex min-w-[9rem] flex-1 items-center gap-2 rounded-xl bg-slate-50 px-2.5">
+                          ${renderIcon("house", "h-4 w-4 shrink-0 text-indigo-600")}
+                          <span class="sr-only">Foyer</span>
+                          <select id="stats-household-filter" aria-label="Filtrer par foyer" class="h-9 min-w-0 flex-1 bg-transparent text-xs font-bold text-slate-800 focus:outline-none">
                             <option value="ALL" ${statsHouseholdFilter === "ALL" ? "selected" : ""}>Tous les foyers (${state.adminHouseholds.length})</option>
                             ${state.adminHouseholds.map((h) => `<option value="${escapeHtml(h.code)}" ${statsHouseholdFilter === h.code ? "selected" : ""}>${escapeHtml(h.code)}</option>`).join("")}
                           </select>
+                        </label>
+                        <div class="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
+                          <button type="button" data-action="stats-set-view" data-view="overview" aria-pressed="${statsViewMode === "overview"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "overview" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Synthèse</button>
+                          <button type="button" data-action="stats-set-view" data-view="details" aria-pressed="${statsViewMode === "details"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "details" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Détails</button>
                         </div>
-                        <span class="text-[11px] font-semibold text-indigo-700">${statsPeriodLabels[statsPeriod] || "Tout"} · ${statsHouseholdFilter === "ALL" ? "Vue globale" : escapeHtml(statsHouseholdFilter)}</span>
+                        <div class="ml-auto flex items-center gap-1">
+                          <button type="button" data-action="admin-refresh-households" title="Actualiser" aria-label="Actualiser les foyers" ${state.adminLoading ? "disabled" : ""} class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-indigo-300 hover:text-indigo-700 disabled:cursor-wait disabled:opacity-50">${renderIcon("rotate", state.adminLoading ? "h-4 w-4 animate-spin" : "h-4 w-4")}</button>
+                          <button type="button" data-action="stats-export-csv" title="Exporter en CSV" aria-label="Exporter les statistiques en CSV" class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-[11px] font-bold text-white shadow-sm transition hover:bg-emerald-700">${renderIcon("download", "h-3.5 w-3.5")}CSV</button>
+                        </div>
                       </div>
                     </div>
 
@@ -7422,9 +7424,6 @@
       if (action === "admin-confirm-delete-household") {
         await adminDeleteHousehold(target.dataset.code); return;
       }
-      if (action === "stats-set-period") {
-        state.statsPeriod = target.dataset.period || "all"; render(); return;
-      }
       if (action === "stats-set-view") {
         state.statsViewMode = target.dataset.view || "overview"; render(); return;
       }
@@ -7495,6 +7494,9 @@
       } else if (e.target.id === "shop-week2-selector") {
         state.shoppingWeek2Monday = e.target.value;
         state.shoppingWeek1Monday = toIsoDate(addDaysToIso(e.target.value, -7));
+        render();
+      } else if (e.target.id === "stats-period-filter") {
+        state.statsPeriod = e.target.value;
         render();
       } else if (e.target.id === "stats-household-filter") {
         state.statsHouseholdFilter = e.target.value; render();
