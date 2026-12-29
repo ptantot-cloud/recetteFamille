@@ -5455,15 +5455,13 @@
       template.innerHTML = markup;
       const nextResults = template.content.querySelector(`#${resultsId}`);
       if (!nextResults) return false;
+      const currentCategories = categoriesId ? document.getElementById(categoriesId) : null;
+      const nextCategories = categoriesId ? template.content.querySelector(`#${categoriesId}`) : null;
       currentResults.replaceWith(nextResults);
       const currentCount = document.getElementById(countId);
       const nextCount = template.content.querySelector(`#${countId}`);
       if (currentCount && nextCount) currentCount.textContent = nextCount.textContent;
-      if (categoriesId) {
-        const currentCategories = document.getElementById(categoriesId);
-        const nextCategories = template.content.querySelector(`#${categoriesId}`);
-        if (currentCategories && nextCategories) currentCategories.innerHTML = nextCategories.innerHTML;
-      }
+      if (currentCategories && nextCategories) currentCategories.replaceWith(nextCategories);
       const clearButton = document.querySelector(`[data-action="${clearAction}"]`);
       if (clearButton) clearButton.classList.toggle("hidden", !query);
       return true;
