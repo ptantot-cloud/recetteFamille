@@ -3157,7 +3157,7 @@
           if (granularity === "week" && statsPeriod === "month" && cutoffDay && key < cutoffDay) return;
           if (((granularity === "week" && statsPeriod !== "month") || granularity === "month") && !sourceKeys?.has(key)) return;
           const bucketKey = granularity === "hour"
-            ? `${dayKey}T${String(Math.floor(Number(key.slice(-2)) / 3) * 3).padStart(2, "0")}`
+            ? `${dayKey}T${String(Math.floor(Number(key.slice(-2)) / 4) * 4).padStart(2, "0")}`
             : granularity === "week" && statsPeriod === "month"
               ? toIsoDate(getMondayOfDate(addDaysToIso(key, 0)))
               : key;
@@ -3177,7 +3177,7 @@
       });
       let expectedKeys = [];
       if (statsPeriod === "today") {
-        expectedKeys = Array.from({ length: 8 }, (_, block) => `${dayKey}T${String(block * 3).padStart(2, "0")}`);
+        expectedKeys = Array.from({ length: 6 }, (_, block) => `${dayKey}T${String(block * 4).padStart(2, "0")}`);
       } else if (statsPeriod === "7d") {
         const start = new Date(now);
         start.setHours(12, 0, 0, 0);
@@ -3200,12 +3200,12 @@
 
       return Object.values(bucketMap)
         .sort((a, b) => a.key.localeCompare(b.key))
-        .slice(statsPeriod === "all" ? -24 : granularity === "hour" ? -8 : -12)
+        .slice(statsPeriod === "all" ? -24 : granularity === "hour" ? -6 : -12)
         .map((row) => {
           let label = row.key;
           if (granularity === "hour" && /^\d{4}-\d{2}-\d{2}T\d{2}$/.test(row.key)) {
             const startHour = Number(row.key.slice(-2));
-            label = `${String(startHour).padStart(2, "0")}–${String(startHour + 3).padStart(2, "0")} h`;
+            label = `${String(startHour).padStart(2, "0")}–${String(startHour + 4).padStart(2, "0")} h`;
           } else if (granularity === "month" && /^\d{4}-\d{2}$/.test(row.key)) {
             const [y, m] = row.key.split("-").map(Number);
             label = new Date(y, m - 1, 1).toLocaleDateString("fr-FR", { month: "short", year: "2-digit" });
