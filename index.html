@@ -2369,6 +2369,7 @@
         storeModeOpens: 0,
         shoppingGenerations: 0,
         autofillRuns: 0,
+        plannedMeals: 0,
         rerollRuns: 0,
         freeMealsAdded: 0,
         pdfExports: 0,
@@ -2823,6 +2824,7 @@
         storeModeOpens: 0,
         shoppingGenerations: 0,
         autofillRuns: 0,
+        plannedMeals: 0,
         rerollRuns: 0,
         freeMealsAdded: 0,
         pdfExports: 0,
@@ -2845,6 +2847,7 @@
         storeModeOpens: 0,
         shoppingGenerations: 0,
         autofillRuns: 0,
+        plannedMeals: 0,
         rerollRuns: 0,
         freeMealsAdded: 0,
         pdfExports: 0,
@@ -2867,6 +2870,7 @@
       base.storeModeOpens = Number(raw.storeModeOpens) || 0;
       base.shoppingGenerations = Number(raw.shoppingGenerations) || 0;
       base.autofillRuns = Number(raw.autofillRuns) || 0;
+      base.plannedMeals = Number(raw.plannedMeals) || 0;
       base.rerollRuns = Number(raw.rerollRuns) || 0;
       base.freeMealsAdded = Number(raw.freeMealsAdded) || 0;
       base.pdfExports = Number(raw.pdfExports) || 0;
@@ -2891,6 +2895,7 @@
           b.storeModeOpens = Number(v.storeModeOpens) || 0;
           b.shoppingGenerations = Number(v.shoppingGenerations) || 0;
           b.autofillRuns = Number(v.autofillRuns) || 0;
+          b.plannedMeals = Number(v.plannedMeals) || 0;
           b.rerollRuns = Number(v.rerollRuns) || 0;
           b.freeMealsAdded = Number(v.freeMealsAdded) || 0;
           b.pdfExports = Number(v.pdfExports) || 0;
@@ -2926,7 +2931,7 @@
       return next;
     }
 
-    function applyEventToBucket(bucket, eventName, tabName, nowIso) {
+    function applyEventToBucket(bucket, eventName, tabName, nowIso, eventCount = 1) {
       bucket.lastSeenAt = nowIso;
       if (eventName !== "session") bucket.totalEvents = (Number(bucket.totalEvents) || 0) + 1;
       if (eventName === "session") bucket.sessions += 1;
@@ -2937,7 +2942,10 @@
       else if (eventName === "cook_start") bucket.cookStarts += 1;
       else if (eventName === "store_open") bucket.storeModeOpens += 1;
       else if (eventName === "shopping_generate") bucket.shoppingGenerations += 1;
-      else if (eventName === "autofill") bucket.autofillRuns += 1;
+      else if (eventName === "autofill") {
+        bucket.autofillRuns += 1;
+        bucket.plannedMeals += eventCount;
+      } else if (eventName === "meal_planned") bucket.plannedMeals += eventCount;
       else if (eventName === "reroll") bucket.rerollRuns = (Number(bucket.rerollRuns) || 0) + 1;
       else if (eventName === "free_meal") bucket.freeMealsAdded = (Number(bucket.freeMealsAdded) || 0) + 1;
       else if (eventName === "pdf_export") bucket.pdfExports += 1;
@@ -2960,22 +2968,22 @@
     function applyUsageEventToStats(stats, event) {
       const now = new Date(event.nowIso);
       const { hourKey, dayKey, weekKey, monthKey } = getPeriodKeysForDate(now);
-      applyEventToBucket(stats, event.eventName, event.tab, event.nowIso);
+      applyEventToBucket(stats, event.eventName, event.tab, event.nowIso, event.count);
 
       if (!stats.byHour[hourKey]) stats.byHour[hourKey] = createEmptyPeriodBucket();
-      applyEventToBucket(stats.byHour[hourKey], event.eventName, event.tab, event.nowIso);
+      applyEventToBucket(stats.byHour[hourKey], event.eventName, event.tab, event.nowIso, event.count);
       stats.byHour = pruneOldBuckets(stats.byHour, 168);
 
       if (!stats.byDay[dayKey]) stats.byDay[dayKey] = createEmptyPeriodBucket();
-      applyEventToBucket(stats.byDay[dayKey], event.eventName, event.tab, event.nowIso);
+      applyEventToBucket(stats.byDay[dayKey], event.eventName, event.tab, event.nowIso, event.count);
       stats.byDay = pruneOldBuckets(stats.byDay, 90);
 
       if (!stats.byWeek[weekKey]) stats.byWeek[weekKey] = createEmptyPeriodBucket();
-      applyEventToBucket(stats.byWeek[weekKey], event.eventName, event.tab, event.nowIso);
+      applyEventToBucket(stats.byWeek[weekKey], event.eventName, event.tab, event.nowIso, event.count);
       stats.byWeek = pruneOldBuckets(stats.byWeek, 36);
 
       if (!stats.byMonth[monthKey]) stats.byMonth[monthKey] = createEmptyPeriodBucket();
-      applyEventToBucket(stats.byMonth[monthKey], event.eventName, event.tab, event.nowIso);
+      applyEventToBucket(stats.byMonth[monthKey], event.eventName, event.tab, event.nowIso, event.count);
       stats.byMonth = pruneOldBuckets(stats.byMonth, 24);
       return stats;
     }
@@ -3033,6 +3041,7 @@
         code: normalizeHouseholdCode(state.householdCode),
         eventName,
         tab: meta.tab,
+        count: Math.max(1, Number(meta.count) || 1),
         nowIso: new Date().toISOString()
       };
       const current = applyUsageEventToStats(normalizeUsageStats(state.usageStats), event);
@@ -3092,6 +3101,7 @@
         out.storeModeOpens += b.storeModeOpens || 0;
         out.shoppingGenerations += b.shoppingGenerations || 0;
         out.autofillRuns += b.autofillRuns || 0;
+        out.plannedMeals += b.plannedMeals || 0;
         out.rerollRuns += b.rerollRuns || 0;
         out.freeMealsAdded += b.freeMealsAdded || 0;
         out.pdfExports += b.pdfExports || 0;
@@ -3146,9 +3156,11 @@
           if (granularity === "day" && cutoffDay && key < cutoffDay) return;
           if (granularity === "week" && statsPeriod === "month" && cutoffDay && key < cutoffDay) return;
           if (((granularity === "week" && statsPeriod !== "month") || granularity === "month") && !sourceKeys?.has(key)) return;
-          const bucketKey = granularity === "week" && statsPeriod === "month"
-            ? toIsoDate(getMondayOfDate(addDaysToIso(key, 0)))
-            : key;
+          const bucketKey = granularity === "hour"
+            ? `${dayKey}T${String(Math.floor(Number(key.slice(-2)) / 3) * 3).padStart(2, "0")}`
+            : granularity === "week" && statsPeriod === "month"
+              ? toIsoDate(getMondayOfDate(addDaysToIso(key, 0)))
+              : key;
           if (!bucketMap[bucketKey]) {
             bucketMap[bucketKey] = { key: bucketKey, sessions: 0, cookStarts: 0, storeModeOpens: 0, recipeViews: 0, totalEvents: 0 };
           }
@@ -3165,7 +3177,7 @@
       });
       let expectedKeys = [];
       if (statsPeriod === "today") {
-        expectedKeys = Array.from({ length: 24 }, (_, hour) => `${dayKey}T${String(hour).padStart(2, "0")}`);
+        expectedKeys = Array.from({ length: 8 }, (_, block) => `${dayKey}T${String(block * 3).padStart(2, "0")}`);
       } else if (statsPeriod === "7d") {
         const start = new Date(now);
         start.setHours(12, 0, 0, 0);
@@ -3188,11 +3200,12 @@
 
       return Object.values(bucketMap)
         .sort((a, b) => a.key.localeCompare(b.key))
-        .slice(statsPeriod === "all" ? -24 : granularity === "hour" ? -24 : -12)
+        .slice(statsPeriod === "all" ? -24 : granularity === "hour" ? -8 : -12)
         .map((row) => {
           let label = row.key;
           if (granularity === "hour" && /^\d{4}-\d{2}-\d{2}T\d{2}$/.test(row.key)) {
-            label = `${row.key.slice(-2)} h`;
+            const startHour = Number(row.key.slice(-2));
+            label = `${String(startHour).padStart(2, "0")}–${String(startHour + 3).padStart(2, "0")} h`;
           } else if (granularity === "month" && /^\d{4}-\d{2}$/.test(row.key)) {
             const [y, m] = row.key.split("-").map(Number);
             label = new Date(y, m - 1, 1).toLocaleDateString("fr-FR", { month: "short", year: "2-digit" });
@@ -3208,7 +3221,7 @@
 
     function exportAdminStatsCsv(householdsList, period) {
       const rows = [
-        ["Foyer", "Periode", "Sessions", "Vues Planning", "Vues Recettes", "Vues Courses", "Fiches ouvertes", "Mode Cuisine", "Mode Magasin", "Listes generees", "Remplissages auto", "Relances", "Repas libres", "Exports PDF", "Total actions", "Repas planifies", "Favoris", "Derniere activite"]
+        ["Foyer", "Periode", "Sessions", "Vues Planning", "Vues Recettes", "Vues Courses", "Fiches ouvertes", "Mode Cuisine", "Mode Magasin", "Listes generees", "Remplissages auto", "Repas ajoutés", "Relances", "Repas libres", "Exports PDF", "Total actions", "Repas au planning", "Favoris", "Derniere activite"]
       ];
       householdsList.forEach((h) => {
         const s = getFilteredStatsForHousehold(h.rawUsageStats, period);
@@ -3224,6 +3237,7 @@
           s.storeModeOpens,
           s.shoppingGenerations,
           s.autofillRuns,
+          s.plannedMeals,
           s.rerollRuns,
           s.freeMealsAdded,
           s.pdfExports,
@@ -5279,6 +5293,7 @@
           acc.storeModeOpens += u.storeModeOpens || 0;
           acc.shoppingGenerations += u.shoppingGenerations || 0;
           acc.autofillRuns += u.autofillRuns || 0;
+          acc.plannedMeals += u.plannedMeals || 0;
           acc.rerollRuns += u.rerollRuns || 0;
           acc.freeMealsAdded += u.freeMealsAdded || 0;
           acc.pdfExports += u.pdfExports || 0;
@@ -5289,7 +5304,7 @@
         }, {
           sessions: 0, planning: 0, recipes: 0, shopping: 0,
           recipeViews: 0, cookStarts: 0, storeModeOpens: 0,
-          shoppingGenerations: 0, autofillRuns: 0, rerollRuns: 0,
+          shoppingGenerations: 0, autofillRuns: 0, plannedMeals: 0, rerollRuns: 0,
           freeMealsAdded: 0, pdfExports: 0, totalEvents: 0,
           plansCount: 0, favCount: 0
         });
@@ -5306,7 +5321,6 @@
         const maxTimelineVal = Math.max(1, ...timelineSeries.map((pt) => pt.totalEvents || 0));
         const hasTimelineActivity = timelineSeries.some((pt) => (pt.totalEvents || 0) > 0);
 
-        const topHousehold = [...filteredRowsForCards].sort((a, b) => (b.filtered?.totalEvents || 0) - (a.filtered?.totalEvents || 0))[0] || null;
         const activeHouseholdsCount = filteredRowsForCards.filter((r) => (r.filtered?.totalEvents || 0) > 0 || (r.filtered?.sessions || 0) > 0).length;
 
         const statsViewMode = state.statsViewMode || "overview";
@@ -5318,9 +5332,10 @@
             label: "Planning",
             icon: "calendar",
             color: "indigo",
-            total: globalTotals.planning + globalTotals.autofillRuns + globalTotals.rerollRuns + globalTotals.freeMealsAdded + globalTotals.pdfExports,
+            total: globalTotals.planning + globalTotals.plannedMeals + globalTotals.autofillRuns + globalTotals.rerollRuns + globalTotals.freeMealsAdded + globalTotals.pdfExports,
             metrics: [
               { label: "Vues planning", val: globalTotals.planning },
+              { label: "Repas ajoutés au planning", val: globalTotals.plannedMeals },
               { label: "Remplissage auto", val: globalTotals.autofillRuns },
               { label: "Relances idées", val: globalTotals.rerollRuns },
               { label: "Repas libres", val: globalTotals.freeMealsAdded },
@@ -5576,14 +5591,14 @@
                             ${renderIcon("calendar", "h-4 w-4 text-indigo-500")}
                           </div>
                           <div class="text-2xl font-extrabold text-indigo-950 mt-1">${globalTotals.planning}</div>
-                          <div class="text-[10px] text-indigo-700/70 mt-0.5">${globalTotals.autofillRuns} auto</div>
+                          <div class="text-[10px] text-indigo-700/70 mt-0.5">${globalTotals.plannedMeals} repas ajoutés · ${globalTotals.autofillRuns} auto</div>
                         </div>
                       </div>
 
                       <div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
                         <div class="flex items-center justify-between gap-2">
                           <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Répartition d'usage par onglet</div>
-                          ${topHousehold ? `<span class="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">Top : ${escapeHtml(topHousehold.code)}</span>` : ""}
+                          <span class="max-w-[55%] truncate rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">${effectiveHouseholdFilter === "ALL" ? "Tous les foyers" : escapeHtml(effectiveHouseholdFilter)}</span>
                         </div>
                         <div class="h-3 w-full rounded-full overflow-hidden flex bg-slate-100">
                           <div class="bg-indigo-600 transition-all" style="width:${pctPlanning}%" title="Planning ${pctPlanning}%"></div>
@@ -5599,13 +5614,13 @@
 
                       <div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
                         <div class="flex items-center justify-between">
-                          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Évolution des actions · ${seriesGranularity === "hour" ? "par heure" : seriesGranularity === "day" ? "par jour" : seriesGranularity === "week" ? "par semaine" : "par mois"}</div>
+                          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Évolution des actions · ${seriesGranularity === "hour" ? "par tranche de 3 h" : seriesGranularity === "day" ? "par jour" : seriesGranularity === "week" ? "par semaine" : "par mois"}</div>
                           <span class="text-[10px] font-semibold text-slate-400">${timelineSeries.length} périodes</span>
                         </div>
                         ${!hasTimelineActivity ? `
                           <div class="py-5 text-center text-xs text-slate-400">Aucune action enregistrée sur cette période.</div>
                         ` : `
-                          <div class="grid ${(seriesGranularity === "hour" || statsPeriod === "all") ? "grid-cols-12" : "grid-cols-7 sm:grid-cols-12"} gap-1.5 items-end h-28 pt-2">
+                          <div class="grid ${seriesGranularity === "hour" ? "grid-cols-8" : statsPeriod === "all" ? "grid-cols-12" : "grid-cols-7 sm:grid-cols-12"} gap-1.5 items-end h-28 pt-2">
                             ${timelineSeries.map((pt) => {
                               const hPct = pt.totalEvents ? Math.max(8, Math.round((pt.totalEvents / maxTimelineVal) * 100)) : 0;
                               return `
@@ -6607,7 +6622,7 @@
         }
       }
       if (added > 0) {
-        trackUsageEvent("autofill");
+        trackUsageEvent("autofill", { count: added });
         persistState(true);
         showToast(`${added} repas ajoutés intelligemment !`);
       } else {
@@ -6917,8 +6932,10 @@
         const ideas = buildSmartMealSuggestions(state.selectedWeekMonday, dIdx, sKey, excl);
         if (ideas.length) {
           const pick = ideas[Math.floor(Math.random() * Math.min(3, ideas.length))].recipe;
+          const isNewMeal = !curEntry?.recipeId && !curEntry?.freeMeal;
           state.weeklyPlans[state.selectedWeekMonday][`${dIdx}-${sKey}`] = { recipeId: pick.id, guests: curEntry?.guests || state.householdServings };
           trackUsageEvent("reroll");
+          if (isNewMeal) trackUsageEvent("meal_planned");
           persistState(true);
           render();
         }
@@ -7190,7 +7207,10 @@
         const recId = target.dataset.recipeId;
         const guests = Number(document.getElementById("pick-meal-guests")?.value) || state.modal.guests || state.householdServings;
         if (!state.weeklyPlans[state.selectedWeekMonday]) state.weeklyPlans[state.selectedWeekMonday] = {};
-        state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = { recipeId: recId, guests };
+        const slotId = `${state.modal.dayIndex}-${state.modal.slotKey}`;
+        const previousMeal = state.weeklyPlans[state.selectedWeekMonday][slotId];
+        state.weeklyPlans[state.selectedWeekMonday][slotId] = { recipeId: recId, guests };
+        if (!previousMeal?.recipeId && !previousMeal?.freeMeal) trackUsageEvent("meal_planned");
         state.modal = null;
         persistState(true);
         renderPreservingInteractionScroll(); return;
@@ -7788,6 +7808,7 @@
     });
 
     // Initialisation
+    applyHouseholdAppearance();
     render();
     connectCloudSync().then(() => render());
     if ("serviceWorker" in navigator) {
