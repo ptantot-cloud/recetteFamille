@@ -992,11 +992,35 @@
       } else if (/^sachet/.test(u) && /\bsriracha\b/.test(name)) {
         quantity *= 2;
         scaledUnit = "c. à café";
+      } else if (/^sachet/.test(u) && /\bcajou\b/.test(name)) {
+        quantity *= 40;
+        scaledUnit = "g";
+      } else if (/^paquet/.test(u) && /cr[eè]me.*liquide|liquide.*cr[eè]me/.test(name)) {
+        quantity *= 200;
+        scaledUnit = "ml";
+      } else if (/^sachet/.test(u) && /\bcurry madras\b/.test(name)) {
+        quantity *= 20;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /\bepinards?\b/.test(name)) {
+        quantity *= 200;
+        scaledUnit = "g";
+      } else if (/^pi[èe]ce/.test(u) && /\bjambon blanc\b/.test(name)) {
+        quantity *= 45;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /\bgraines? de sesame\b/.test(name)) {
+        quantity *= 10;
+        scaledUnit = "g";
       }
 
-      const scaled = quantity * ratio;
-      const scaledUnitNormalized = String(scaledUnit || "").trim().toLowerCase();
-      if (ratio === 1 && quantity === baseQuantity) {
+      let scaled = quantity * ratio;
+      let scaledUnitNormalized = String(scaledUnit || "").trim().toLowerCase();
+      const isTeaspoonUnit = /^(cc|c\.c\.?|c\.\s*à\s*c\.?|c\.\s*à\s*caf[ée]|cuill[èe]res?\s+à\s+caf[ée])$/.test(scaledUnitNormalized);
+      if (isTeaspoonUnit && scaled > 10) {
+        scaled /= 3;
+        scaledUnit = "c. à soupe";
+        scaledUnitNormalized = scaledUnit;
+      }
+      if (ratio === 1 && quantity === baseQuantity && scaledUnit === (unit || "")) {
         return { quantity: baseQty, unit: unit || "" };
       }
 
@@ -4114,8 +4138,8 @@
                         data-id="${rec.id}"
                         title="${isFav ? "Retirer des favoris" : "Ajouter aux favoris"}"
                         aria-label="${isFav ? "Retirer des favoris" : "Ajouter aux favoris"}"
-                        class="absolute top-2 left-2 h-8 w-8 rounded-full flex items-center justify-center shadow-xs border transition ${
-                          isFav ? "bg-amber-400 border-amber-300 text-white" : "bg-slate-900/55 border-white/30 text-white hover:bg-amber-500/85"
+                        class="absolute top-2 left-2 h-5 px-2 rounded-full text-white text-[10px] font-bold inline-flex items-center justify-center shadow-xs border backdrop-blur-xs transition ${
+                          isFav ? "bg-amber-500/90 border-amber-300/70" : "bg-slate-900/75 border-white/30 hover:bg-amber-500/85"
                         }"
                       >${renderIcon("star", "h-3.5 w-3.5")}</button>
                       <span class="absolute top-2 right-2 h-5 px-2 rounded-full bg-slate-900/75 text-white text-[10px] font-bold inline-flex items-center">
