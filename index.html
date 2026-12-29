@@ -754,6 +754,7 @@
     function toggleFilterSelection(selectedValues, allValues, value) {
       const selected = new Set(selectedValues);
       if (allValues.every((option) => selected.has(option))) return [value];
+      if (selected.size === 1 && selected.has(value)) return [...allValues];
       if (selected.has(value)) selected.delete(value);
       else selected.add(value);
       return Array.from(selected);
@@ -4134,36 +4135,41 @@
       const favoriteScopedRecipes = state.recipeFavoritesOnly
         ? state.recipes.filter((r) => isFavoriteRecipe(r.id))
         : state.recipes;
+      const allowedNutritionFilters = NUTRITION_RATING_CATEGORIES
+        .filter((category) => state.householdNutritionCategories.includes(category.label))
+        .map((category) => category.label);
+      state.recipeNutritionFilter = state.recipeNutritionFilter.filter((category) => allowedNutritionFilters.includes(category));
+      if (!state.recipeNutritionFilter.length) state.recipeNutritionFilter = [...allowedNutritionFilters];
       const matchesNutritionAndTime = (recipe) => {
         const rating = getRecipeHealthRating(recipe);
         const score = Number(rating?.score);
         const nutritionType = getNutritionRating(score)?.label || "";
         const matchNutrition = state.recipeNutritionFilter.includes(nutritionType)
-          || (!nutritionType && state.recipeNutritionFilter.length === NUTRITION_RATING_CATEGORIES.length);
+          || (!nutritionType && state.recipeNutritionFilter.length === allowedNutritionFilters.length);
         const matchPrepTime = state.recipePrepTimeFilter.includes(getRecipePrepTimeFilterId(recipe.prepTime));
         return matchesHouseholdNutritionPreference(recipe) && matchNutrition && matchPrepTime;
       };
       const scopeRecipes = favoriteScopedRecipes.filter(matchesNutritionAndTime);
 
+      const q = (state.recipeSearchFilter || "").trim().toLowerCase();
+      const searchScopedRecipes = scopeRecipes.filter((recipe) => matchesRecipeSearch(recipe, q));
       const allCats = new Set(["Toutes"]);
-      scopeRecipes.forEach((r) => getRecipeEffectiveCategories(r).forEach((c) => allCats.add(c)));
+      searchScopedRecipes.forEach((r) => getRecipeEffectiveCategories(r).forEach((c) => allCats.add(c)));
       const categories = Array.from(allCats);
       const activeCat = categories.includes(state.recipeCategoryFilter) ? state.recipeCategoryFilter : "Toutes";
       state.recipeCategoryFilter = activeCat;
 
-      const categoryCounts = { Toutes: scopeRecipes.length };
-      scopeRecipes.forEach((r) => {
+      const categoryCounts = { Toutes: searchScopedRecipes.length };
+      searchScopedRecipes.forEach((r) => {
         getRecipeEffectiveCategories(r).forEach((c) => {
           categoryCounts[c] = (categoryCounts[c] || 0) + 1;
         });
       });
 
       const cookCounts = getRecipeCookWindowCounts();
-      const q = (state.recipeSearchFilter || "").trim().toLowerCase();
-      const filtered = scopeRecipes.filter((r) => {
+      const filtered = searchScopedRecipes.filter((r) => {
         const matchCat = activeCat === "Toutes" || getRecipeEffectiveCategories(r).includes(activeCat);
-        const matchSearch = matchesRecipeSearch(r, q);
-        return matchCat && matchSearch;
+        return matchCat;
       });
       const visibleLimit = Number(state.recipeVisibleLimit) || 50;
       const visibleRecipes = filtered.slice(0, visibleLimit);
@@ -4546,10 +4552,12 @@
         .filter(Boolean);
       if (!terms.length) return true;
 
+      const isCondiment = (ingredient) => /\b(huile|vinaigre|sel|poivre|moutarde|sauce|bouillon|epice|epices|herbe|herbes)\b/i
+        .test(String(ingredient?.name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
       const searchableText = [
         recipe?.title || "",
         recipe?.subtitle || "",
-        ...(recipe?.ingredients || []).map((ingredient) => ingredient?.name || ""),
+        ...(recipe?.ingredients || []).filter((ingredient) => !isCondiment(ingredient)).map((ingredient) => ingredient?.name || ""),
         ...(recipe?.steps || []).map((step) => typeof step === "string" ? step : step?.text || "")
       ].join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ");
       const words = new Set(searchableText.split(/\s+/).filter(Boolean));
@@ -4663,24 +4671,24 @@
         const scopeRecipes = favoritesOnly
           ? nutritionScopedRecipes.filter((r) => isFavoriteRecipe(r.id))
           : nutritionScopedRecipes;
+        const q = (search || "").trim().toLowerCase();
+        const searchScopedRecipes = scopeRecipes.filter((recipe) => matchesRecipeSearch(recipe, q));
         const allCats = new Set(["Toutes"]);
-        scopeRecipes.forEach((r) => getRecipeEffectiveCategories(r).forEach((c) => allCats.add(c)));
+        searchScopedRecipes.forEach((r) => getRecipeEffectiveCategories(r).forEach((c) => allCats.add(c)));
         const categories = Array.from(allCats);
         const activeCat = categories.includes(categoryFilter) ? categoryFilter : "Toutes";
         state.modal.categoryFilter = activeCat;
 
-        const categoryCounts = { Toutes: scopeRecipes.length };
-        scopeRecipes.forEach((r) => {
+        const categoryCounts = { Toutes: searchScopedRecipes.length };
+        searchScopedRecipes.forEach((r) => {
           getRecipeEffectiveCategories(r).forEach((c) => {
             categoryCounts[c] = (categoryCounts[c] || 0) + 1;
           });
         });
 
-        const q = (search || "").trim().toLowerCase();
-        const searchMatches = scopeRecipes.filter((r) => {
+        const searchMatches = searchScopedRecipes.filter((r) => {
           const matchCat = activeCat === "Toutes" || getRecipeEffectiveCategories(r).includes(activeCat);
-          const matchSearch = matchesRecipeSearch(r, q);
-          return matchCat && matchSearch;
+          return matchCat;
         });
 
         return `
@@ -6575,10 +6583,13 @@
       }
       if (action === "toggle-recipe-nutrition-filter") {
         const type = target.dataset.nutrition;
-        if (["Sain", "Bon", "Correct", "Passable"].includes(type)) {
+        const allowed = NUTRITION_RATING_CATEGORIES
+          .filter((category) => state.householdNutritionCategories.includes(category.label))
+          .map((category) => category.label);
+        if (allowed.includes(type)) {
           state.recipeNutritionFilter = toggleFilterSelection(
-            state.recipeNutritionFilter,
-            NUTRITION_RATING_CATEGORIES.map((category) => category.label),
+            state.recipeNutritionFilter.filter((category) => allowed.includes(category)),
+            allowed,
             type
           );
           state.recipeVisibleLimit = 50;
@@ -6588,10 +6599,11 @@
       }
       if (action === "toggle-recipe-prep-time-filter") {
         const filterId = target.dataset.prepTime;
-        if (RECIPE_PREP_TIME_FILTERS.some((filter) => filter.id === filterId)) {
+        const allowed = RECIPE_PREP_TIME_FILTERS.map((filter) => filter.id);
+        if (allowed.includes(filterId)) {
           state.recipePrepTimeFilter = toggleFilterSelection(
             state.recipePrepTimeFilter,
-            RECIPE_PREP_TIME_FILTERS.map((filter) => filter.id),
+            allowed,
             filterId
           );
           state.recipeVisibleLimit = 50;
@@ -6757,11 +6769,7 @@
           : RECIPE_PREP_TIME_FILTERS.map((filter) => filter.id);
         const value = isNutritionFilter ? target.dataset.nutrition : target.dataset.prepTime;
         if (!allowed.includes(value)) return;
-        if (values.includes(value) && values.length === 1) {
-          showToast("Gardez au moins un filtre sélectionné.", "amber");
-          return;
-        }
-        const nextValues = values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
+        const nextValues = toggleFilterSelection(values, allowed, value);
         if (isNutritionFilter) state.modal.nutritionFilter = nextValues;
         else state.modal.prepTimeFilter = nextValues;
         state.modal.categoryFilter = "Toutes";
