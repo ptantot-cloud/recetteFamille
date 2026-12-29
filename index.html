@@ -5981,6 +5981,34 @@
       window.scrollTo(pageScrollX, pageScrollY);
     }
 
+    function renderPreservingInteractionScroll({ categoryRailId = "", categoryAction = "", selectedCategory = "" } = {}) {
+      const pageScrollX = window.scrollX;
+      const pageScrollY = window.scrollY;
+      const modalContent = document.querySelector(".landscape-modal-box > .overflow-y-auto");
+      const modalScrollTop = modalContent?.scrollTop;
+      const categoryRail = categoryRailId ? document.getElementById(categoryRailId) : null;
+      const categoryScrollLeft = categoryRail?.scrollLeft;
+
+      render();
+      requestAnimationFrame(() => {
+        window.scrollTo(pageScrollX, pageScrollY);
+        const nextModalContent = document.querySelector(".landscape-modal-box > .overflow-y-auto");
+        if (nextModalContent && Number.isFinite(modalScrollTop)) nextModalContent.scrollTop = modalScrollTop;
+        const nextCategoryRail = categoryRailId ? document.getElementById(categoryRailId) : null;
+        if (!nextCategoryRail) return;
+        if (Number.isFinite(categoryScrollLeft)) nextCategoryRail.scrollLeft = categoryScrollLeft;
+        if (categoryAction && selectedCategory) {
+          const selectedButton = Array.from(nextCategoryRail.querySelectorAll(`[data-action="${categoryAction}"]`))
+            .find((button) => button.dataset.cat === selectedCategory);
+          if (selectedButton) {
+            const left = selectedButton.getBoundingClientRect().left - nextCategoryRail.getBoundingClientRect().left
+              + nextCategoryRail.scrollLeft - (nextCategoryRail.clientWidth - selectedButton.offsetWidth) / 2;
+            nextCategoryRail.scrollTo({ left, behavior: "smooth" });
+          }
+        }
+      });
+    }
+
     function renderStoreOverlay() {
       if (!state.storeOverlay) return "";
       const { keepScreenAwake, wakeLockBadgeText } = state.storeOverlay;
@@ -6930,7 +6958,7 @@
       if (action === "toggle-recipe-fav-switch") {
         state.recipeFavoritesOnly = !state.recipeFavoritesOnly;
         state.recipeVisibleLimit = 50;
-        render(); return;
+        renderPreservingInteractionScroll(); return;
       }
       if (action === "toggle-household-nutrition-category") {
         const category = target.dataset.nutrition;
@@ -6963,7 +6991,7 @@
             type
           );
           state.recipeVisibleLimit = 50;
-          render();
+          renderPreservingInteractionScroll();
         }
         return;
       }
@@ -6977,7 +7005,7 @@
             filterId
           );
           state.recipeVisibleLimit = 50;
-          render();
+          renderPreservingInteractionScroll();
         }
         return;
       }
@@ -6985,12 +7013,10 @@
         const selectedCategory = target.dataset.cat || "Toutes";
         state.recipeCategoryFilter = selectedCategory;
         state.recipeVisibleLimit = 50;
-        render();
-        requestAnimationFrame(() => {
-          const rail = document.getElementById("recipe-category-filters");
-          const selectedButton = Array.from(rail?.querySelectorAll('[data-action="filter-cat"]') || [])
-            .find((button) => button.dataset.cat === selectedCategory);
-          selectedButton?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+        renderPreservingInteractionScroll({
+          categoryRailId: "recipe-category-filters",
+          categoryAction: "filter-cat",
+          selectedCategory
         });
         return;
       }
@@ -7130,7 +7156,7 @@
         state.modal.favoritesOnly = !state.modal.favoritesOnly;
         state.modal.categoryFilter = "Toutes";
         resetSmartMealSuggestions(state.modal);
-        render(); return;
+        renderPreservingInteractionScroll(); return;
       }
       if ((action === "toggle-pick-meal-nutrition-filter" || action === "toggle-pick-meal-prep-time-filter") && state.modal?.type === "pickMeal") {
         const isNutritionFilter = action === "toggle-pick-meal-nutrition-filter";
@@ -7145,13 +7171,20 @@
         else state.modal.prepTimeFilter = nextValues;
         state.modal.categoryFilter = "Toutes";
         resetSmartMealSuggestions(state.modal);
-        render(); return;
+        renderPreservingInteractionScroll(); return;
       }
       if (action === "filter-pick-meal-cat" && state.modal?.type === "pickMeal") {
-        state.modal.categoryFilter = target.dataset.cat || "Toutes"; render(); return;
+        const selectedCategory = target.dataset.cat || "Toutes";
+        state.modal.categoryFilter = selectedCategory;
+        renderPreservingInteractionScroll({
+          categoryRailId: "pick-meal-category-filters",
+          categoryAction: "filter-pick-meal-cat",
+          selectedCategory
+        });
+        return;
       }
       if (action === "clear-pick-meal-search" && state.modal?.type === "pickMeal") {
-        state.modal.search = ""; render(); return;
+        state.modal.search = ""; renderPreservingInteractionScroll(); return;
       }
       if (action === "assign-meal" && state.modal?.type === "pickMeal") {
         const recId = target.dataset.recipeId;
@@ -7160,7 +7193,7 @@
         state.weeklyPlans[state.selectedWeekMonday][`${state.modal.dayIndex}-${state.modal.slotKey}`] = { recipeId: recId, guests };
         state.modal = null;
         persistState(true);
-        render(); return;
+        renderPreservingInteractionScroll(); return;
       }
 
       if (action === "start-cook") {
