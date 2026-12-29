@@ -4549,12 +4549,6 @@
               </nav>
             </div>
             <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-1">
-              ${normalizeHouseholdCode(state.householdCode) === ADMIN_HOUSEHOLD_CODE ? `
-                <button type="button" data-action="toggle-admin-mode" aria-pressed="${state.adminMode === true}" title="${state.adminMode ? "Désactiver le mode administration" : "Activer le mode administration"}" aria-label="${state.adminMode ? "Désactiver le mode administration" : "Activer le mode administration"}" class="h-9 sm:h-10 px-2 sm:px-2.5 rounded-xl border ${state.adminMode ? "border-violet-300 bg-violet-100 text-violet-800" : "border-slate-200 bg-white text-slate-600"} flex items-center justify-center gap-1.5 text-[10px] sm:text-xs font-bold transition shrink-0">
-                  <span class="relative inline-flex h-4 w-7 rounded-full ${state.adminMode ? "bg-violet-600" : "bg-slate-300"} transition"><span class="absolute top-0.5 ${state.adminMode ? "left-3.5" : "left-0.5"} h-3 w-3 rounded-full bg-white shadow transition-all"></span></span>
-                  <span class="hidden sm:inline">${state.adminMode ? "Admin" : "Standard"}</span>
-                </button>
-              ` : ""}
               ${activeEvent ? `
                 <button data-action="preview-special-event" title="${escapeHtml(activeEvent.title)}" aria-label="${escapeHtml(activeEvent.title)}" class="nav-event-button relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition shrink-0" style="background-image:${activeEvent.theme}">
                   ${renderIcon("celebration", "h-5 w-5")}
@@ -5765,10 +5759,16 @@
           <div data-action="close-modal-bg" class="${isAdmin ? "admin-sync-backdrop " : ""}fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
             <div class="${isAdmin ? "admin-sync-modal " : ""}landscape-modal-box bg-white rounded-3xl ${isStatsTab ? "max-w-3xl" : "max-w-xl"} w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-indigo-100">
               <div class="${isAdmin ? "admin-sync-header " : ""}px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <div>
+                <div class="min-w-0">
                   <h3 class="font-extrabold text-lg text-slate-900">${isStatsTab ? "Statistiques d'utilisation" : isHouseholdsTab ? "Administration des foyers" : isSettingsTab ? "Paramètres globaux" : "Paramètres du foyer"}</h3>
                   ${activeSyncTab !== "household" ? `<p class="text-xs text-slate-500">Foyer actif : <strong class="text-indigo-700">${escapeHtml(state.householdCode)}</strong></p>` : ""}
                 </div>
+                ${activeSyncTab === "household" && normalizeHouseholdCode(state.householdCode) === ADMIN_HOUSEHOLD_CODE ? `
+                  <button type="button" data-action="toggle-admin-mode" aria-pressed="${state.adminMode === true}" title="${state.adminMode ? "Désactiver le mode administration" : "Activer le mode administration"}" aria-label="${state.adminMode ? "Désactiver le mode administration" : "Activer le mode administration"}" class="ml-auto mr-2 h-9 shrink-0 px-2.5 rounded-xl border ${state.adminMode ? "border-violet-300 bg-violet-100 text-violet-800" : "border-slate-200 bg-white text-slate-600"} flex items-center justify-center gap-1.5 text-[11px] font-bold transition">
+                    <span class="relative inline-flex h-4 w-7 rounded-full ${state.adminMode ? "bg-violet-600" : "bg-slate-300"} transition"><span class="absolute top-0.5 ${state.adminMode ? "left-3.5" : "left-0.5"} h-3 w-3 rounded-full bg-white shadow transition-all"></span></span>
+                    <span>${state.adminMode ? "Admin" : "Standard"}</span>
+                  </button>
+                ` : ""}
                 <button type="button" data-action="close-modal" title="Fermer" aria-label="Fermer" class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600 transition hover:bg-slate-200">${renderIcon("close")}</button>
               </div>
               ${isAdmin ? `
