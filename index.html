@@ -1055,6 +1055,15 @@
       } else if (/^paquet/.test(u) && /(?:viande hachee.*(?:boeuf|bœuf)|(?:boeuf|bœuf).*hachee)/.test(name)) {
         quantity *= 400;
         scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /\bsauce teriyaki\b/.test(name)) {
+        quantity *= 75;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /\bsauce poisson\b/.test(name)) {
+        quantity *= 20;
+        scaledUnit = "ml";
+      } else if (/^sachet/.test(u) && /\bcitronnelle moulue\b/.test(name)) {
+        quantity *= 2;
+        scaledUnit = "cc";
       }
 
       const isTeaspoonUnit = /^(cc|c\.c\.?|c\.\s*à\s*c\.?|c\.\s*à\s*caf[ée]|cuill[èe]res?\s+à\s+caf[ée])$/.test(String(scaledUnit || "").trim().toLowerCase());
