@@ -2375,8 +2375,7 @@
       }
 
       const eligibleRecipes = state.recipes.filter(matchesPickMealFilters);
-      const pool = eligibleRecipes.filter((r) => !excludeIds.has(r.id));
-      const source = pool.length > 0 ? pool : eligibleRecipes;
+      const source = eligibleRecipes.filter((r) => !excludeIds.has(r.id));
 
       const scoredAll = source
         .map((r) => {
@@ -2390,6 +2389,11 @@
       const restPicked = scoredAll.filter((x) => !pickedIds.has(x.recipe.id)).slice(0, 8 - favPicked.length);
 
       return [...favPicked, ...restPicked].slice(0, 8);
+    }
+
+    function resetSmartMealSuggestions(modal) {
+      modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, modal.dayIndex, modal.slotKey);
+      modal.suggestionHistory = modal.suggestions.map(({ recipe }) => recipe.id);
     }
 
     function persistConfig() {
@@ -4762,7 +4766,7 @@
                   </div>
                 ` : ""}
                 ${!q && activeCat === "Toutes" && !suggestions?.length ? `
-                  <p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Aucune recette ne correspond aux catégories nutritionnelles choisies dans les paramètres du foyer.</p>
+                  <p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">${state.modal.suggestionHistory?.length ? "Toutes les recettes éligibles ont déjà été proposées. Modifiez les filtres ou rouvrez le sélecteur pour recommencer." : "Aucune recette ne correspond aux filtres nutritionnels, de temps ou de favoris sélectionnés."}</p>
                 ` : ""}
 
                 <div class="rounded-2xl border-2 border-slate-300/90 bg-slate-100/75 p-3.5 sm:p-4 shadow-xs space-y-2.5">
@@ -6175,9 +6179,10 @@
         prepTimeFilter: RECIPE_PREP_TIME_FILTERS.map((filter) => filter.id),
         categoryFilter: "Toutes",
         freeExpanded: openFree || Boolean(entry?.freeMeal),
-        freeText: entry?.freeMeal?.label || ""
+        freeText: entry?.freeMeal?.label || "",
+        suggestionHistory: []
       };
-      state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, dayIndex, slotKey);
+      resetSmartMealSuggestions(state.modal);
       render();
     }
 
@@ -6756,15 +6761,16 @@
         render(); return;
       }
       if (action === "reroll-suggestions" && state.modal?.type === "pickMeal") {
-        const excl = new Set((state.modal.suggestions || []).map((s) => s.recipe.id));
-        state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, state.modal.dayIndex, state.modal.slotKey, excl);
+        const history = new Set(state.modal.suggestionHistory || (state.modal.suggestions || []).map((s) => s.recipe.id));
+        state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, state.modal.dayIndex, state.modal.slotKey, history);
+        state.modal.suggestionHistory = [...history, ...state.modal.suggestions.map(({ recipe }) => recipe.id)];
         trackUsageEvent("reroll");
         render(); return;
       }
       if (action === "toggle-pick-meal-fav-switch" && state.modal?.type === "pickMeal") {
         state.modal.favoritesOnly = !state.modal.favoritesOnly;
         state.modal.categoryFilter = "Toutes";
-        state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, state.modal.dayIndex, state.modal.slotKey);
+        resetSmartMealSuggestions(state.modal);
         render(); return;
       }
       if ((action === "toggle-pick-meal-nutrition-filter" || action === "toggle-pick-meal-prep-time-filter") && state.modal?.type === "pickMeal") {
@@ -6779,7 +6785,7 @@
         if (isNutritionFilter) state.modal.nutritionFilter = nextValues;
         else state.modal.prepTimeFilter = nextValues;
         state.modal.categoryFilter = "Toutes";
-        state.modal.suggestions = buildSmartMealSuggestions(state.selectedWeekMonday, state.modal.dayIndex, state.modal.slotKey);
+        resetSmartMealSuggestions(state.modal);
         render(); return;
       }
       if (action === "filter-pick-meal-cat" && state.modal?.type === "pickMeal") {
