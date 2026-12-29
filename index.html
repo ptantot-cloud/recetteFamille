@@ -4767,16 +4767,16 @@
                     <button type="button" data-action="clear-pick-meal-search" title="Effacer la recherche" aria-label="Effacer la recherche" class="mr-1 inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition ${search ? "" : "hidden"}">${renderIcon("close")}</button>
                   </div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div class="flex min-w-0 items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1" role="group" aria-label="Filtrer par score nutritionnel">
+                    <div class="flex w-full min-w-0 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1" role="group" aria-label="Filtrer par score nutritionnel">
                       ${NUTRITION_RATING_CATEGORIES.filter((category) => state.householdNutritionCategories.includes(category.label)).map((category) => {
                         const selected = state.modal.nutritionFilter.includes(category.label);
-                        return `<button type="button" data-action="toggle-pick-meal-nutrition-filter" data-nutrition="${category.label}" aria-pressed="${selected}" class="h-8 shrink-0 rounded-lg px-2 text-[10px] font-bold transition ${selected ? category.buttonClass : "bg-slate-100 text-slate-500"}">${selected ? category.emoji : "⚪"} ${category.label}</button>`;
+                        return `<button type="button" data-action="toggle-pick-meal-nutrition-filter" data-nutrition="${category.label}" aria-pressed="${selected}" class="h-8 min-w-0 flex-1 rounded-lg px-1 text-center text-[10px] font-bold transition ${selected ? category.buttonClass : "bg-slate-100 text-slate-500"}">${selected ? category.emoji : "⚪"} ${category.label}</button>`;
                       }).join("")}
                     </div>
-                    <div class="flex min-w-0 items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1" role="group" aria-label="Filtrer par temps de préparation">
+                    <div class="flex w-full min-w-0 items-center gap-1 rounded-xl border border-slate-200 bg-white p-1" role="group" aria-label="Filtrer par temps de préparation">
                       ${RECIPE_PREP_TIME_FILTERS.map((filter) => {
                         const selected = state.modal.prepTimeFilter.includes(filter.id);
-                        return `<button type="button" data-action="toggle-pick-meal-prep-time-filter" data-prep-time="${filter.id}" aria-pressed="${selected}" class="h-8 shrink-0 rounded-lg px-2 text-[10px] font-bold transition ${selected ? "bg-indigo-100 text-indigo-800" : "bg-slate-100 text-slate-500"}">${filter.label}</button>`;
+                        return `<button type="button" data-action="toggle-pick-meal-prep-time-filter" data-prep-time="${filter.id}" aria-pressed="${selected}" class="h-8 min-w-0 flex-1 rounded-lg px-1 text-center text-[10px] font-bold transition ${selected ? "bg-indigo-100 text-indigo-800" : "bg-slate-100 text-slate-500"}">${filter.label}</button>`;
                       }).join("")}
                     </div>
                   </div>
@@ -5717,7 +5717,8 @@
 
       const detectedNorms = ingredients
         .map((i) => normalizeMatchText(i?.name || ""))
-        .filter(Boolean);
+        .filter(Boolean)
+        .filter((name, index, names) => names.indexOf(name) === index);
       const detectedProteins = getDetectedProteinKeys(detectedNorms);
 
       const matchesDetectedIngredient = (ingNameNorm, detNorm) => {
@@ -5744,6 +5745,7 @@
               let matchedCount = 0;
               let totalWeight = 0;
               let matchedWeight = 0;
+              let matchedDetectedCount = 0;
 
               recIngredients.forEach((ing) => {
                 const weight = getIngredientWeight(ing);
@@ -5755,11 +5757,16 @@
                   matchedWeight += weight;
                 }
               });
+              matchedDetectedCount = detectedNorms.filter((det) =>
+                recIngredients.some((ing) => matchesDetectedIngredient(normalizeMatchText(ing?.name || ""), det))
+              ).length;
 
               const completeness = totalWeight > 0 ? Math.min(100, Math.round((matchedWeight / totalWeight) * 100)) : 0;
-              return { recipe: rec, matchedCount, totalCount, completeness, matchedWeight, hasConflictingProtein };
+              return { recipe: rec, matchedCount, matchedDetectedCount, totalCount, completeness, matchedWeight, hasConflictingProtein };
             })
-            .filter((entry) => entry.matchedCount > 0 && !entry.hasConflictingProtein)
+            .filter((entry) => entry.matchedCount > 0
+              && !entry.hasConflictingProtein
+              && (state.photoOverlay.ingredientMatchMode !== "all" || entry.matchedDetectedCount === detectedNorms.length))
             .sort((a, b) => (b.completeness - a.completeness) || (b.matchedWeight - a.matchedWeight) || (b.matchedCount - a.matchedCount))
         : [];
       const freeSlotsNext10Days = getFreeMealSlotsInNextDays(10);
@@ -5852,13 +5859,21 @@
 
               <!-- Zone pleine largeur en dessous : recettes correspondantes + complétude -->
               <div class="space-y-3 rounded-2xl border border-indigo-100 bg-indigo-50/35 p-4 min-w-0">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-900 truncate">${renderIcon("restaurant", "mr-1 inline h-4 w-4")}Recettes correspondantes</span>
-                  <span class="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold shrink-0">${matchingRecipes.length}</span>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-900 truncate">${renderIcon("restaurant", "mr-1 inline h-4 w-4")}Recettes correspondantes</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold shrink-0">${matchingRecipes.length}</span>
+                  </div>
+                  <div class="inline-flex items-center gap-1 rounded-lg border border-indigo-100 bg-white p-1" role="group" aria-label="Mode de correspondance des ingrédients">
+                    <button type="button" data-action="photo-set-ingredient-match-mode" data-mode="any" aria-pressed="${state.photoOverlay.ingredientMatchMode !== "all"}" class="rounded-md px-2.5 py-1 text-[10px] font-bold transition ${state.photoOverlay.ingredientMatchMode !== "all" ? "bg-indigo-100 text-indigo-800" : "text-slate-500 hover:bg-slate-50"}">Au moins un</button>
+                    <button type="button" data-action="photo-set-ingredient-match-mode" data-mode="all" aria-pressed="${state.photoOverlay.ingredientMatchMode === "all"}" class="rounded-md px-2.5 py-1 text-[10px] font-bold transition ${state.photoOverlay.ingredientMatchMode === "all" ? "bg-indigo-100 text-indigo-800" : "text-slate-500 hover:bg-slate-50"}">Tous (ET)</button>
+                  </div>
                 </div>
                 ${matchingRecipes.length === 0 ? `
                   <div class="rounded-xl border border-dashed border-slate-200 bg-white/80 p-4 text-center text-xs text-slate-400">
-                    ${ingredients.length ? "Aucune recette ne correspond à ces ingrédients." : "Ajoutez ou détectez des ingrédients pour voir des recettes."}
+                    ${ingredients.length
+                      ? (state.photoOverlay.ingredientMatchMode === "all" ? "Aucune recette ne contient tous les ingrédients sélectionnés. Essayez « Au moins un » ou retirez un ingrédient." : "Aucune recette ne correspond à ces ingrédients.")
+                      : "Ajoutez ou détectez des ingrédients pour voir des recettes."}
                   </div>
                 ` : `
                   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -6806,6 +6821,7 @@
           analysisStep: "",
           errorMsg: "",
           ingredients: [],
+          ingredientMatchMode: "any",
           ingredientDraft: ""
         };
         render();
@@ -6892,6 +6908,14 @@
         state.photoOverlay.ingredientDraft = "";
         render();
         document.getElementById("photo-ingredient-name")?.focus();
+        return;
+      }
+      if (action === "photo-set-ingredient-match-mode" && state.photoOverlay) {
+        const mode = target.dataset.mode;
+        if (mode === "any" || mode === "all") {
+          state.photoOverlay.ingredientMatchMode = mode;
+          render();
+        }
         return;
       }
       if (action === "photo-remove-ingredient" && state.photoOverlay) {
