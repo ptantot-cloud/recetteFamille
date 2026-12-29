@@ -2339,6 +2339,7 @@
     const state = {
       isMobileLandscape: detectMobileLandscape(),
       activeTab: "planning",
+      adminMode: initialCode === ADMIN_HOUSEHOLD_CODE && savedCfg.adminMode === true,
       selectedWeekMonday: CURRENT_MONDAY_ISO,
       shoppingWeek1Monday: CURRENT_MONDAY_ISO,
       shoppingWeek2Monday: toIsoDate(addDaysToIso(CURRENT_MONDAY_ISO, 7)),
@@ -2429,7 +2430,7 @@
     };
 
     function canManageRecipes() {
-      return normalizeHouseholdCode(state.householdCode) === ADMIN_HOUSEHOLD_CODE;
+      return normalizeHouseholdCode(state.householdCode) === ADMIN_HOUSEHOLD_CODE && state.adminMode === true;
     }
 
     function isFavoriteRecipe(recipeId) {
@@ -2525,6 +2526,7 @@
       try {
         localStorage.setItem(CONFIG_KEY, JSON.stringify({
           householdCode: state.householdCode,
+          adminMode: state.adminMode === true,
           householdTheme: normalizeHouseholdTheme(state.householdTheme),
           householdIconStyle: normalizeHouseholdIconStyle(state.householdIconStyle),
           householdServings: normalizeHouseholdServings(state.householdServings),
@@ -4547,6 +4549,12 @@
               </nav>
             </div>
             <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-1">
+              ${normalizeHouseholdCode(state.householdCode) === ADMIN_HOUSEHOLD_CODE ? `
+                <button type="button" data-action="toggle-admin-mode" aria-pressed="${state.adminMode === true}" title="${state.adminMode ? "Désactiver le mode administration" : "Activer le mode administration"}" aria-label="${state.adminMode ? "Désactiver le mode administration" : "Activer le mode administration"}" class="h-9 sm:h-10 px-2 sm:px-2.5 rounded-xl border ${state.adminMode ? "border-violet-300 bg-violet-100 text-violet-800" : "border-slate-200 bg-white text-slate-600"} flex items-center justify-center gap-1.5 text-[10px] sm:text-xs font-bold transition shrink-0">
+                  <span class="relative inline-flex h-4 w-7 rounded-full ${state.adminMode ? "bg-violet-600" : "bg-slate-300"} transition"><span class="absolute top-0.5 ${state.adminMode ? "left-3.5" : "left-0.5"} h-3 w-3 rounded-full bg-white shadow transition-all"></span></span>
+                  <span class="hidden sm:inline">${state.adminMode ? "Admin" : "Standard"}</span>
+                </button>
+              ` : ""}
               ${activeEvent ? `
                 <button data-action="preview-special-event" title="${escapeHtml(activeEvent.title)}" aria-label="${escapeHtml(activeEvent.title)}" class="nav-event-button relative h-9 w-9 sm:h-10 sm:w-10 rounded-xl text-white flex items-center justify-center text-base sm:text-lg shadow-sm hover:brightness-105 active:scale-95 transition shrink-0" style="background-image:${activeEvent.theme}">
                   ${renderIcon("celebration", "h-5 w-5")}
@@ -8147,6 +8155,16 @@
         if (state.storeOverlay.keepScreenAwake) acquireScreenWakeLock(true);
         else releaseScreenWakeLock();
         render(); return;
+      }
+
+      if (action === "toggle-admin-mode") {
+        if (normalizeHouseholdCode(state.householdCode) !== ADMIN_HOUSEHOLD_CODE) return;
+        state.adminMode = !state.adminMode;
+        if (!state.adminMode && state.statsViewMode === "compare") state.statsViewMode = "overview";
+        persistConfig();
+        render();
+        showToast(state.adminMode ? "Mode administration activé." : "Mode standard activé.");
+        return;
       }
 
       if (action === "open-sync") {
