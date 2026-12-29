@@ -5150,7 +5150,7 @@
       const category = getNutritionRating(score);
       if (!category) return "";
       return `
-        <span title="Nutri-Score ${Math.round(score)}/100 · ${category.emoji} ${escapeHtml(category.label)}" aria-label="Nutri-Score ${Math.round(score)}/100, ${category.emoji} ${escapeHtml(category.label)}" class="absolute left-1.5 top-1/2 inline-flex h-5 -translate-y-1/2 items-center gap-1 rounded-md border px-1.5 text-[10px] font-bold leading-none backdrop-blur-xs ${category.badgeClass}">
+        <span title="Nutri-Score ${Math.round(score)}/100 · ${category.emoji} ${escapeHtml(category.label)}" aria-label="Nutri-Score ${Math.round(score)}/100, ${category.emoji} ${escapeHtml(category.label)}" class="absolute left-1.5 top-1/2 inline-flex h-5 w-[58px] -translate-y-1/2 items-center justify-center gap-1 rounded-md border px-1.5 text-[10px] font-bold leading-none backdrop-blur-xs ${category.badgeClass}">
           ${renderIcon("nutrition", "h-3 w-3")}
           <span>${Math.round(score)}</span>
         </span>
