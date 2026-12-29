@@ -921,7 +921,7 @@
           { name: "Crème épaisse", quantity: 100, unit: "g", aisle: "Crèmerie & Œufs" }
         ],
         steps: [
-          { text: "**Cuisson du poulet**\n• Faites dorer le poulet avec du paprika, du cumin, sel et poivre pendant 7 minutes.", timerMinutes: 7 },
+          { text: "**Cuisson du poulet**\n• Faites dorer le poulet avec du paprika et du cumin. Salez et poivrez selon le goût, puis poursuivez la cuisson pendant 7 minutes.", timerMinutes: 7 },
           { text: "**Salsa fraîche**\n• Coupez les tomates et les avocats en dés avec le jus de citron vert.", timerMinutes: 0 },
           { text: "**Montage des tacos**\n• Réchauffez les tortillas 1 minute et garnissez à table.", timerMinutes: 1 }
         ]
@@ -972,6 +972,9 @@
         quantity *= 200;
         scaledUnit = "g";
       } else if (/^paquet/.test(u) && /\bpoulet\b/.test(name)) {
+        quantity *= 400;
+        scaledUnit = "g";
+      } else if (/^paquet/.test(u) && /\bdinde\b/.test(name)) {
         quantity *= 400;
         scaledUnit = "g";
       } else if (/^sachet/.test(u) && /\bsauce soja\b/.test(name)) {
@@ -1054,6 +1057,9 @@
         scaledUnit = "g";
       } else if (/^paquet/.test(u) && /(?:viande hachee.*(?:boeuf|bœuf)|(?:boeuf|bœuf).*hachee)/.test(name)) {
         quantity *= 400;
+        scaledUnit = "g";
+      } else if (/^paquet/.test(u) && /\bfeta\b/.test(name)) {
+        quantity *= 150;
         scaledUnit = "g";
       } else if (/^sachet/.test(u) && /\bsauce teriyaki\b/.test(name)) {
         quantity *= 75;
