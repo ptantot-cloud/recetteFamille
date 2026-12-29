@@ -3280,6 +3280,50 @@
       })).sort((a, b) => b.date.localeCompare(a.date) || a.code.localeCompare(b.code) || a.slot.localeCompare(b.slot));
     }
 
+    function aggregateMealHistoryAverages(meals, period) {
+      const granularity = period === "day" || period === "today" || period === "7d"
+        ? "day"
+        : period === "month" ? "week" : "month";
+      const buckets = new Map();
+      meals.forEach((meal) => {
+        const date = addDaysToIso(meal.date, 0);
+        let key = meal.date;
+        if (granularity === "week") key = toIsoDate(getMondayOfDate(date));
+        else if (granularity === "month") key = meal.date.slice(0, 7);
+        if (!buckets.has(key)) buckets.set(key, { key, meals: 0, kcalTotal: 0, kcalCount: 0, scoreTotal: 0, scoreCount: 0 });
+        const bucket = buckets.get(key);
+        bucket.meals += 1;
+        if (meal.kcalPerServing !== null) {
+          bucket.kcalTotal += meal.kcalPerServing;
+          bucket.kcalCount += 1;
+        }
+        if (meal.score !== null) {
+          bucket.scoreTotal += meal.score;
+          bucket.scoreCount += 1;
+        }
+      });
+
+      return [...buckets.values()].sort((a, b) => a.key.localeCompare(b.key)).slice(-12).map((bucket) => {
+        let label = bucket.key;
+        if (granularity === "day") {
+          label = addDaysToIso(bucket.key, 0).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+        } else if (granularity === "week") {
+          const weekStart = addDaysToIso(bucket.key, 0);
+          const weekEnd = addDaysToIso(bucket.key, 6);
+          label = `${weekStart.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}–${weekEnd.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}`;
+        } else {
+          const [year, month] = bucket.key.split("-").map(Number);
+          label = new Date(year, month - 1, 1, 12).toLocaleDateString("fr-FR", { month: "short", year: "2-digit" });
+        }
+        return {
+          ...bucket,
+          label,
+          averageKcal: bucket.kcalCount ? bucket.kcalTotal / bucket.kcalCount : null,
+          averageScore: bucket.scoreCount ? bucket.scoreTotal / bucket.scoreCount : null
+        };
+      });
+    }
+
     function aggregateTimelineSeries(householdsList, granularity = "month", householdFilter = "ALL", statsPeriod = "all", selectedDay = toIsoDate(new Date())) {
       const targetList = householdFilter === "ALL"
         ? householdsList
@@ -4539,6 +4583,7 @@
                         <div class="landscape-meal-card-img h-20 relative bg-slate-100 cursor-pointer shrink-0" data-action="open-detail" data-id="${rec.id}" data-guests="${entry.guests || 4}">
                           <img src="${escapeHtml(rec.image)}" alt="${escapeHtml(rec.title)}" loading="lazy" onerror="this.src='https://placehold.co/600x360/e0e7ff/4338ca?text=Popote'" class="w-full h-full object-cover" />
                           <span class="absolute top-1 left-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-950/60 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${renderMealIcon(slot.icon, "h-3 w-3")} ${slot.label}</span>
+                          ${renderPlanningNutritionBadge(rec)}
                           <span title="Cuisinée ou programmée ${cookCounts[rec.id] || 0} fois récemment" class="absolute bottom-1 left-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-900/55 text-white border-white/25 inline-flex items-center justify-center gap-1">
                             ${renderIcon("chef", "h-4 w-4 shrink-0 text-slate-200")}
                             <span>${cookCounts[rec.id] || 0}×</span>
@@ -5066,6 +5111,20 @@
       `;
     }
 
+    function renderPlanningNutritionBadge(rec) {
+      const rating = getRecipeHealthRating(rec);
+      const score = Number(rating?.score);
+      if (rating?.score === null || rating?.score === undefined || rating?.score === "" || !Number.isFinite(score) || !rec?.nutrition || typeof rec.nutrition !== "object") return "";
+      const category = getNutritionRating(score);
+      if (!category) return "";
+      return `
+        <span title="Nutri-Score ${Math.round(score)}/100 · ${category.emoji} ${escapeHtml(category.label)}" aria-label="Nutri-Score ${Math.round(score)}/100, ${category.emoji} ${escapeHtml(category.label)}" class="absolute left-1.5 top-1/2 inline-flex h-5 -translate-y-1/2 items-center gap-1 rounded-md border px-1.5 text-[10px] font-bold leading-none backdrop-blur-xs ${category.badgeClass}">
+          ${renderIcon("nutrition", "h-3 w-3")}
+          <span>${Math.round(score)}</span>
+        </span>
+      `;
+    }
+
     function renderRecipeNutritionDetails(rec) {
       const rating = getRecipeHealthRating(rec);
       const score = Number(rating?.score);
@@ -5432,6 +5491,11 @@
         }];
         const effectiveHouseholdFilter = isAdmin ? statsHouseholdFilter : state.householdCode;
         const mealHistoryRows = getPastMealHistory(statsHouseholds, statsPeriod, statsSelectedDay, effectiveHouseholdFilter);
+        const mealHistorySeries = aggregateMealHistoryAverages(mealHistoryRows, statsPeriod);
+        const mealHistoryGroupingLabel = statsPeriod === "day" || statsPeriod === "today" || statsPeriod === "7d"
+          ? "jour"
+          : statsPeriod === "month" ? "semaine" : "mois";
+        const mealHistoryMaxKcal = Math.max(100, Math.ceil(Math.max(0, ...mealHistorySeries.map((bucket) => bucket.averageKcal || 0)) / 100) * 100);
         const mealHistorySummary = mealHistoryRows.reduce((summary, meal) => {
           summary.meals += 1;
           summary.servings += meal.servings;
@@ -5730,32 +5794,32 @@
                 ` : isStatsTab ? `
                   <div class="space-y-3">
                     <div class="rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm">
-                      <div class="flex flex-wrap items-center gap-2">
-                        <label class="flex min-w-[8.5rem] flex-1 items-center gap-2 rounded-xl bg-slate-50 px-2.5">
+                      <div class="flex min-w-0 items-center gap-1.5">
+                        <label class="flex h-9 w-24 shrink-0 items-center gap-1.5 rounded-xl bg-slate-50 px-2 sm:w-32 sm:px-2.5">
                           ${renderIcon("calendar", "h-4 w-4 shrink-0 text-indigo-600")}
                           <span class="sr-only">Période</span>
-                          <select id="stats-period-filter" aria-label="Période des statistiques" class="h-9 min-w-0 flex-1 bg-transparent text-xs font-bold text-slate-800 focus:outline-none">
+                          <select id="stats-period-filter" aria-label="Période des statistiques" class="h-9 min-w-0 w-full flex-1 bg-transparent text-[11px] font-bold text-slate-800 focus:outline-none sm:text-xs">
                             ${Object.entries(statsPeriodLabels).map(([pKey, pLabel]) => `<option value="${pKey}" ${statsPeriod === pKey ? "selected" : ""}>${pLabel}</option>`).join("")}
                           </select>
                         </label>
-                        ${isAdmin ? `<label class="flex min-w-[8rem] flex-1 items-center gap-2 rounded-xl bg-slate-50 px-2.5">
-                          ${renderIcon("house", "h-4 w-4 shrink-0 text-indigo-600")}
+                        ${isAdmin ? `<label class="flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-xl bg-slate-50 px-2 sm:px-2.5">
+                          ${renderIcon("house", "hidden h-4 w-4 shrink-0 text-indigo-600 sm:block")}
                           <span class="sr-only">Foyer</span>
-                          <select id="stats-household-filter" aria-label="Filtrer par foyer" class="h-9 min-w-0 w-full flex-1 bg-transparent text-xs font-bold text-slate-800 focus:outline-none">
+                          <select id="stats-household-filter" aria-label="Filtrer par foyer" class="h-9 min-w-0 w-full flex-1 truncate bg-transparent text-[11px] font-bold text-slate-800 focus:outline-none sm:text-xs">
                             <option value="ALL" ${statsHouseholdFilter === "ALL" ? "selected" : ""}>Tous les foyers (${state.adminHouseholds.length})</option>
                             ${state.adminHouseholds.map((h) => `<option value="${escapeHtml(h.code)}" ${statsHouseholdFilter === h.code ? "selected" : ""}>${escapeHtml(h.code)}</option>`).join("")}
                           </select>
-                        </label>` : `<div class="flex min-w-[8rem] flex-1 items-center gap-2 rounded-xl bg-indigo-50 px-2.5 text-xs font-bold text-indigo-800">${renderIcon("house", "h-4 w-4 shrink-0")}<span class="truncate">${escapeHtml(state.householdCode)}</span></div>`}
-                        <div class="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
+                        </label>` : `<div class="flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-xl bg-indigo-50 px-2 text-[11px] font-bold text-indigo-800 sm:gap-2.5 sm:px-2.5 sm:text-xs">${renderIcon("house", "h-4 w-4 shrink-0")}<span class="truncate">${escapeHtml(state.householdCode)}</span></div>`}
+                        ${isAdmin ? `<div class="flex shrink-0 items-center gap-1">
+                          <button type="button" data-action="admin-refresh-households" title="Actualiser les foyers et les statistiques" aria-label="Actualiser les foyers et les statistiques" ${state.adminLoading ? "disabled" : ""} class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-indigo-300 hover:text-indigo-700 disabled:cursor-wait disabled:opacity-50">${renderIcon("rotate", state.adminLoading ? "h-4 w-4 animate-spin" : "h-4 w-4")}</button>
+                          <button type="button" data-action="admin-reset-usage-stats" title="Réinitialiser toutes les statistiques" aria-label="Réinitialiser toutes les statistiques" ${state.adminLoading ? "disabled" : ""} class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 text-rose-600 transition hover:bg-rose-50 disabled:opacity-50">${renderIcon("trash")}</button>
+                        </div>` : ""}
+                      </div>
+                      <div class="mt-2 flex min-w-0 items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 no-scrollbar">
                           <button type="button" data-action="stats-set-view" data-view="overview" aria-pressed="${statsViewMode === "overview"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "overview" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Synthèse</button>
                           <button type="button" data-action="stats-set-view" data-view="details" aria-pressed="${statsViewMode === "details"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "details" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Détails</button>
                           <button type="button" data-action="stats-set-view" data-view="meals" aria-pressed="${statsViewMode === "meals"}" class="h-7 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "meals" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Repas réalisés</button>
                           ${isAdmin ? `<button type="button" data-action="stats-set-view" data-view="compare" aria-pressed="${statsViewMode === "compare"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "compare" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Comparatifs</button>` : ""}
-                        </div>
-                        <div class="ml-auto flex items-center gap-1">
-                          ${isAdmin ? `<button type="button" data-action="admin-refresh-households" title="Actualiser" aria-label="Actualiser les foyers" ${state.adminLoading ? "disabled" : ""} class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-indigo-300 hover:text-indigo-700 disabled:cursor-wait disabled:opacity-50">${renderIcon("rotate", state.adminLoading ? "h-4 w-4 animate-spin" : "h-4 w-4")}</button>` : ""}
-                          ${isAdmin ? `<button type="button" data-action="admin-reset-usage-stats" title="Réinitialiser toutes les statistiques" aria-label="Réinitialiser toutes les statistiques" ${state.adminLoading ? "disabled" : ""} class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-rose-200 text-rose-600 transition hover:bg-rose-50 disabled:opacity-50">${renderIcon("trash")}</button>` : ""}
-                        </div>
                       </div>
                     </div>
 
@@ -5920,6 +5984,46 @@
                           <div class="rounded-xl border border-amber-100 bg-amber-50 p-3"><div class="text-[10px] font-bold text-amber-700">Calories estimées</div><div class="mt-1 text-xl font-extrabold text-amber-950">${mealHistorySummary.nutritionMeals ? `${Math.round(mealHistorySummary.totalKcal).toLocaleString("fr-FR")} kcal` : "—"}</div><div class="text-[10px] text-amber-800">Données disponibles pour ${mealHistorySummary.nutritionMeals} repas</div></div>
                           <div class="rounded-xl border border-emerald-100 bg-emerald-50 p-3"><div class="text-[10px] font-bold text-emerald-700">Score moyen pondéré</div><div class="mt-1 text-xl font-extrabold text-emerald-950">${mealHistorySummary.scoredServings ? `${Math.round(mealHistorySummary.weightedScore / mealHistorySummary.scoredServings)}/100` : "—"}</div></div>
                         </div>
+                        ${mealHistoryRows.length ? `
+                          <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                            <section class="rounded-xl border border-amber-100 bg-amber-50/40 p-3" aria-label="Moyenne des calories par repas">
+                              <div class="mb-2 flex items-center justify-between gap-2">
+                                <h5 class="text-xs font-extrabold text-amber-950">Calories moyennes / repas</h5>
+                                <span class="text-[10px] font-semibold text-amber-800">par portion · par ${mealHistoryGroupingLabel}</span>
+                              </div>
+                              ${mealHistorySeries.some((bucket) => bucket.averageKcal !== null) ? `
+                                <div class="grid h-36 items-end gap-1 border-b border-amber-200 pb-1" style="grid-template-columns:repeat(${mealHistorySeries.length},minmax(0,1fr))">
+                                  ${mealHistorySeries.map((bucket) => {
+                                    const barHeight = bucket.averageKcal === null ? 0 : Math.max(4, Math.round(bucket.averageKcal / mealHistoryMaxKcal * 100));
+                                    return `<div class="flex h-full min-w-0 flex-col items-center justify-end gap-1" title="${escapeHtml(bucket.label)} · ${bucket.meals} repas · moyenne ${bucket.averageKcal === null ? "indisponible" : `${Math.round(bucket.averageKcal)} kcal`}">
+                                      <span class="truncate text-[9px] font-bold text-amber-900">${bucket.averageKcal === null ? "—" : Math.round(bucket.averageKcal)}</span>
+                                      <div class="flex h-full w-full items-end"><span class="w-full rounded-t bg-amber-500" style="height:${barHeight}%"></span></div>
+                                      <span class="w-full truncate text-center text-[9px] font-semibold text-slate-500">${escapeHtml(bucket.label)}</span>
+                                    </div>`;
+                                  }).join("")}
+                                </div>
+                              ` : `<p class="py-8 text-center text-[11px] text-slate-500">Aucune donnée calorique pour cette période.</p>`}
+                            </section>
+                            <section class="rounded-xl border border-emerald-100 bg-emerald-50/40 p-3" aria-label="Moyenne du score nutritionnel par repas">
+                              <div class="mb-2 flex items-center justify-between gap-2">
+                                <h5 class="text-xs font-extrabold text-emerald-950">Score nutritionnel moyen / repas</h5>
+                                <span class="text-[10px] font-semibold text-emerald-800">sur 100 · par ${mealHistoryGroupingLabel}</span>
+                              </div>
+                              ${mealHistorySeries.some((bucket) => bucket.averageScore !== null) ? `
+                                <div class="grid h-36 items-end gap-1 border-b border-emerald-200 pb-1" style="grid-template-columns:repeat(${mealHistorySeries.length},minmax(0,1fr))">
+                                  ${mealHistorySeries.map((bucket) => {
+                                    const barHeight = bucket.averageScore === null ? 0 : Math.max(4, Math.round(bucket.averageScore));
+                                    return `<div class="flex h-full min-w-0 flex-col items-center justify-end gap-1" title="${escapeHtml(bucket.label)} · ${bucket.meals} repas · score moyen ${bucket.averageScore === null ? "indisponible" : `${Math.round(bucket.averageScore)}/100`}">
+                                      <span class="truncate text-[9px] font-bold text-emerald-900">${bucket.averageScore === null ? "—" : Math.round(bucket.averageScore)}</span>
+                                      <div class="flex h-full w-full items-end"><span class="w-full rounded-t bg-emerald-500" style="height:${barHeight}%"></span></div>
+                                      <span class="w-full truncate text-center text-[9px] font-semibold text-slate-500">${escapeHtml(bucket.label)}</span>
+                                    </div>`;
+                                  }).join("")}
+                                </div>
+                              ` : `<p class="py-8 text-center text-[11px] text-slate-500">Aucun score nutritionnel pour cette période.</p>`}
+                            </section>
+                          </div>
+                        ` : ""}
                         ${mealHistoryRows.length ? `
                           <div class="overflow-x-auto rounded-xl border border-slate-200">
                             <table class="w-full min-w-[700px] border-collapse text-left text-xs">
