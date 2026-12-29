@@ -5845,7 +5845,7 @@
                   </div>
 
                   <div class="flex items-center gap-2 min-w-0 shrink-0">
-                    <input id="photo-ingredient-name" type="text" value="${escapeHtml(ingredientDraft)}" placeholder="Ajouter un ingrédient..." class="flex-1 min-w-0 h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:border-emerald-500" />
+                    <input id="photo-ingredient-name" type="text" value="${escapeHtml(ingredientDraft)}" placeholder="Ex. poulet riz — les mots séparés par un espace sont combinés" class="flex-1 min-w-0 h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:border-emerald-500" />
                     <button type="button" data-action="photo-add-ingredient" class="h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shrink-0 inline-flex items-center gap-1">${renderIcon("plus")}Ajouter</button>
                   </div>
 
@@ -6826,7 +6826,7 @@
           analysisStep: "",
           errorMsg: "",
           ingredients: [],
-          ingredientMatchMode: "any",
+          ingredientMatchMode: "all",
           ingredientDraft: ""
         };
         render();
