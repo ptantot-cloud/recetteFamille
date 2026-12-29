@@ -4195,19 +4195,19 @@
                 </span>
                 <span class="hidden sm:inline text-[10px] uppercase tracking-wider ${state.recipeFavoritesOnly ? "text-amber-700" : "text-slate-400"}">${state.recipeFavoritesOnly ? "ON" : "OFF"}</span>
               </button>
-              <div role="group" aria-label="Filtrer par qualité nutritionnelle" class="order-3 basis-full sm:order-2 sm:basis-auto inline-flex h-10 sm:h-11 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-1.5 shadow-xs">
-                <span class="px-1 text-indigo-600">${renderIcon("nutrition", "h-4 w-4")}</span>
+              <div role="group" aria-label="Filtrer par qualité nutritionnelle" class="order-3 basis-full sm:order-2 sm:basis-[17rem] inline-flex h-10 sm:h-11 w-full sm:w-[17rem] min-w-0 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-1.5 shadow-xs">
+                <span class="px-1 text-indigo-600 shrink-0">${renderIcon("nutrition", "h-4 w-4")}</span>
                 ${NUTRITION_RATING_CATEGORIES.filter((category) => state.householdNutritionCategories.includes(category.label)).map((category) => {
                   const type = category.label;
                   const selected = state.recipeNutritionFilter.includes(type);
-                  return `<button type="button" data-action="toggle-recipe-nutrition-filter" data-nutrition="${type}" aria-pressed="${selected}" class="h-8 px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition ${selected ? `${category.buttonClass} shadow-xs` : "bg-slate-100 text-slate-500 hover:bg-slate-200"}">${selected ? category.emoji : "⚪"} ${type}</button>`;
+                  return `<button type="button" data-action="toggle-recipe-nutrition-filter" data-nutrition="${type}" aria-pressed="${selected}" class="h-8 min-w-0 flex-1 rounded-lg px-1 text-center text-[10px] font-bold whitespace-nowrap transition ${selected ? `${category.buttonClass} shadow-xs` : "bg-slate-100 text-slate-500 hover:bg-slate-200"}">${selected ? category.emoji : "⚪"} ${type}</button>`;
                 }).join("")}
               </div>
-              <div role="group" aria-label="Filtrer par temps de préparation" class="order-4 basis-full sm:order-4 sm:basis-auto inline-flex h-10 sm:h-11 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-1.5 shadow-xs">
-                <span class="px-1 text-indigo-600">${renderIcon("timer", "h-4 w-4")}</span>
+              <div role="group" aria-label="Filtrer par temps de préparation" class="order-4 basis-full sm:order-4 sm:basis-[17rem] inline-flex h-10 sm:h-11 w-full sm:w-[17rem] min-w-0 shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-1.5 shadow-xs">
+                <span class="px-1 text-indigo-600 shrink-0">${renderIcon("timer", "h-4 w-4")}</span>
                 ${RECIPE_PREP_TIME_FILTERS.map((filter) => {
                   const selected = state.recipePrepTimeFilter.includes(filter.id);
-                  return `<button type="button" data-action="toggle-recipe-prep-time-filter" data-prep-time="${filter.id}" aria-pressed="${selected}" class="h-8 px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition ${selected ? "bg-indigo-100 text-indigo-800 shadow-xs" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}">${filter.label}</button>`;
+                  return `<button type="button" data-action="toggle-recipe-prep-time-filter" data-prep-time="${filter.id}" aria-pressed="${selected}" class="h-8 min-w-0 flex-1 rounded-lg px-1 text-center text-[10px] font-bold whitespace-nowrap transition ${selected ? "bg-indigo-100 text-indigo-800 shadow-xs" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}">${filter.label}</button>`;
                 }).join("")}
               </div>
               <div class="relative order-2 basis-0 min-w-0 flex items-center flex-1 sm:order-3 sm:basis-auto sm:w-72 h-10 sm:h-11 rounded-xl border-2 border-indigo-300 bg-white shadow-xs focus-within:border-indigo-600 focus-within:ring-2 focus-within:ring-indigo-200 transition">
@@ -5668,12 +5668,16 @@
         { key: "canard", terms: ["canard", "magret", "aiguillette de canard"] },
         { key: "agneau", terms: ["agneau", "mouton", "gigout", "gigot"] }
       ];
+      const matchesProteinTerm = (text, term) => {
+        const escapedTerm = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+        return new RegExp(`\\b${escapedTerm}\\b`).test(text);
+      };
 
       const getDetectedProteinKeys = (normList) => {
         const found = new Set();
         normList.forEach((det) => {
           PROTEIN_GROUPS.forEach((grp) => {
-            if (grp.terms.some((t) => det === t || det.includes(t) || t.includes(det))) {
+            if (grp.terms.some((term) => matchesProteinTerm(det, term))) {
               found.add(grp.key);
             }
           });
@@ -5718,14 +5722,15 @@
       const detectedNorms = ingredients
         .map((i) => normalizeMatchText(i?.name || ""))
         .filter(Boolean)
+        .flatMap((name) => name.split(" ").filter((term) => term.length >= 3))
         .filter((name, index, names) => names.indexOf(name) === index);
       const detectedProteins = getDetectedProteinKeys(detectedNorms);
 
       const matchesDetectedIngredient = (ingNameNorm, detNorm) => {
         if (!ingNameNorm || !detNorm) return false;
-        const detGroup = PROTEIN_GROUPS.find((g) => g.terms.some((t) => detNorm === t || detNorm.includes(t)));
+        const detGroup = PROTEIN_GROUPS.find((group) => group.terms.some((term) => matchesProteinTerm(detNorm, term)));
         if (detGroup) {
-          return detGroup.terms.some((t) => new RegExp(`\\b${t.replace(/\s+/g, "\\s+")}\\b`).test(ingNameNorm));
+          return detGroup.terms.some((term) => matchesProteinTerm(ingNameNorm, term));
         }
         if (new RegExp(`\\b${detNorm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(ingNameNorm)) return true;
         const detTokens = detNorm.split(" ").filter((tok) => tok.length >= 4);
@@ -5872,7 +5877,7 @@
                 ${matchingRecipes.length === 0 ? `
                   <div class="rounded-xl border border-dashed border-slate-200 bg-white/80 p-4 text-center text-xs text-slate-400">
                     ${ingredients.length
-                      ? (state.photoOverlay.ingredientMatchMode === "all" ? "Aucune recette ne contient tous les ingrédients sélectionnés. Essayez « Au moins un » ou retirez un ingrédient." : "Aucune recette ne correspond à ces ingrédients.")
+                      ? (state.photoOverlay.ingredientMatchMode === "all" ? "Aucune recette ne contient tous les mots-clés saisis. Essayez « Au moins un » ou retirez un ingrédient." : "Aucune recette ne correspond à ces ingrédients.")
                       : "Ajoutez ou détectez des ingrédients pour voir des recettes."}
                   </div>
                 ` : `
