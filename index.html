@@ -2556,7 +2556,7 @@
 
     let fbDb = null, fbUnsubscribeHousehold = null, fbUnsubscribeCatalog = null;
     let activeConnectedHousehold = null, isApplyingRemoteSnapshot = false;
-    let lastLocalMutationAt = 0, lastLocalCatalogMutationAt = 0;
+    let lastLocalCatalogMutationAt = 0;
     const syncedWeeklyPlansByHousehold = new Map();
     let householdPersistenceQueue = Promise.resolve();
 
@@ -2869,13 +2869,13 @@
           const householdRef = sdk.doc(fbDb, "popote_households", householdCode);
           const basePlans = cloneWeeklyPlans(syncedWeeklyPlansByHousehold.get(householdCode) || {});
           let committedPlans = {};
-          lastLocalMutationAt = Date.now();
           await sdk.runTransaction(fbDb, async (transaction) => {
             const householdDoc = await transaction.get(householdRef);
             const remotePlans = cloneWeeklyPlans(householdDoc.data()?.weeklyPlans);
-            committedPlans = Array.isArray(options.weeklyPlanChanges)
-              ? applyWeeklyPlanChanges(remotePlans, options.weeklyPlanChanges)
-              : mergeWeeklyPlanChanges(basePlans, localPlans, remotePlans);
+            committedPlans = mergeWeeklyPlanChanges(basePlans, localPlans, remotePlans);
+            if (Array.isArray(options.weeklyPlanChanges)) {
+              committedPlans = applyWeeklyPlanChanges(committedPlans, options.weeklyPlanChanges);
+            }
             transaction.set(householdRef, {
               ...householdPayload,
               weeklyPlans: committedPlans
@@ -3887,7 +3887,7 @@
         }, () => { state.syncStatus = "error"; });
 
         fbUnsubscribeHousehold = sdk.onSnapshot(householdRef, (docSnap) => {
-          if (!docSnap.exists() || docSnap.metadata.hasPendingWrites || docSnap.metadata.fromCache || Date.now() - lastLocalMutationAt < 4000) return;
+          if (!docSnap.exists() || docSnap.metadata.hasPendingWrites || docSnap.metadata.fromCache) return;
           const remote = docSnap.data() || {};
           const remoteStats = normalizeUsageStats(remote.usageStats);
           const currentStats = normalizeUsageStats(state.usageStats);
@@ -3906,9 +3906,15 @@
             saveLocalUsageStats(state.householdCode, nextStats);
           }
           isApplyingRemoteSnapshot = true;
+          let hasPendingWeeklyPlanChanges = false;
           if (remote.weeklyPlans && typeof remote.weeklyPlans === "object") {
-            state.weeklyPlans = JSON.parse(JSON.stringify(remote.weeklyPlans));
-            syncedWeeklyPlansByHousehold.set(normalizeHouseholdCode(state.householdCode), cloneWeeklyPlans(state.weeklyPlans));
+            const householdCode = normalizeHouseholdCode(state.householdCode);
+            const remotePlans = cloneWeeklyPlans(remote.weeklyPlans);
+            const localPlans = cloneWeeklyPlans(state.weeklyPlans);
+            const basePlans = cloneWeeklyPlans(syncedWeeklyPlansByHousehold.get(householdCode) || {});
+            state.weeklyPlans = mergeWeeklyPlanChanges(basePlans, localPlans, remotePlans);
+            syncedWeeklyPlansByHousehold.set(householdCode, remotePlans);
+            hasPendingWeeklyPlanChanges = JSON.stringify(state.weeklyPlans) !== JSON.stringify(remotePlans);
           }
           if (Array.isArray(remote.shoppingList)) state.shoppingList = JSON.parse(JSON.stringify(remote.shoppingList));
           if (Array.isArray(remote.savedShoppingLists)) state.savedShoppingLists = JSON.parse(JSON.stringify(remote.savedShoppingLists));
@@ -3926,7 +3932,7 @@
           isApplyingRemoteSnapshot = false;
           applyHouseholdAppearance();
           persistConfig();
-          persistState(false); render();
+          persistState(hasPendingWeeklyPlanChanges === true); render();
         }, () => { state.syncStatus = "error"; });
 
         state.syncStatus = "connected";
