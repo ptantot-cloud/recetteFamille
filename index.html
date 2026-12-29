@@ -1659,7 +1659,6 @@
         .replace(/^-+|-+$/g, "") || "recette";
 
       doc.save(`popote-${safeSlug}.pdf`);
-      trackUsageEvent("recipe_print", { force: true });
       showToast("PDF Popote téléchargé !");
     }
 
@@ -3037,6 +3036,13 @@
       return Number.isFinite(resetAt) && Number.isFinite(eventAt) && eventAt > resetAt;
     }
 
+    function syncActiveHouseholdUsageStatsToAdminRows(code, stats) {
+      const household = state.adminHouseholds.find((row) => row.code === code);
+      if (!household || stats.totalEvents < (household.rawUsageStats?.totalEvents || 0)) return;
+      household.rawUsageStats = normalizeUsageStats(stats);
+      household.updatedAt = stats.lastSeenAt || household.updatedAt;
+    }
+
     async function flushPendingUsageEvents() {
       if (statsFlushTimer) clearTimeout(statsFlushTimer);
       statsFlushTimer = null;
@@ -3068,6 +3074,7 @@
               .forEach((event) => applyUsageEventToStats(currentStats, event));
             state.usageStats = currentStats;
             saveLocalUsageStats(code, currentStats);
+            syncActiveHouseholdUsageStatsToAdminRows(code, currentStats);
           }
         } catch (err) {
           pendingUsageEvents.unshift(...batch);
@@ -3090,6 +3097,7 @@
       state.usageStats = current;
       pendingUsageEvents.push(event);
       saveLocalUsageStats(event.code, current);
+      syncActiveHouseholdUsageStatsToAdminRows(event.code, current);
 
       if (statsFlushTimer) clearTimeout(statsFlushTimer);
       statsFlushTimer = setTimeout(() => {
@@ -3303,6 +3311,7 @@
         });
         list.sort((a, b) => (a.code === ADMIN_HOUSEHOLD_CODE ? -1 : b.code === ADMIN_HOUSEHOLD_CODE ? 1 : a.code.localeCompare(b.code)));
         state.adminHouseholds = list;
+        syncActiveHouseholdUsageStatsToAdminRows(normalizeHouseholdCode(state.householdCode), state.usageStats);
       } catch (err) {
         state.adminError = sanitizeErrorMessage(err?.message, "Impossible de charger les foyers.");
       }
@@ -7263,7 +7272,10 @@
       }
       if (action === "download-recipe-pdf") {
         const rec = state.recipes.find((r) => r.id === target.dataset.id);
-        if (rec) generateRecipePdf(rec);
+        if (rec) {
+          trackUsageEvent("recipe_print", { force: true });
+          generateRecipePdf(rec);
+        }
         return;
       }
       if (action === "toggle-edit-recipe" && state.modal?.type === "detail") {
