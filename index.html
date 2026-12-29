@@ -301,7 +301,7 @@
         padding-left: 0 !important;
         padding-right: 0 !important;
       }
-      .planning-autofill-button > span { display: none !important; }
+      .planning-autofill-button > .planning-autofill-label { display: none !important; }
       .admin-sync-backdrop { padding: 0 !important; align-items: stretch !important; }
       .admin-sync-modal {
         width: 100vw !important;
@@ -4020,10 +4020,10 @@
               <button type="button" data-action="print-week-menu" title="Télécharger le PDF de la semaine" aria-label="Télécharger le PDF de la semaine" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100/65 hover:bg-indigo-200 border border-indigo-300 text-indigo-800 shadow-xs flex items-center justify-center transition">${renderIcon("printer", "h-4 w-4")}</button>
               ${!isCurrentWeek ? `<button type="button" data-action="today-week" title="Revenir à la semaine en cours" aria-label="Revenir à la semaine en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100/65 hover:bg-indigo-200 border border-indigo-300 text-indigo-800 shadow-xs flex items-center justify-center transition">${renderIcon("calendar-check", "h-4 w-4")}</button>` : `<button type="button" data-action="scroll-to-today" title="Aller au jour en cours" aria-label="Aller au jour en cours" class="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-indigo-100/65 hover:bg-indigo-200 border border-indigo-300 text-indigo-800 flex items-center justify-center active:scale-95 transition">${renderIcon("calendar-check", "h-4 w-4")}</button>`}
               <button type="button" data-action="autofill-dinners" title="Compléter automatiquement les repas du soir" aria-label="Compléter automatiquement les repas du soir" class="planning-autofill-button ${isLandscape ? "h-9 w-9 px-0" : "h-9 px-2.5 sm:w-auto sm:h-10 sm:px-3.5"} rounded-xl bg-indigo-100/65 hover:bg-indigo-200 border border-indigo-300 text-indigo-800 text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
-                ${renderIcon("magic-wand", "h-6 w-6 magic-wand-thin shrink-0")}<span class="${isLandscape ? "hidden" : "sm:inline"}">Soirs</span>
+                ${renderIcon("magic-wand", "h-6 w-6 magic-wand-thin shrink-0")}<span class="planning-autofill-label ${isLandscape ? "hidden" : "sm:inline"}">Soirs</span>
               </button>
               <button type="button" data-action="autofill-all" title="Compléter automatiquement tous les repas (midis et soirs)" aria-label="Compléter automatiquement tous les repas, midis et soirs" class="planning-autofill-button ${isLandscape ? "h-9 w-9 px-0" : "h-9 px-2.5 sm:w-auto sm:h-10 sm:px-3.5"} rounded-xl bg-indigo-100/65 hover:bg-indigo-200 border border-indigo-300 text-indigo-800 text-xs sm:text-sm font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
-                ${renderRabbitHatIcon("h-6 w-6 shrink-0")}<span class="${isLandscape ? "hidden" : "sm:inline"}">Tous les repas</span>
+                ${renderRabbitHatIcon("h-6 w-6 shrink-0")}<span class="planning-autofill-label ${isLandscape ? "hidden" : "sm:inline"}">Tous les repas</span>
               </button>
             </div>
           </div>
