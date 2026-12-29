@@ -2871,15 +2871,18 @@
           let committedPlans = {};
           await sdk.runTransaction(fbDb, async (transaction) => {
             const householdDoc = await transaction.get(householdRef);
-            const remotePlans = cloneWeeklyPlans(householdDoc.data()?.weeklyPlans);
+            const remoteHousehold = householdDoc.data() || {};
+            const remotePlans = cloneWeeklyPlans(remoteHousehold.weeklyPlans);
             committedPlans = mergeWeeklyPlanChanges(basePlans, localPlans, remotePlans);
             if (Array.isArray(options.weeklyPlanChanges)) {
               committedPlans = applyWeeklyPlanChanges(committedPlans, options.weeklyPlanChanges);
             }
+            // Replace the document so removed nested meal slots are actually deleted in Firestore.
             transaction.set(householdRef, {
+              ...remoteHousehold,
               ...householdPayload,
               weeklyPlans: committedPlans
-            }, { merge: true });
+            });
           });
           syncedWeeklyPlansByHousehold.set(householdCode, cloneWeeklyPlans(committedPlans));
           if (normalizeHouseholdCode(state.householdCode) === householdCode) {
