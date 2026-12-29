@@ -2539,6 +2539,8 @@
     let fbDb = null, fbUnsubscribeHousehold = null, fbUnsubscribeCatalog = null;
     let activeConnectedHousehold = null, isApplyingRemoteSnapshot = false;
     let lastLocalMutationAt = 0, lastLocalCatalogMutationAt = 0;
+    const syncedWeeklyPlansByHousehold = new Map();
+    let householdPersistenceQueue = Promise.resolve();
 
     const CATALOG_SHARD_SIZE = 120;
 
@@ -2783,36 +2785,82 @@
       }
     }
 
+    function cloneWeeklyPlans(plans) {
+      return plans && typeof plans === "object" ? JSON.parse(JSON.stringify(plans)) : {};
+    }
+
+    function mergeWeeklyPlanChanges(basePlans, localPlans, remotePlans) {
+      const mergedPlans = cloneWeeklyPlans(remotePlans);
+      const weekKeys = new Set([...Object.keys(basePlans || {}), ...Object.keys(localPlans || {})]);
+      weekKeys.forEach((weekKey) => {
+        const baseWeek = basePlans?.[weekKey] && typeof basePlans[weekKey] === "object" ? basePlans[weekKey] : {};
+        const localWeek = localPlans?.[weekKey] && typeof localPlans[weekKey] === "object" ? localPlans[weekKey] : {};
+        const remoteWeek = mergedPlans[weekKey] && typeof mergedPlans[weekKey] === "object" ? { ...mergedPlans[weekKey] } : {};
+        const slotKeys = new Set([...Object.keys(baseWeek), ...Object.keys(localWeek)]);
+        slotKeys.forEach((slotKey) => {
+          const baseValue = baseWeek[slotKey];
+          const localValue = localWeek[slotKey];
+          if (JSON.stringify(baseValue) === JSON.stringify(localValue)) return;
+          if (localValue === undefined) delete remoteWeek[slotKey];
+          else remoteWeek[slotKey] = JSON.parse(JSON.stringify(localValue));
+        });
+        if (Object.keys(remoteWeek).length) mergedPlans[weekKey] = remoteWeek;
+        else delete mergedPlans[weekKey];
+      });
+      return mergedPlans;
+    }
+
     async function persistState(pushRemote = true, options = {}) {
       try {
         persistLocalState();
       } catch {}
 
       if (pushRemote && fbDb && !isApplyingRemoteSnapshot && window.__FB_SDK__) {
-        try {
-          const { doc, setDoc } = window.__FB_SDK__;
+        const householdCode = normalizeHouseholdCode(state.householdCode);
+        const localPlans = cloneWeeklyPlans(state.weeklyPlans);
+        const householdPayload = {
+          householdCode,
+          pin: String(state.householdPin || "").trim(),
+          theme: normalizeHouseholdTheme(state.householdTheme),
+          iconStyle: normalizeHouseholdIconStyle(state.householdIconStyle),
+          householdServings: normalizeHouseholdServings(state.householdServings),
+          householdNutritionCategories: normalizeHouseholdNutritionCategories(state.householdNutritionCategories),
+          householdFavoritesOnlyByDefault: state.householdFavoritesOnlyByDefault === true,
+          shoppingList: JSON.parse(JSON.stringify(state.shoppingList || [])),
+          savedShoppingLists: JSON.parse(JSON.stringify(state.savedShoppingLists || [])),
+          favoriteRecipeIds: [...(state.favoriteRecipeIds || [])],
+          updatedAt: new Date().toISOString()
+        };
+        const persistTask = householdPersistenceQueue.then(async () => {
+          const sdk = window.__FB_SDK__;
+          const householdRef = sdk.doc(fbDb, "popote_households", householdCode);
+          const basePlans = cloneWeeklyPlans(syncedWeeklyPlansByHousehold.get(householdCode) || {});
+          let committedPlans = {};
           lastLocalMutationAt = Date.now();
-          const householdPayload = {
-            householdCode: state.householdCode,
-            pin: String(state.householdPin || "").trim(),
-            theme: normalizeHouseholdTheme(state.householdTheme),
-            iconStyle: normalizeHouseholdIconStyle(state.householdIconStyle),
-            householdServings: normalizeHouseholdServings(state.householdServings),
-            householdNutritionCategories: normalizeHouseholdNutritionCategories(state.householdNutritionCategories),
-            householdFavoritesOnlyByDefault: state.householdFavoritesOnlyByDefault === true,
-            weeklyPlans: JSON.parse(JSON.stringify(state.weeklyPlans || {})),
-            shoppingList: state.shoppingList,
-            savedShoppingLists: state.savedShoppingLists || [],
-            favoriteRecipeIds: state.favoriteRecipeIds || [],
-            updatedAt: new Date().toISOString()
-          };
-          await setDoc(doc(fbDb, "popote_households", state.householdCode), householdPayload, { merge: true });
+          await sdk.runTransaction(fbDb, async (transaction) => {
+            const householdDoc = await transaction.get(householdRef);
+            const remotePlans = cloneWeeklyPlans(householdDoc.data()?.weeklyPlans);
+            committedPlans = mergeWeeklyPlanChanges(basePlans, localPlans, remotePlans);
+            transaction.set(householdRef, {
+              ...householdPayload,
+              weeklyPlans: committedPlans
+            }, { merge: true });
+          });
+          syncedWeeklyPlansByHousehold.set(householdCode, cloneWeeklyPlans(committedPlans));
+          if (normalizeHouseholdCode(state.householdCode) === householdCode) {
+            state.weeklyPlans = mergeWeeklyPlanChanges(localPlans, state.weeklyPlans, committedPlans);
+          }
           if (options.saveRecipes === true) {
             lastLocalCatalogMutationAt = Date.now();
             await saveCatalogShardedToFirestore(state.recipes);
           }
           state.syncStatus = "connected";
-        } catch { state.syncStatus = "error"; }
+        }).catch((err) => {
+          state.syncStatus = "error";
+          console.error("Impossible de synchroniser les données du foyer.", err);
+        });
+        householdPersistenceQueue = persistTask.then(() => undefined);
+        await persistTask;
       }
     }
 
@@ -3595,6 +3643,7 @@
         }
         if (householdSnap.exists()) {
           state.weeklyPlans = (householdData.weeklyPlans && typeof householdData.weeklyPlans === "object") ? JSON.parse(JSON.stringify(householdData.weeklyPlans)) : {};
+          syncedWeeklyPlansByHousehold.set(hCode, cloneWeeklyPlans(state.weeklyPlans));
           state.shoppingList = Array.isArray(householdData.shoppingList) ? JSON.parse(JSON.stringify(householdData.shoppingList)) : [];
           state.savedShoppingLists = Array.isArray(householdData.savedShoppingLists) ? JSON.parse(JSON.stringify(householdData.savedShoppingLists)) : [];
           state.favoriteRecipeIds = Array.isArray(householdData.favoriteRecipeIds) ? [...householdData.favoriteRecipeIds] : [];
@@ -3614,6 +3663,7 @@
           }
         } else {
           state.weeklyPlans = {};
+          syncedWeeklyPlansByHousehold.set(hCode, {});
           state.shoppingList = [];
           state.savedShoppingLists = [];
           state.favoriteRecipeIds = [];
@@ -3644,6 +3694,7 @@
             favoriteRecipeIds: [],
             updatedAt: new Date().toISOString()
           });
+          syncedWeeklyPlansByHousehold.set(hCode, {});
         }
         await persistState(false);
 
@@ -3697,7 +3748,10 @@
             saveLocalUsageStats(state.householdCode, nextStats);
           }
           isApplyingRemoteSnapshot = true;
-          if (remote.weeklyPlans && typeof remote.weeklyPlans === "object") state.weeklyPlans = JSON.parse(JSON.stringify(remote.weeklyPlans));
+          if (remote.weeklyPlans && typeof remote.weeklyPlans === "object") {
+            state.weeklyPlans = JSON.parse(JSON.stringify(remote.weeklyPlans));
+            syncedWeeklyPlansByHousehold.set(normalizeHouseholdCode(state.householdCode), cloneWeeklyPlans(state.weeklyPlans));
+          }
           if (Array.isArray(remote.shoppingList)) state.shoppingList = JSON.parse(JSON.stringify(remote.shoppingList));
           if (Array.isArray(remote.savedShoppingLists)) state.savedShoppingLists = JSON.parse(JSON.stringify(remote.savedShoppingLists));
           if (Array.isArray(remote.favoriteRecipeIds)) state.favoriteRecipeIds = [...remote.favoriteRecipeIds];
@@ -6189,12 +6243,15 @@
           : aisleComplete;
         return `
           <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-            <button type="button" data-action="toggle-store-aisle" data-aisle="${escapeHtml(aisle)}" aria-expanded="${!isCollapsed}" class="w-full px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between text-left">
+            <button type="button" data-action="toggle-store-aisle" data-aisle="${escapeHtml(aisle)}" aria-label="${isCollapsed ? "Déplier" : "Replier"} le rayon ${escapeHtml(aisle)}" aria-expanded="${!isCollapsed}" class="w-full px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between text-left">
               <span class="flex min-w-0 items-center gap-2">
                 ${renderIcon(isCollapsed ? "chevron-right" : "chevron-down", "h-4 w-4 shrink-0 text-indigo-600")}
                 <span class="font-extrabold text-xs uppercase tracking-wider text-indigo-900 ${aisleComplete ? "line-through decoration-indigo-500" : ""}">${aisle}</span>
               </span>
-              <span class="text-xs font-bold ${aisleComplete ? "text-emerald-700" : "text-indigo-600"}">${grouped[aisle].filter((item) => !item.checked).length}/${grouped[aisle].length}</span>
+              <span class="flex items-center gap-3">
+                <span class="text-xs font-bold ${aisleComplete ? "text-emerald-700" : "text-indigo-600"}">${grouped[aisle].filter((item) => !item.checked).length}/${grouped[aisle].length}</span>
+                <span class="text-[11px] font-bold text-indigo-700">${isCollapsed ? "Déplier" : "Replier"}</span>
+              </span>
             </button>
             ${isCollapsed ? "" : `<div class="divide-y divide-slate-100">
               ${grouped[aisle].map((item) => `
