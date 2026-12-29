@@ -972,7 +972,9 @@
     }
 
     function formatIngredientQuantity(qty, unit) {
-      const uStr = String(unit || "").trim();
+      const rawUnit = String(unit || "").trim();
+      const unitNorm = rawUnit.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const uStr = /^(cs|c\.s\.?|c\.\s*a\s*s\.?|c\.\s*a\s*soupe|cuilleres?\s+a\s+soupe)$/.test(unitNorm) ? "cs" : rawUnit;
       const normalizedUnit = uStr.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
       if (/^(?:1\s+)?selon le gout$/.test(normalizedUnit)) return uStr.replace(/^1\s+/i, "");
       const qStr = formatQty(qty);
@@ -989,7 +991,28 @@
       let quantity = baseQuantity;
       let scaledUnit = unit || "";
 
-      if (/^sachet/.test(u) && /sauce asiatique sucree/.test(name)) {
+      if (/^sachet/.test(u) && /pate pour tajine/.test(name)) {
+        quantity *= 40;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /abricots? secs?/.test(name)) {
+        quantity *= 40;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /amandes? grillees?/.test(name)) {
+        quantity *= 30;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /\bpiri[- ]?piri\b/.test(name)) {
+        quantity *= 2;
+        scaledUnit = "cc";
+      } else if (/^bo[iî]te/.test(u) && /mais.*conserve/.test(name)) {
+        quantity *= 140;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /des? de chorizo/.test(name)) {
+        quantity *= 100;
+        scaledUnit = "g";
+      } else if (/^pot/.test(u) && /creme epaisse/.test(name)) {
+        quantity *= 125;
+        scaledUnit = "g";
+      } else if (/^sachet/.test(u) && /sauce asiatique sucree/.test(name)) {
         quantity *= 60;
         scaledUnit = "ml";
       } else if (/^paquet/.test(u) && /eminces? de (?:boeuf|bœuf)/.test(name)) {
@@ -1143,7 +1166,7 @@
       let scaledUnitNormalized = String(scaledUnit || "").trim().toLowerCase();
       if (isTeaspoonUnit && scaled > 10) {
         scaled /= 3;
-        scaledUnit = "c. à soupe";
+        scaledUnit = "cs";
         scaledUnitNormalized = scaledUnit;
       }
       if (ratio === 1 && quantity === baseQuantity && scaledUnit === (unit || "")) {
@@ -1188,7 +1211,7 @@
       if (/^(l|litre|litres)$/.test(u)) return { family: "volume", baseQty: q * 1000, displayUnit: "ml" };
       if (/^(ml|millilitre|millilitres)$/.test(u)) return { family: "volume", baseQty: q, displayUnit: "ml" };
       if (/^(cl|centilitre|centilitres)$/.test(u)) return { family: "volume", baseQty: q * 10, displayUnit: "ml" };
-      if (/^(cs|c\.s\.?|c\.\s*à\s*s\.?|c\.\s*à\s*soupe|cuill[èe]res?\s+à\s+soupe)$/.test(u)) return { family: "unit", baseQty: q, displayUnit: "c. à soupe" };
+      if (/^(cs|c\.s\.?|c\.\s*à\s*s\.?|c\.\s*à\s*soupe|cuill[èe]res?\s+à\s+soupe)$/.test(u)) return { family: "unit", baseQty: q, displayUnit: "cs" };
       if (/^(cc|c\.c\.?|c\.\s*à\s*c\.?|c\.\s*à\s*caf[ée]|cuill[èe]res?\s+à\s+caf[ée])$/.test(u)) return { family: "unit", baseQty: q, displayUnit: "c. à café" };
       return { family: "unit", baseQty: q, displayUnit: unit || "pièce(s)" };
     }
@@ -3527,7 +3550,7 @@
         const name = tasteMatch[1].trim();
         return { name: name.charAt(0).toUpperCase() + name.slice(1), quantity: 1, unit: "selon le goût", aisle: guessAisle(name) };
       }
-      const m = s.match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|gr|l|ml|cl|c\.\s*à\s*soupe|c\.\s*à\s*café|pièce\(s\)|gousse\(s\)|tige\(s\)|sachet\(s\)|paquet\(s\))?\s+(.+)$/i);
+      const m = s.match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|gr|l|ml|cl|cs|c\.\s*à\s*soupe|c\.\s*à\s*café|pièce\(s\)|gousse\(s\)|tige\(s\)|sachet\(s\)|paquet\(s\))?\s+(.+)$/i);
       if (m) {
         const qty = parseFloat(m[1].replace(",", ".")) || 1;
         const unit = m[2] || "pièce(s)";
