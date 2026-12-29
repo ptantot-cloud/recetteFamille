@@ -1768,6 +1768,23 @@
       return Math.ceil((((temp - yearStart) / 86400000) + 1) / 7);
     }
 
+    function getIsoWeekInputValue(dateInput) {
+      const monday = getMondayOfDate(dateInput);
+      const thursday = addDaysToIso(toIsoDate(monday), 3);
+      return `${thursday.getFullYear()}-W${String(getIsoWeekNumber(monday)).padStart(2, "0")}`;
+    }
+
+    function getMondayFromIsoWeek(weekValue) {
+      const match = String(weekValue || "").match(/^(\d{4})-W(\d{2})$/);
+      if (!match) return null;
+      const year = Number(match[1]);
+      const week = Number(match[2]);
+      if (week < 1 || week > 53) return null;
+      const firstMonday = getMondayOfDate(new Date(year, 0, 4, 12));
+      const mondayIso = toIsoDate(addDaysToIso(toIsoDate(firstMonday), (week - 1) * 7));
+      return getIsoWeekInputValue(addDaysToIso(mondayIso, 0)) === weekValue ? mondayIso : null;
+    }
+
     // =========================================================================
     // 2B. ÉVÉNEMENTS SPÉCIAUX, FÊTES & VACANCES SCOLAIRES (POPUP FESTIVE)
     // =========================================================================
@@ -2359,6 +2376,7 @@
       adminHouseholds: [],
       statsPeriod: "all",
       statsSelectedDay: toIsoDate(new Date()),
+      statsSelectedWeek: toIsoDate(getMondayOfDate(new Date())),
       statsCalendarMonth: toIsoDate(new Date()).slice(0, 7),
       statsHouseholdFilter: "ALL",
       statsViewMode: "overview",
@@ -3153,7 +3171,7 @@
       }, 1200);
     }
 
-    function getFilteredStatsForHousehold(rawStats, period = "all", selectedDay = toIsoDate(new Date())) {
+    function getFilteredStatsForHousehold(rawStats, period = "all", selectedDay = toIsoDate(new Date()), selectedWeek = toIsoDate(getMondayOfDate(new Date()))) {
       const s = normalizeUsageStats(rawStats);
       if (period === "all") return s;
 
@@ -3167,6 +3185,10 @@
       } else if (period === "today") {
         sourceMap = s.byHour;
         sourceEntries = Object.entries(sourceMap).filter(([key]) => key.startsWith(`${dayKey}T`));
+      } else if (period === "week") {
+        const weekEnd = toIsoDate(addDaysToIso(selectedWeek, 6));
+        sourceMap = s.byDay;
+        sourceEntries = Object.entries(sourceMap).filter(([key]) => key >= selectedWeek && key <= weekEnd);
       } else if (period === "7d") {
         const cutoff = new Date(now);
         cutoff.setHours(0, 0, 0, 0);
@@ -3220,7 +3242,7 @@
       return out;
     }
 
-    function getPastMealHistory(householdsList, period, selectedDay, householdFilter) {
+    function getPastMealHistory(householdsList, period, selectedDay, householdFilter, selectedWeek) {
       const todayIso = toIsoDate(new Date());
       const now = new Date();
       let startDate = null;
@@ -3228,6 +3250,9 @@
       if (period === "day") {
         startDate = selectedDay;
         endDate = selectedDay;
+      } else if (period === "week") {
+        startDate = selectedWeek;
+        endDate = toIsoDate(addDaysToIso(selectedWeek, 6));
       } else if (period === "today") {
         startDate = todayIso;
       } else if (period === "7d") {
@@ -3281,7 +3306,7 @@
     }
 
     function aggregateMealHistoryAverages(meals, period) {
-      const granularity = period === "day" || period === "today" || period === "7d"
+      const granularity = period === "day" || period === "today" || period === "7d" || period === "week"
         ? "day"
         : period === "month" ? "week" : "month";
       const buckets = new Map();
@@ -3324,7 +3349,7 @@
       });
     }
 
-    function aggregateTimelineSeries(householdsList, granularity = "month", householdFilter = "ALL", statsPeriod = "all", selectedDay = toIsoDate(new Date())) {
+    function aggregateTimelineSeries(householdsList, granularity = "month", householdFilter = "ALL", statsPeriod = "all", selectedDay = toIsoDate(new Date()), selectedWeek = toIsoDate(getMondayOfDate(new Date()))) {
       const targetList = householdFilter === "ALL"
         ? householdsList
         : householdsList.filter((h) => h.code === householdFilter);
@@ -3333,6 +3358,7 @@
       const dayKey = statsPeriod === "day" ? selectedDay : toIsoDate(now);
       let sourceKeys = null;
       let cutoffDay = null;
+      let endDay = null;
       if (statsPeriod === "today" || statsPeriod === "day") {
         const hourCount = statsPeriod === "day" ? 24 : now.getHours() + 1;
         sourceKeys = new Set(Array.from({ length: hourCount }, (_, hour) => `${dayKey}T${String(hour).padStart(2, "0")}`));
@@ -3346,6 +3372,9 @@
         cutoff.setHours(0, 0, 0, 0);
         cutoff.setDate(cutoff.getDate() - 29);
         cutoffDay = toIsoDate(cutoff);
+      } else if (statsPeriod === "week") {
+        cutoffDay = selectedWeek;
+        endDay = toIsoDate(addDaysToIso(selectedWeek, 6));
       } else {
         const cutoff = statsPeriod === "6m" ? new Date(now.getFullYear(), now.getMonth() - 5, 1) : null;
         const cutoffMonth = cutoff ? `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, "0")}` : "";
@@ -3365,6 +3394,7 @@
         Object.entries(source || {}).forEach(([key, b]) => {
           if (granularity === "hour" && !sourceKeys?.has(key)) return;
           if (granularity === "day" && cutoffDay && key < cutoffDay) return;
+          if (granularity === "day" && endDay && key > endDay) return;
           if (granularity === "week" && statsPeriod === "month" && cutoffDay && key < cutoffDay) return;
           if (((granularity === "week" && statsPeriod !== "month") || granularity === "month") && !sourceKeys?.has(key)) return;
           const bucketKey = granularity === "hour"
@@ -3394,6 +3424,8 @@
         start.setHours(12, 0, 0, 0);
         start.setDate(start.getDate() - 6);
         expectedKeys = Array.from({ length: 7 }, (_, offset) => toIsoDate(addDaysToIso(toIsoDate(start), offset)));
+      } else if (statsPeriod === "week") {
+        expectedKeys = Array.from({ length: 7 }, (_, offset) => toIsoDate(addDaysToIso(selectedWeek, offset)));
       } else if (statsPeriod === "month") {
         const start = new Date(now);
         start.setHours(12, 0, 0, 0);
@@ -5472,6 +5504,7 @@
         const statsHouseholdFilter = state.statsHouseholdFilter || "ALL";
         const statsPeriodLabels = {
           day: "Jour précis",
+          week: "Semaine précise",
           today: "Aujourd'hui",
           "7d": "7 jours",
           month: "1 mois",
@@ -5479,6 +5512,10 @@
           all: "Tout"
         };
         const statsSelectedDay = state.statsSelectedDay || toIsoDate(new Date());
+        const statsSelectedWeek = state.statsSelectedWeek || toIsoDate(getMondayOfDate(new Date()));
+        const statsSelectedWeekInput = getIsoWeekInputValue(addDaysToIso(statsSelectedWeek, 0));
+        const currentIsoWeekInput = getIsoWeekInputValue(new Date());
+        const statsSelectedWeekLabel = `${addDaysToIso(statsSelectedWeek, 0).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} – ${addDaysToIso(statsSelectedWeek, 6).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}`;
         const statsCalendarMonth = state.statsCalendarMonth || statsSelectedDay.slice(0, 7);
         const statsHouseholds = isAdmin ? state.adminHouseholds : [{
           code: state.householdCode,
@@ -5490,9 +5527,9 @@
           rawUsageStats: state.usageStats
         }];
         const effectiveHouseholdFilter = isAdmin ? statsHouseholdFilter : state.householdCode;
-        const mealHistoryRows = getPastMealHistory(statsHouseholds, statsPeriod, statsSelectedDay, effectiveHouseholdFilter);
+        const mealHistoryRows = getPastMealHistory(statsHouseholds, statsPeriod, statsSelectedDay, effectiveHouseholdFilter, statsSelectedWeek);
         const mealHistorySeries = aggregateMealHistoryAverages(mealHistoryRows, statsPeriod);
-        const mealHistoryGroupingLabel = statsPeriod === "day" || statsPeriod === "today" || statsPeriod === "7d"
+        const mealHistoryGroupingLabel = statsPeriod === "day" || statsPeriod === "today" || statsPeriod === "7d" || statsPeriod === "week"
           ? "jour"
           : statsPeriod === "month" ? "semaine" : "mois";
         const mealHistoryMaxKcal = Math.max(100, Math.ceil(Math.max(0, ...mealHistorySeries.map((bucket) => bucket.averageKcal || 0)) / 100) * 100);
@@ -5511,7 +5548,7 @@
         }, { meals: 0, servings: 0, nutritionMeals: 0, totalKcal: 0, scoredServings: 0, weightedScore: 0 });
         const statsRows = statsHouseholds.map((h) => ({
           ...h,
-          filtered: getFilteredStatsForHousehold(h.rawUsageStats, statsPeriod, statsSelectedDay)
+          filtered: getFilteredStatsForHousehold(h.rawUsageStats, statsPeriod, statsSelectedDay, statsSelectedWeek)
         }));
         const filteredRowsForCards = effectiveHouseholdFilter === "ALL"
           ? statsRows
@@ -5554,9 +5591,9 @@
         const pctShopping = totalTabViews ? Math.max(0, 100 - pctPlanning - pctRecipes) : 0;
 
         const seriesGranularity = statsPeriod === "today" || statsPeriod === "day" ? "hour"
-          : statsPeriod === "7d" ? "day"
+          : statsPeriod === "week" || statsPeriod === "7d" ? "day"
             : statsPeriod === "month" ? "week" : "month";
-        const timelineSeries = aggregateTimelineSeries(statsHouseholds, seriesGranularity, effectiveHouseholdFilter, statsPeriod, statsSelectedDay);
+        const timelineSeries = aggregateTimelineSeries(statsHouseholds, seriesGranularity, effectiveHouseholdFilter, statsPeriod, statsSelectedDay, statsSelectedWeek);
         const maxTimelineVal = Math.max(1, ...timelineSeries.map((pt) => pt.totalEvents || 0));
         const hasTimelineActivity = timelineSeries.some((pt) => (pt.totalEvents || 0) > 0);
 
@@ -5822,6 +5859,14 @@
                           ${isAdmin ? `<button type="button" data-action="stats-set-view" data-view="compare" aria-pressed="${statsViewMode === "compare"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "compare" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Comparatifs</button>` : ""}
                       </div>
                     </div>
+
+                    ${statsPeriod === "week" ? `
+                      <section class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2.5">
+                        <label for="stats-week-filter" class="text-xs font-bold text-slate-700">Semaine à consulter</label>
+                        <input id="stats-week-filter" type="week" value="${statsSelectedWeekInput}" max="${currentIsoWeekInput}" aria-label="Sélectionner une semaine" class="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-800 focus:border-indigo-400 focus:outline-none" />
+                        <span class="w-full text-[11px] text-slate-500 sm:w-auto">${escapeHtml(statsSelectedWeekLabel)}</span>
+                      </section>
+                    ` : ""}
 
                     ${statsPeriod === "day" ? `
                       <section class="rounded-2xl border border-slate-200 bg-white p-3.5">
@@ -8240,6 +8285,15 @@
       } else if (e.target.id === "stats-period-filter") {
         state.statsPeriod = e.target.value;
         if (e.target.value === "day") state.statsCalendarMonth = state.statsSelectedDay.slice(0, 7);
+        render();
+      } else if (e.target.id === "stats-week-filter") {
+        const selectedWeek = getMondayFromIsoWeek(e.target.value);
+        const currentWeek = toIsoDate(getMondayOfDate(new Date()));
+        if (!selectedWeek || selectedWeek > currentWeek) {
+          e.target.value = getIsoWeekInputValue(addDaysToIso(state.statsSelectedWeek, 0));
+          return;
+        }
+        state.statsSelectedWeek = selectedWeek;
         render();
       } else if (e.target.id === "stats-household-filter") {
         state.statsHouseholdFilter = e.target.value; render();
