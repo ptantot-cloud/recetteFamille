@@ -1659,6 +1659,7 @@
         .replace(/^-+|-+$/g, "") || "recette";
 
       doc.save(`popote-${safeSlug}.pdf`);
+      trackUsageEvent("recipe_print", { force: true });
       showToast("PDF Popote téléchargé !");
     }
 
@@ -2372,6 +2373,7 @@
         cookStarts: 0,
         storeModeOpens: 0,
         shoppingGenerations: 0,
+        shoppingListSaves: 0,
         autofillRuns: 0,
         plannedMeals: 0,
         mealRemovals: 0,
@@ -2830,6 +2832,7 @@
         cookStarts: 0,
         storeModeOpens: 0,
         shoppingGenerations: 0,
+        shoppingListSaves: 0,
         autofillRuns: 0,
         plannedMeals: 0,
         mealRemovals: 0,
@@ -2856,6 +2859,7 @@
         cookStarts: 0,
         storeModeOpens: 0,
         shoppingGenerations: 0,
+        shoppingListSaves: 0,
         autofillRuns: 0,
         plannedMeals: 0,
         mealRemovals: 0,
@@ -2882,6 +2886,7 @@
       base.cookStarts = Number(raw.cookStarts) || 0;
       base.storeModeOpens = Number(raw.storeModeOpens) || 0;
       base.shoppingGenerations = Number(raw.shoppingGenerations) || 0;
+      base.shoppingListSaves = Number(raw.shoppingListSaves) || 0;
       base.autofillRuns = Number(raw.autofillRuns) || 0;
       base.plannedMeals = Number(raw.plannedMeals) || 0;
       base.mealRemovals = Number(raw.mealRemovals) || 0;
@@ -2910,6 +2915,7 @@
           b.cookStarts = Number(v.cookStarts) || 0;
           b.storeModeOpens = Number(v.storeModeOpens) || 0;
           b.shoppingGenerations = Number(v.shoppingGenerations) || 0;
+          b.shoppingListSaves = Number(v.shoppingListSaves) || 0;
           b.autofillRuns = Number(v.autofillRuns) || 0;
           b.plannedMeals = Number(v.plannedMeals) || 0;
           b.mealRemovals = Number(v.mealRemovals) || 0;
@@ -2963,6 +2969,7 @@
       else if (eventName === "cook_start") bucket.cookStarts += 1;
       else if (eventName === "store_open") bucket.storeModeOpens += 1;
       else if (eventName === "shopping_generate") bucket.shoppingGenerations += 1;
+      else if (eventName === "shopping_list_saved") bucket.shoppingListSaves += 1;
       else if (eventName === "autofill") {
         bucket.autofillRuns += 1;
         bucket.plannedMeals += eventCount;
@@ -3071,7 +3078,7 @@
     }
 
     function trackUsageEvent(eventName, meta = {}) {
-      if (isApplyingRemoteSnapshot) return;
+      if (isApplyingRemoteSnapshot && meta.force !== true) return;
       const event = {
         code: normalizeHouseholdCode(state.householdCode),
         eventName,
@@ -3140,6 +3147,7 @@
         out.cookStarts += b.cookStarts || 0;
         out.storeModeOpens += b.storeModeOpens || 0;
         out.shoppingGenerations += b.shoppingGenerations || 0;
+        out.shoppingListSaves += b.shoppingListSaves || 0;
         out.autofillRuns += b.autofillRuns || 0;
         out.plannedMeals += b.plannedMeals || 0;
         out.mealRemovals += b.mealRemovals || 0;
@@ -4911,7 +4919,7 @@
       const category = getNutritionRating(score);
       const label = category.label;
       return `
-        <button type="button" data-action="toggle-nutrition-details" aria-label="Nutri-Score ${Math.round(score)}/100, ${category.emoji} ${escapeHtml(label)}" title="Nutri-Score ${Math.round(score)}/100 · ${category.emoji} ${escapeHtml(label)}" aria-expanded="${expanded}" aria-controls="recipe-nutrition-details" class="relative inline-flex h-7 w-7 min-[360px]:h-8 min-[360px]:w-8 shrink-0 items-center justify-center rounded-lg border transition hover:shadow-xs ${category.buttonClass}">
+        <button type="button" data-action="toggle-nutrition-details" data-usage-event="nutrition_detail_view" aria-label="Nutri-Score ${Math.round(score)}/100, ${category.emoji} ${escapeHtml(label)}" title="Nutri-Score ${Math.round(score)}/100 · ${category.emoji} ${escapeHtml(label)}" aria-expanded="${expanded}" aria-controls="recipe-nutrition-details" class="relative inline-flex h-7 w-7 min-[360px]:h-8 min-[360px]:w-8 shrink-0 items-center justify-center rounded-lg border transition hover:shadow-xs ${category.buttonClass}">
           ${renderIcon("nutrition", "h-4 w-4 translate-y-1")}
           <span class="absolute right-0 -top-1 rounded-full bg-white px-1 text-[9px] leading-3 font-extrabold shadow-sm">${Math.round(score)}</span>
         </button>
@@ -5316,6 +5324,7 @@
           acc.cookStarts += u.cookStarts || 0;
           acc.storeModeOpens += u.storeModeOpens || 0;
           acc.shoppingGenerations += u.shoppingGenerations || 0;
+          acc.shoppingListSaves += u.shoppingListSaves || 0;
           acc.autofillRuns += u.autofillRuns || 0;
           acc.plannedMeals += u.plannedMeals || 0;
           acc.mealRemovals += u.mealRemovals || 0;
@@ -5329,7 +5338,7 @@
         }, {
           sessions: 0, planning: 0, recipes: 0, shopping: 0,
           recipeViews: 0, recipePrints: 0, nutritionDetailsViews: 0, cookStarts: 0, storeModeOpens: 0,
-          shoppingGenerations: 0, autofillRuns: 0, plannedMeals: 0, mealRemovals: 0, rerollRuns: 0,
+          shoppingGenerations: 0, shoppingListSaves: 0, autofillRuns: 0, plannedMeals: 0, mealRemovals: 0, rerollRuns: 0,
           freeMealsAdded: 0, pdfExports: 0, totalEvents: 0,
           plansCount: 0, favCount: 0
         });
@@ -5407,15 +5416,41 @@
             label: "Courses",
             icon: "cart",
             color: "emerald",
-            total: globalTotals.shopping + globalTotals.shoppingGenerations + globalTotals.storeModeOpens,
+            total: globalTotals.shopping + globalTotals.shoppingGenerations + globalTotals.shoppingListSaves + globalTotals.storeModeOpens,
             metrics: [
               { label: "Vues liste", val: globalTotals.shopping },
               { label: "Listes générées", val: globalTotals.shoppingGenerations },
+              { label: "Listes enregistrées", val: globalTotals.shoppingListSaves },
               { label: "Mode magasin", val: globalTotals.storeModeOpens }
             ]
           }
         ];
         const activeModule = moduleStatsConfig.find((m) => m.id === statsDetailTab) || moduleStatsConfig[0];
+        const comparisonColumns = [
+          { label: "Sessions", value: (h, u) => u.sessions },
+          { label: "Actions", value: (h, u) => u.totalEvents },
+          { label: "Vues planning", value: (h, u) => u.tabViews?.planning },
+          { label: "Vues recettes", value: (h, u) => u.tabViews?.recipes },
+          { label: "Vues courses", value: (h, u) => u.tabViews?.shopping },
+          { label: "Fiches ouvertes", value: (h, u) => u.recipeViews },
+          { label: "Impressions recettes", value: (h, u) => u.recipePrints },
+          { label: "Détails nutrition", value: (h, u) => u.nutritionDetailsViews },
+          { label: "Démarrages cuisine", value: (h, u) => u.cookStarts },
+          { label: "Listes générées", value: (h, u) => u.shoppingGenerations },
+          { label: "Listes enregistrées", value: (h, u) => u.shoppingListSaves },
+          { label: "Modes magasin", value: (h, u) => u.storeModeOpens },
+          { label: "Repas planifiés", value: (h, u) => u.plannedMeals },
+          { label: "Repas retirés", value: (h, u) => u.mealRemovals },
+          { label: "Remplissages auto", value: (h, u) => u.autofillRuns },
+          { label: "Relances idées", value: (h, u) => u.rerollRuns },
+          { label: "Repas libres", value: (h, u) => u.freeMealsAdded },
+          { label: "PDF exportés", value: (h, u) => u.pdfExports },
+          { label: "Repas au planning", value: (h) => h.plansCount },
+          { label: "Favoris", value: (h) => h.favCount }
+        ];
+        const comparisonMaxima = comparisonColumns.map((column) =>
+          Math.max(1, ...statsRows.map((household) => Number(column.value(household, household.filtered || {})) || 0))
+        );
 
         return `
           <div data-action="close-modal-bg" class="${isAdmin ? "admin-sync-backdrop " : ""}fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
@@ -5737,29 +5772,38 @@
                           <h4 class="text-sm font-extrabold text-slate-900">Comparatif des foyers</h4>
                           <p class="mt-1 text-[11px] text-slate-500">Indicateurs pour ${statsPeriodLabels[statsPeriod].toLowerCase()} · sélectionnez un foyer pour filtrer les autres vues.</p>
                         </div>
-                        ${statsRows.length ? `<div class="grid gap-2 sm:grid-cols-2">
-                          ${statsRows.map((h) => {
-                            const u = h.filtered || {};
-                            const isSelected = effectiveHouseholdFilter === h.code;
-                            const comparisonMetrics = [
-                              ["Sessions", u.sessions || 0],
-                              ["Actions", u.totalEvents || 0],
-                              ["Fiches ouvertes", u.recipeViews || 0],
-                              ["Impressions", u.recipePrints || 0],
-                              ["Détails nutrition", u.nutritionDetailsViews || 0],
-                              ["Mode cuisine", u.cookStarts || 0],
-                              ["Mode magasin", u.storeModeOpens || 0]
-                            ];
-                            return `<button type="button" data-action="stats-pick-household" data-code="${escapeHtml(h.code)}" aria-pressed="${isSelected}" class="rounded-2xl border p-3 text-left transition ${isSelected ? "border-indigo-300 bg-indigo-50/70 ring-1 ring-indigo-200" : "border-slate-200 bg-slate-50/50 hover:border-indigo-300 hover:bg-white"}">
-                              <span class="flex items-center justify-between gap-2">
-                                <span class="truncate text-xs font-extrabold text-slate-900">${escapeHtml(h.code)}</span>
-                                ${h.code === ADMIN_HOUSEHOLD_CODE ? `<span class="shrink-0 rounded bg-indigo-600 px-1.5 py-0.5 text-[9px] font-bold text-white">ADMIN</span>` : ""}
-                              </span>
-                              <span class="mt-2 grid grid-cols-2 gap-1.5">
-                                ${comparisonMetrics.map(([label, value]) => `<span class="rounded-lg bg-white px-2 py-1.5"><span class="block text-[9px] font-semibold text-slate-500">${label}</span><span class="text-sm font-extrabold text-slate-800">${value}</span></span>`).join("")}
-                              </span>
-                            </button>`;
-                          }).join("")}
+                        ${statsRows.length ? `<div class="overflow-x-auto rounded-xl border border-slate-200">
+                          <table class="w-full min-w-[2200px] border-collapse text-left text-[11px]">
+                            <thead class="bg-slate-100 text-[10px] uppercase tracking-wide text-slate-600">
+                              <tr>
+                                <th scope="col" class="sticky left-0 z-10 min-w-36 border-b border-r border-slate-200 bg-slate-100 px-3 py-2.5">Foyer</th>
+                                ${comparisonColumns.map((column) => `<th scope="col" class="min-w-24 border-b border-slate-200 px-2 py-2.5 text-right">${escapeHtml(column.label)}</th>`).join("")}
+                              </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                              ${statsRows.map((h) => {
+                                const u = h.filtered || {};
+                                const isSelected = effectiveHouseholdFilter === h.code;
+                                return `<tr class="transition ${isSelected ? "bg-indigo-50/70" : "bg-white hover:bg-slate-50"}">
+                                  <th scope="row" class="sticky left-0 z-[1] border-r border-slate-100 px-3 py-2.5 text-left ${isSelected ? "bg-indigo-50" : "bg-white"}">
+                                    <button type="button" data-action="stats-pick-household" data-code="${escapeHtml(h.code)}" aria-pressed="${isSelected}" class="flex min-w-32 items-center gap-1.5 text-left font-extrabold text-slate-800 hover:text-indigo-700">
+                                      <span class="truncate">${escapeHtml(h.code)}</span>
+                                      ${h.code === ADMIN_HOUSEHOLD_CODE ? `<span class="shrink-0 rounded bg-indigo-600 px-1 py-0.5 text-[8px] font-bold text-white">ADMIN</span>` : ""}
+                                    </button>
+                                  </th>
+                                  ${comparisonColumns.map((column, index) => {
+                                    const value = Number(column.value(h, u)) || 0;
+                                    const width = Math.round(value / comparisonMaxima[index] * 100);
+                                    const tint = value ? 0.06 + value / comparisonMaxima[index] * 0.16 : 0;
+                                    return `<td class="border-l border-slate-100 px-2 py-2 text-right tabular-nums text-slate-700" style="background-color:rgba(99,102,241,${tint})">
+                                      <span class="block font-extrabold">${value}</span>
+                                      <span class="mt-1 block h-1 overflow-hidden rounded-full bg-white/80"><span class="block h-full rounded-full bg-indigo-500" style="width:${width}%"></span></span>
+                                    </td>`;
+                                  }).join("")}
+                                </tr>`;
+                              }).join("")}
+                            </tbody>
+                          </table>
                         </div>` : `<div class="py-6 text-center text-xs text-slate-400">Aucun foyer à comparer.</div>`}
                       </section>
                     ` : `
@@ -6068,6 +6112,19 @@
       window.scrollTo(pageScrollX, pageScrollY);
     }
 
+    function renderPreservingStoreScroll() {
+      const storeScroll = document.getElementById("store-mode-scroll");
+      const scrollTop = storeScroll?.scrollTop || 0;
+      const pageScrollX = window.scrollX;
+      const pageScrollY = window.scrollY;
+      render();
+      requestAnimationFrame(() => {
+        const nextStoreScroll = document.getElementById("store-mode-scroll");
+        if (nextStoreScroll) nextStoreScroll.scrollTop = scrollTop;
+        window.scrollTo(pageScrollX, pageScrollY);
+      });
+    }
+
     function renderPreservingInteractionScroll({ categoryRailId = "", categoryAction = "", selectedCategory = "" } = {}) {
       const pageScrollX = window.scrollX;
       const pageScrollY = window.scrollY;
@@ -6105,6 +6162,7 @@
       const shoppingList = state.storeOverlay.listId ? (savedList?.items || []) : state.shoppingList;
       const total = shoppingList.length;
       const remaining = shoppingList.filter((i) => !i.checked).length;
+      const collapsedAisles = state.storeOverlay.collapsedAisles || (state.storeOverlay.collapsedAisles = {});
       const grouped = {};
       AISLE_ORDER.forEach((a) => { grouped[a] = []; });
       shoppingList.forEach((item) => {
@@ -6112,7 +6170,37 @@
         const a = grouped[computedAisle] ? computedAisle : (grouped[item.aisle] ? item.aisle : "Fruits & Légumes");
         grouped[a].push(item);
       });
-      AISLE_ORDER.forEach((a) => { grouped[a] = sortAisleItems(a, grouped[a]); });
+      AISLE_ORDER.forEach((a) => {
+        grouped[a] = sortAisleItems(a, grouped[a]).sort((first, second) => Number(first.checked) - Number(second.checked));
+      });
+      const renderedAisles = AISLE_ORDER.filter((aisle) => grouped[aisle].length > 0).map((aisle) => {
+        const aisleComplete = grouped[aisle].every((item) => item.checked);
+        const isCollapsed = Object.prototype.hasOwnProperty.call(collapsedAisles, aisle)
+          ? collapsedAisles[aisle]
+          : aisleComplete;
+        return `
+          <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+            <button type="button" data-action="toggle-store-aisle" data-aisle="${escapeHtml(aisle)}" aria-expanded="${!isCollapsed}" class="w-full px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between text-left">
+              <span class="flex min-w-0 items-center gap-2">
+                ${renderIcon(isCollapsed ? "chevron-right" : "chevron-down", "h-4 w-4 shrink-0 text-indigo-600")}
+                <span class="font-extrabold text-xs uppercase tracking-wider text-indigo-900 ${aisleComplete ? "line-through decoration-indigo-500" : ""}">${aisle}</span>
+              </span>
+              <span class="text-xs font-bold ${aisleComplete ? "text-emerald-700" : "text-indigo-600"}">${grouped[aisle].filter((item) => !item.checked).length}/${grouped[aisle].length}</span>
+            </button>
+            ${isCollapsed ? "" : `<div class="divide-y divide-slate-100">
+              ${grouped[aisle].map((item) => `
+                <button type="button" data-action="toggle-shop-item" data-id="${item.id}" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left transition ${item.checked ? "bg-slate-50 opacity-50" : "active:bg-indigo-50/50"}">
+                  <span class="flex items-center gap-3 min-w-0">
+                    <span class="w-6 h-6 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 ${item.checked ? "bg-emerald-600 text-white" : "border-2 border-indigo-400"}">${item.checked ? renderIcon("check", "h-3.5 w-3.5") : ""}</span>
+                    <span class="text-sm sm:text-base font-semibold ${item.checked ? "line-through text-slate-400" : "text-slate-900"}">${escapeHtml(item.name)}</span>
+                  </span>
+                  <span class="px-2.5 py-1 rounded-xl bg-indigo-100 text-indigo-800 text-xs font-extrabold whitespace-nowrap shrink-0">${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}</span>
+                </button>
+              `).join("")}
+            </div>`}
+          </div>
+        `;
+      }).join("");
 
       return `
         <div class="fixed inset-0 z-50 bg-slate-50 flex flex-col">
@@ -6129,27 +6217,9 @@
               <span class="hidden sm:inline">${wakeLockBadgeText || (keepScreenAwake !== false ? "Écran actif" : "Auto")}</span>
             </button>
           </div>
-          <div class="flex-1 overflow-y-auto p-3 sm:p-5">
+          <div id="store-mode-scroll" class="flex-1 overflow-y-auto p-3 sm:p-5">
             <div class="landscape-store-grid max-w-4xl mx-auto space-y-4">
-              ${AISLE_ORDER.filter((a) => grouped[a].length > 0).map((aisle) => `
-                <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-                  <div class="px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between">
-                    <span class="font-extrabold text-xs uppercase tracking-wider text-indigo-900">${aisle}</span>
-                    <span class="text-xs font-bold text-indigo-600">${grouped[aisle].filter((i) => !i.checked).length}/${grouped[aisle].length}</span>
-                  </div>
-                  <div class="divide-y divide-slate-100">
-                    ${grouped[aisle].map((item) => `
-                      <button data-action="toggle-shop-item" data-id="${item.id}" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left transition ${item.checked ? "bg-slate-50 opacity-50" : "active:bg-indigo-50/50"}">
-                        <span class="flex items-center gap-3 min-w-0">
-                          <span class="w-6 h-6 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 ${item.checked ? "bg-emerald-600 text-white" : "border-2 border-indigo-400"}">${item.checked ? renderIcon("check", "h-3.5 w-3.5") : ""}</span>
-                          <span class="text-sm sm:text-base font-semibold ${item.checked ? "line-through text-slate-400" : "text-slate-900"}">${escapeHtml(item.name)}</span>
-                        </span>
-                        <span class="px-2.5 py-1 rounded-xl bg-indigo-100 text-indigo-800 text-xs font-extrabold whitespace-nowrap shrink-0">${escapeHtml(formatQuantityCapsule(item.quantity, item.unit))}</span>
-                      </button>
-                    `).join("")}
-                  </div>
-                </div>
-              `).join("")}
+              ${renderedAisles}
             </div>
           </div>
         </div>
@@ -6731,6 +6801,9 @@
       const target = e.target.closest("[data-action]");
       if (!target) return;
       const action = target.dataset.action;
+      if (target.dataset.usageEvent && (action !== "toggle-nutrition-details" || !state.modal?.showNutrition)) {
+        trackUsageEvent(target.dataset.usageEvent, { force: true });
+      }
 
       if (action === "select-household-theme") {
         const themeId = normalizeHouseholdTheme(target.dataset.themeId);
@@ -6906,6 +6979,7 @@
           return;
         }
         await persistState(true);
+        trackUsageEvent("shopping_list_saved", { force: true });
         showToast(`« ${name} » enregistrée sur cet appareil.`);
         render(); return;
       }
@@ -6915,7 +6989,7 @@
           showToast("Cette liste enregistrée est introuvable.", "amber");
           return;
         }
-        state.storeOverlay = { keepScreenAwake: true, listId: savedList.id };
+        state.storeOverlay = { keepScreenAwake: true, listId: savedList.id, collapsedAisles: {} };
         trackUsageEvent("store_open");
         acquireScreenWakeLock(false);
         render(); return;
@@ -6950,10 +7024,54 @@
           : state.shoppingList;
         const item = activeShoppingList.find((entry) => entry.id === target.dataset.id);
         if (item) {
+          const itemAisle = AISLE_ORDER.includes(guessAisle(item.name))
+            ? guessAisle(item.name)
+            : AISLE_ORDER.includes(item.aisle) ? item.aisle : "Fruits & Légumes";
+          const aisleItems = activeShoppingList.filter((entry) => {
+            const computedAisle = guessAisle(entry.name);
+            const entryAisle = AISLE_ORDER.includes(computedAisle)
+              ? computedAisle
+              : AISLE_ORDER.includes(entry.aisle) ? entry.aisle : "Fruits & Légumes";
+            return entryAisle === itemAisle;
+          });
+          const wasAisleComplete = aisleItems.length > 0 && aisleItems.every((entry) => entry.checked);
           item.checked = !item.checked;
+          const isAisleComplete = aisleItems.every((entry) => entry.checked);
+          if (state.storeOverlay) {
+            state.storeOverlay.collapsedAisles ||= {};
+            if (isAisleComplete) state.storeOverlay.collapsedAisles[itemAisle] = true;
+            else if (wasAisleComplete) state.storeOverlay.collapsedAisles[itemAisle] = false;
+          }
           await persistState(true);
-          render();
+          if (state.storeOverlay) renderPreservingStoreScroll();
+          else render();
         }
+        return;
+      }
+      if (action === "toggle-store-aisle" && state.storeOverlay) {
+        state.storeOverlay.collapsedAisles ||= {};
+        const aisle = target.dataset.aisle;
+        const collapsed = state.storeOverlay.collapsedAisles;
+        const isCollapsed = Object.prototype.hasOwnProperty.call(collapsed, aisle)
+          ? collapsed[aisle]
+          : (() => {
+            const activeSavedList = state.storeOverlay?.listId
+              ? (state.savedShoppingLists || []).find((list) => list.id === state.storeOverlay.listId)
+              : null;
+            const activeShoppingList = state.storeOverlay?.listId
+              ? (Array.isArray(activeSavedList?.items) ? activeSavedList.items : [])
+              : state.shoppingList;
+            const aisleItems = activeShoppingList.filter((item) => {
+              const computedAisle = guessAisle(item.name);
+              const itemAisle = AISLE_ORDER.includes(computedAisle)
+                ? computedAisle
+                : AISLE_ORDER.includes(item.aisle) ? item.aisle : "Fruits & Légumes";
+              return itemAisle === aisle;
+            });
+            return aisleItems.length > 0 && aisleItems.every((item) => item.checked);
+          })();
+        collapsed[aisle] = !isCollapsed;
+        renderPreservingStoreScroll();
         return;
       }
       if (action === "step-shop-item-qty") {
@@ -7135,7 +7253,6 @@
         render(); return;
       }
       if (action === "toggle-nutrition-details" && state.modal?.type === "detail") {
-        if (!state.modal.showNutrition) trackUsageEvent("nutrition_detail_view");
         state.modal.showNutrition = !state.modal.showNutrition;
         render(); return;
       }
@@ -7146,10 +7263,7 @@
       }
       if (action === "download-recipe-pdf") {
         const rec = state.recipes.find((r) => r.id === target.dataset.id);
-        if (rec) {
-          trackUsageEvent("recipe_print");
-          generateRecipePdf(rec);
-        }
+        if (rec) generateRecipePdf(rec);
         return;
       }
       if (action === "toggle-edit-recipe" && state.modal?.type === "detail") {
@@ -7611,7 +7725,7 @@
       }
 
       if (action === "open-store-mode") {
-        state.storeOverlay = { keepScreenAwake: true };
+        state.storeOverlay = { keepScreenAwake: true, collapsedAisles: {} };
         trackUsageEvent("store_open");
         acquireScreenWakeLock(false);
         render(); return;
