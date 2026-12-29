@@ -4536,7 +4536,7 @@
       return selectedCategories.length === HOUSEHOLD_NUTRITION_CATEGORY_LABELS.length;
     }
 
-    function matchesRecipeSearch(recipe, query, includeSubtitle = true) {
+    function matchesRecipeSearch(recipe, query) {
       const terms = String(query || "")
         .toLowerCase()
         .normalize("NFD")
@@ -4548,8 +4548,9 @@
 
       const searchableText = [
         recipe?.title || "",
-        ...(includeSubtitle ? [recipe?.subtitle || ""] : []),
-        ...(recipe?.ingredients || []).map((ingredient) => ingredient?.name || "")
+        recipe?.subtitle || "",
+        ...(recipe?.ingredients || []).map((ingredient) => ingredient?.name || ""),
+        ...(recipe?.steps || []).map((step) => typeof step === "string" ? step : step?.text || "")
       ].join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ");
       const words = new Set(searchableText.split(/\s+/).filter(Boolean));
       return terms.every((term) => words.has(term));
@@ -4678,7 +4679,7 @@
         const q = (search || "").trim().toLowerCase();
         const searchMatches = scopeRecipes.filter((r) => {
           const matchCat = activeCat === "Toutes" || getRecipeEffectiveCategories(r).includes(activeCat);
-          const matchSearch = matchesRecipeSearch(r, q, false);
+          const matchSearch = matchesRecipeSearch(r, q);
           return matchCat && matchSearch;
         });
 
