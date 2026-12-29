@@ -2828,6 +2828,21 @@
       return mergedPlans;
     }
 
+    function applyWeeklyPlanChanges(plans, changes) {
+      const nextPlans = cloneWeeklyPlans(plans);
+      changes.forEach(({ weekIso, slotId, entry }) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(weekIso) || !/^[0-6]-(lunch|dinner)$/.test(slotId) || entry === undefined) {
+          throw new Error("Modification du planning invalide.");
+        }
+        const weekPlan = nextPlans[weekIso] && typeof nextPlans[weekIso] === "object" ? { ...nextPlans[weekIso] } : {};
+        if (entry === null) delete weekPlan[slotId];
+        else weekPlan[slotId] = JSON.parse(JSON.stringify(entry));
+        if (Object.keys(weekPlan).length) nextPlans[weekIso] = weekPlan;
+        else delete nextPlans[weekIso];
+      });
+      return nextPlans;
+    }
+
     async function persistState(pushRemote = true, options = {}) {
       try {
         persistLocalState();
@@ -2858,7 +2873,9 @@
           await sdk.runTransaction(fbDb, async (transaction) => {
             const householdDoc = await transaction.get(householdRef);
             const remotePlans = cloneWeeklyPlans(householdDoc.data()?.weeklyPlans);
-            committedPlans = mergeWeeklyPlanChanges(basePlans, localPlans, remotePlans);
+            committedPlans = Array.isArray(options.weeklyPlanChanges)
+              ? applyWeeklyPlanChanges(remotePlans, options.weeklyPlanChanges)
+              : mergeWeeklyPlanChanges(basePlans, localPlans, remotePlans);
             transaction.set(householdRef, {
               ...householdPayload,
               weeklyPlans: committedPlans
@@ -2876,9 +2893,12 @@
         }).catch((err) => {
           state.syncStatus = "error";
           console.error("Impossible de synchroniser les données du foyer.", err);
+          showToast("Impossible de synchroniser le planning. La modification reste enregistrée sur cet appareil.", "amber");
         });
         householdPersistenceQueue = persistTask.then(() => undefined);
         await persistTask;
+      } else if (pushRemote && Array.isArray(options.weeklyPlanChanges) && options.weeklyPlanChanges.length) {
+        showToast("Foyer non connecté : le repas a été retiré uniquement sur cet appareil.", "amber");
       }
     }
 
@@ -4574,12 +4594,12 @@
                             <span class="absolute top-1 left-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-950/60 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${renderMealIcon(slot.icon, "h-3 w-3")} ${slot.label}</span>
                             <span class="absolute bottom-1 left-1.5 h-5 px-1.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider leading-none backdrop-blur-xs border bg-slate-900/55 text-white border-white/25 inline-flex items-center justify-center">Repas libre</span>
                             <span class="select-none">${renderMealIcon(icon, "h-10 w-10")}</span>
-                            <button type="button" data-action="ask-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" title="Retirer ce repas du planning" aria-label="Retirer ce repas du planning" class="absolute top-1 right-1.5 h-8 w-8 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white flex items-center justify-center transition">${renderIcon("close", "h-4 w-4")}</button>
-                            ${state.confirmRemoveMeal?.dayIndex === dIdx && state.confirmRemoveMeal?.slotKey === slot.key ? `
+                            <button type="button" data-action="ask-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" data-week="${state.selectedWeekMonday}" title="Retirer ce repas du planning" aria-label="Retirer ce repas du planning" class="absolute top-1 right-1.5 h-8 w-8 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white flex items-center justify-center transition">${renderIcon("close", "h-4 w-4")}</button>
+                            ${state.confirmRemoveMeal?.weekMonday === state.selectedWeekMonday && state.confirmRemoveMeal?.dayIndex === dIdx && state.confirmRemoveMeal?.slotKey === slot.key ? `
                               <div data-stop-card="1" class="absolute inset-0 bg-slate-950/85 backdrop-blur-2xs flex flex-col items-center justify-center p-2 text-center gap-1.5 z-10 animate-fade">
                                 <span class="text-[11px] font-bold text-white leading-tight">Retirer ce repas ?</span>
                                 <div class="flex items-center gap-1.5">
-                                  <button type="button" data-action="confirm-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold">Retirer</button>
+                                  <button type="button" data-action="confirm-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" data-week="${state.selectedWeekMonday}" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold">Retirer</button>
                                   <button type="button" data-action="cancel-remove-meal" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 text-[11px] font-semibold">Non</button>
                                 </div>
                               </div>
@@ -4621,12 +4641,12 @@
                             <span>${cookCounts[rec.id] || 0}×</span>
                           </span>
                           <span class="absolute bottom-1 right-1.5 w-[58px] h-5 px-1.5 rounded-md text-[10px] font-bold leading-none backdrop-blur-xs border bg-slate-900/55 text-white border-white/25 inline-flex items-center justify-center gap-0.5">${renderIcon("timer", "h-3 w-3")} ${rec.prepTime || 30}m</span>
-                          <button type="button" data-action="ask-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" title="Retirer ce repas du planning" aria-label="Retirer ce repas du planning" class="absolute top-1 right-1.5 h-8 w-8 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white flex items-center justify-center transition">${renderIcon("close", "h-4 w-4")}</button>
-                          ${state.confirmRemoveMeal?.dayIndex === dIdx && state.confirmRemoveMeal?.slotKey === slot.key ? `
+                          <button type="button" data-action="ask-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" data-week="${state.selectedWeekMonday}" title="Retirer ce repas du planning" aria-label="Retirer ce repas du planning" class="absolute top-1 right-1.5 h-8 w-8 rounded-lg bg-slate-900/70 hover:bg-rose-600 text-white flex items-center justify-center transition">${renderIcon("close", "h-4 w-4")}</button>
+                          ${state.confirmRemoveMeal?.weekMonday === state.selectedWeekMonday && state.confirmRemoveMeal?.dayIndex === dIdx && state.confirmRemoveMeal?.slotKey === slot.key ? `
                             <div data-stop-card="1" class="absolute inset-0 bg-slate-950/85 backdrop-blur-2xs flex flex-col items-center justify-center p-2 text-center gap-1.5 z-10 animate-fade">
                               <span class="text-[11px] font-bold text-white leading-tight">Retirer ce repas ?</span>
                               <div class="flex items-center gap-1.5">
-                                <button type="button" data-action="confirm-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold">Retirer</button>
+                                <button type="button" data-action="confirm-remove-meal" data-day="${dIdx}" data-slot="${slot.key}" data-week="${state.selectedWeekMonday}" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold">Retirer</button>
                                 <button type="button" data-action="cancel-remove-meal" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 text-[11px] font-semibold">Non</button>
                               </div>
                             </div>
@@ -7467,7 +7487,11 @@
       }
 
       if (action === "ask-remove-meal") {
-        state.confirmRemoveMeal = { dayIndex: Number(target.dataset.day), slotKey: target.dataset.slot };
+        state.confirmRemoveMeal = {
+          weekMonday: target.dataset.week,
+          dayIndex: Number(target.dataset.day),
+          slotKey: target.dataset.slot
+        };
         render(); return;
       }
       if (action === "cancel-remove-meal") {
@@ -7477,15 +7501,21 @@
       if (action === "confirm-remove-meal") {
         const dIdx = Number(target.dataset.day);
         const sKey = target.dataset.slot;
-        if (state.weeklyPlans[state.selectedWeekMonday]) {
+        const weekIso = target.dataset.week;
+        if (weekIso && state.weeklyPlans[weekIso]) {
           const slotId = `${dIdx}-${sKey}`;
-          if (state.weeklyPlans[state.selectedWeekMonday][slotId]) {
-            delete state.weeklyPlans[state.selectedWeekMonday][slotId];
+          if (state.weeklyPlans[weekIso][slotId]) {
+            delete state.weeklyPlans[weekIso][slotId];
             trackUsageEvent("meal_removed");
+            if (!Object.keys(state.weeklyPlans[weekIso]).length) delete state.weeklyPlans[weekIso];
+            state.confirmRemoveMeal = null;
+            const persistPromise = persistState(true, { weeklyPlanChanges: [{ weekIso, slotId, entry: null }] });
+            render();
+            await persistPromise;
+            return;
           }
         }
         state.confirmRemoveMeal = null;
-        persistState(true);
         render(); return;
       }
 
@@ -7961,8 +7991,9 @@
           const slotId = `${dayIndex}-${slotKey}`;
           if (!state.weeklyPlans[mondayIso][slotId]) return;
           delete state.weeklyPlans[mondayIso][slotId];
+          if (!Object.keys(state.weeklyPlans[mondayIso]).length) delete state.weeklyPlans[mondayIso];
           trackUsageEvent("meal_removed");
-          persistState(true);
+          persistState(true, { weeklyPlanChanges: [{ weekIso: mondayIso, slotId, entry: null }] });
           showToast(`« ${rec?.title || "Recette"} » retirée du planning.`);
           render();
         }
