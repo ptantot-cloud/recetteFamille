@@ -5614,13 +5614,13 @@
 
                       <div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
                         <div class="flex items-center justify-between">
-                          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Évolution des actions · ${seriesGranularity === "hour" ? "par tranche de 3 h" : seriesGranularity === "day" ? "par jour" : seriesGranularity === "week" ? "par semaine" : "par mois"}</div>
+                          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Évolution des actions · ${seriesGranularity === "hour" ? "par tranche de 4 h" : seriesGranularity === "day" ? "par jour" : seriesGranularity === "week" ? "par semaine" : "par mois"}</div>
                           <span class="text-[10px] font-semibold text-slate-400">${timelineSeries.length} périodes</span>
                         </div>
                         ${!hasTimelineActivity ? `
                           <div class="py-5 text-center text-xs text-slate-400">Aucune action enregistrée sur cette période.</div>
                         ` : `
-                          <div class="grid ${seriesGranularity === "hour" ? "grid-cols-8" : statsPeriod === "all" ? "grid-cols-12" : "grid-cols-7 sm:grid-cols-12"} gap-1.5 items-end h-28 pt-2">
+                          <div class="grid gap-1.5 items-end h-28 pt-2" style="grid-template-columns:repeat(${Math.max(1, timelineSeries.length)},minmax(0,1fr))">
                             ${timelineSeries.map((pt) => {
                               const hPct = pt.totalEvents ? Math.max(8, Math.round((pt.totalEvents / maxTimelineVal) * 100)) : 0;
                               return `
