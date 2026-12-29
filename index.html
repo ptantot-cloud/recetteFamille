@@ -3220,6 +3220,66 @@
       return out;
     }
 
+    function getPastMealHistory(householdsList, period, selectedDay, householdFilter) {
+      const todayIso = toIsoDate(new Date());
+      const now = new Date();
+      let startDate = null;
+      let endDate = todayIso;
+      if (period === "day") {
+        startDate = selectedDay;
+        endDate = selectedDay;
+      } else if (period === "today") {
+        startDate = todayIso;
+      } else if (period === "7d") {
+        const cutoff = new Date(now);
+        cutoff.setDate(cutoff.getDate() - 6);
+        startDate = toIsoDate(cutoff);
+      } else if (period === "month") {
+        const cutoff = new Date(now);
+        cutoff.setDate(cutoff.getDate() - 29);
+        startDate = toIsoDate(cutoff);
+      } else if (period === "6m") {
+        startDate = toIsoDate(new Date(now.getFullYear(), now.getMonth() - 5, 1, 12));
+      }
+
+      const targetHouseholds = householdFilter === "ALL"
+        ? householdsList
+        : householdsList.filter((household) => household.code === householdFilter);
+      const slotLabels = Object.fromEntries(MEAL_SLOTS.map((slot) => [slot.key, slot.label]));
+      return targetHouseholds.flatMap((household) => Object.entries(household.weeklyPlans || {}).flatMap(([weekIso, plan]) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(weekIso) || !plan || typeof plan !== "object") return [];
+        return Object.entries(plan).flatMap(([slotId, entry]) => {
+          const match = slotId.match(/^([0-6])-(lunch|dinner)$/);
+          if (!match || (!entry?.recipeId && !entry?.freeMeal)) return [];
+          const date = toIsoDate(addDaysToIso(weekIso, Number(match[1])));
+          if (date >= todayIso || (startDate && date < startDate) || date > endDate) return [];
+          const recipe = entry.recipeId ? state.recipes.find((item) => item.id === entry.recipeId) : null;
+          const nutrition = recipe?.nutrition && (!recipe.nutrition.basis || recipe.nutrition.basis === "perServing")
+            ? recipe.nutrition
+            : null;
+          const energyKcal = nutrition?.energyKcal;
+          const energyKJ = nutrition?.energyKJ;
+          const kcalPerServing = energyKcal !== null && energyKcal !== undefined && energyKcal !== "" && Number.isFinite(Number(energyKcal))
+            ? Number(energyKcal)
+            : energyKJ !== null && energyKJ !== undefined && energyKJ !== "" && Number.isFinite(Number(energyKJ))
+              ? Number(energyKJ) / 4.184
+              : null;
+          const rating = recipe ? getRecipeHealthRating(recipe) : null;
+          const servings = Math.max(1, Number(entry.guests) || Number(household.householdServings) || TARGET_HOUSEHOLD_SERVINGS);
+          return [{
+            code: household.code,
+            date,
+            slot: slotLabels[match[2]],
+            title: recipe?.title || entry.freeMeal?.label || "Recette indisponible",
+            servings,
+            kcalPerServing: Number.isFinite(kcalPerServing) && kcalPerServing >= 0 ? kcalPerServing : null,
+            totalKcal: Number.isFinite(kcalPerServing) && kcalPerServing >= 0 ? kcalPerServing * servings : null,
+            score: Number.isFinite(Number(rating?.score)) ? Number(rating.score) : null
+          }];
+        });
+      })).sort((a, b) => b.date.localeCompare(a.date) || a.code.localeCompare(b.code) || a.slot.localeCompare(b.slot));
+    }
+
     function aggregateTimelineSeries(householdsList, granularity = "month", householdFilter = "ALL", statsPeriod = "all", selectedDay = toIsoDate(new Date())) {
       const targetList = householdFilter === "ALL"
         ? householdsList
@@ -3350,6 +3410,8 @@
             code: d.id,
             updatedAt: data.updatedAt || null,
             plansCount,
+            weeklyPlans: data.weeklyPlans && typeof data.weeklyPlans === "object" ? data.weeklyPlans : {},
+            householdServings: normalizeHouseholdServings(data.householdServings),
             favCount: Array.isArray(data.favoriteRecipeIds) ? data.favoriteRecipeIds.length : 0,
             shoppingCount: Array.isArray(data.shoppingList) ? data.shoppingList.length : 0,
             hasPin: Boolean(String(data.pin || "").trim()),
@@ -5363,10 +5425,26 @@
           code: state.householdCode,
           updatedAt: state.usageStats.lastSeenAt,
           plansCount: 0,
+          weeklyPlans: state.weeklyPlans,
+          householdServings: state.householdServings,
           favCount: 0,
           rawUsageStats: state.usageStats
         }];
         const effectiveHouseholdFilter = isAdmin ? statsHouseholdFilter : state.householdCode;
+        const mealHistoryRows = getPastMealHistory(statsHouseholds, statsPeriod, statsSelectedDay, effectiveHouseholdFilter);
+        const mealHistorySummary = mealHistoryRows.reduce((summary, meal) => {
+          summary.meals += 1;
+          summary.servings += meal.servings;
+          if (meal.totalKcal !== null) {
+            summary.nutritionMeals += 1;
+            summary.totalKcal += meal.totalKcal;
+          }
+          if (meal.score !== null) {
+            summary.scoredServings += meal.servings;
+            summary.weightedScore += meal.score * meal.servings;
+          }
+          return summary;
+        }, { meals: 0, servings: 0, nutritionMeals: 0, totalKcal: 0, scoredServings: 0, weightedScore: 0 });
         const statsRows = statsHouseholds.map((h) => ({
           ...h,
           filtered: getFilteredStatsForHousehold(h.rawUsageStats, statsPeriod, statsSelectedDay)
@@ -5671,6 +5749,7 @@
                         <div class="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
                           <button type="button" data-action="stats-set-view" data-view="overview" aria-pressed="${statsViewMode === "overview"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "overview" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Synthèse</button>
                           <button type="button" data-action="stats-set-view" data-view="details" aria-pressed="${statsViewMode === "details"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "details" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Détails</button>
+                          <button type="button" data-action="stats-set-view" data-view="meals" aria-pressed="${statsViewMode === "meals"}" class="h-7 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "meals" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Repas réalisés</button>
                           ${isAdmin ? `<button type="button" data-action="stats-set-view" data-view="compare" aria-pressed="${statsViewMode === "compare"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "compare" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Comparatifs</button>` : ""}
                         </div>
                         <div class="ml-auto flex items-center gap-1">
@@ -5829,6 +5908,45 @@
                           `;
                         }).join("") || `<div class="py-5 text-center text-xs text-slate-400">Aucune activité sur cette période.</div>`}
                       </div>
+                    ` : statsViewMode === "meals" ? `
+                      <section class="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5">
+                        <div>
+                          <h4 class="text-sm font-extrabold text-slate-900">Historique des repas réalisés</h4>
+                          <p class="mt-1 text-[11px] text-slate-500">Repas conservés au planning dont la date est passée. Les calories sont estimées par portion et multipliées par le nombre de personnes prévu. Les repas libres ou les recettes sans données nutritionnelles sont comptés, mais n’ont pas de score ni de calories calculables.</p>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          <div class="rounded-xl border border-indigo-100 bg-indigo-50 p-3"><div class="text-[10px] font-bold text-indigo-700">Repas</div><div class="mt-1 text-xl font-extrabold text-indigo-950">${mealHistorySummary.meals}</div></div>
+                          <div class="rounded-xl border border-sky-100 bg-sky-50 p-3"><div class="text-[10px] font-bold text-sky-700">Portions prévues</div><div class="mt-1 text-xl font-extrabold text-sky-950">${mealHistorySummary.servings}</div></div>
+                          <div class="rounded-xl border border-amber-100 bg-amber-50 p-3"><div class="text-[10px] font-bold text-amber-700">Calories estimées</div><div class="mt-1 text-xl font-extrabold text-amber-950">${mealHistorySummary.nutritionMeals ? `${Math.round(mealHistorySummary.totalKcal).toLocaleString("fr-FR")} kcal` : "—"}</div><div class="text-[10px] text-amber-800">Données disponibles pour ${mealHistorySummary.nutritionMeals} repas</div></div>
+                          <div class="rounded-xl border border-emerald-100 bg-emerald-50 p-3"><div class="text-[10px] font-bold text-emerald-700">Score moyen pondéré</div><div class="mt-1 text-xl font-extrabold text-emerald-950">${mealHistorySummary.scoredServings ? `${Math.round(mealHistorySummary.weightedScore / mealHistorySummary.scoredServings)}/100` : "—"}</div></div>
+                        </div>
+                        ${mealHistoryRows.length ? `
+                          <div class="overflow-x-auto rounded-xl border border-slate-200">
+                            <table class="w-full min-w-[700px] border-collapse text-left text-xs">
+                              <thead class="bg-slate-100 text-[10px] uppercase tracking-wide text-slate-600"><tr>
+                                ${isAdmin ? `<th scope="col" class="px-3 py-2.5">Foyer</th>` : ""}
+                                <th scope="col" class="px-3 py-2.5">Date</th><th scope="col" class="px-3 py-2.5">Repas</th><th scope="col" class="px-3 py-2.5">Recette</th>
+                                <th scope="col" class="px-3 py-2.5 text-right">Portions</th><th scope="col" class="px-3 py-2.5 text-right">kcal / portion</th><th scope="col" class="px-3 py-2.5 text-right">kcal prévues</th><th scope="col" class="px-3 py-2.5 text-right">Score</th>
+                              </tr></thead>
+                              <tbody class="divide-y divide-slate-100">
+                                ${mealHistoryRows.slice(0, 100).map((meal) => `
+                                  <tr class="bg-white hover:bg-slate-50">
+                                    ${isAdmin ? `<td class="whitespace-nowrap px-3 py-2.5 font-bold text-indigo-700">${escapeHtml(meal.code)}</td>` : ""}
+                                    <td class="whitespace-nowrap px-3 py-2.5 text-slate-600">${new Date(`${meal.date}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}</td>
+                                    <td class="px-3 py-2.5 text-slate-600">${meal.slot}</td>
+                                    <td class="max-w-64 truncate px-3 py-2.5 font-semibold text-slate-800" title="${escapeHtml(meal.title)}">${escapeHtml(meal.title)}</td>
+                                    <td class="px-3 py-2.5 text-right text-slate-600">${meal.servings}</td>
+                                    <td class="px-3 py-2.5 text-right text-slate-600">${meal.kcalPerServing === null ? "—" : `${Math.round(meal.kcalPerServing).toLocaleString("fr-FR")} kcal`}</td>
+                                    <td class="px-3 py-2.5 text-right font-bold text-amber-800">${meal.totalKcal === null ? "—" : `${Math.round(meal.totalKcal).toLocaleString("fr-FR")} kcal`}</td>
+                                    <td class="px-3 py-2.5 text-right font-bold ${meal.score === null ? "text-slate-400" : "text-emerald-700"}">${meal.score === null ? "—" : `${meal.score}/100`}</td>
+                                  </tr>
+                                `).join("")}
+                              </tbody>
+                            </table>
+                          </div>
+                          ${mealHistoryRows.length > 100 ? `<p class="text-center text-[11px] text-slate-500">Les 100 repas les plus récents sont affichés sur ${mealHistoryRows.length} repas de la période.</p>` : ""}
+                        ` : `<div class="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500">Aucun repas planifié passé pour cette période et ce foyer.</div>`}
+                      </section>
                     ` : statsViewMode === "compare" && isAdmin ? `
                       <section class="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5">
                         <div>
