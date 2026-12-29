@@ -4809,7 +4809,7 @@
                       }).join("")}
                     </div>
                   </div>
-                  <div class="flex flex-nowrap items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1" role="group" aria-label="Filtrer par catégorie de recette">
+                  <div id="pick-meal-category-filters" class="flex flex-nowrap items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1" role="group" aria-label="Filtrer par catégorie de recette">
                     ${categories.map((cat) => {
                       const active = activeCat === cat;
                       const count = categoryCounts[cat] || 0;
@@ -5448,7 +5448,7 @@
       return "";
     }
 
-    function replaceSearchResultsRegion(markup, resultsId, countId, clearAction, query) {
+    function replaceSearchResultsRegion(markup, resultsId, countId, clearAction, query, categoriesId = null) {
       const currentResults = document.getElementById(resultsId);
       if (!currentResults) return false;
       const template = document.createElement("template");
@@ -5459,6 +5459,11 @@
       const currentCount = document.getElementById(countId);
       const nextCount = template.content.querySelector(`#${countId}`);
       if (currentCount && nextCount) currentCount.textContent = nextCount.textContent;
+      if (categoriesId) {
+        const currentCategories = document.getElementById(categoriesId);
+        const nextCategories = template.content.querySelector(`#${categoriesId}`);
+        if (currentCategories && nextCategories) currentCategories.innerHTML = nextCategories.innerHTML;
+      }
       const clearButton = document.querySelector(`[data-action="${clearAction}"]`);
       if (clearButton) clearButton.classList.toggle("hidden", !query);
       return true;
@@ -5466,14 +5471,14 @@
 
     function refreshRecipeSearchResults() {
       if (state.activeTab !== "recipes") return;
-      if (replaceSearchResultsRegion(renderRecipesView(), "recipe-search-results", "recipe-search-results-count", "clear-recipe-search", state.recipeSearchFilter)) {
+      if (replaceSearchResultsRegion(renderRecipesView(), "recipe-search-results", "recipe-search-results-count", "clear-recipe-search", state.recipeSearchFilter, "recipe-category-filters")) {
         setupRecipesInfiniteScroll();
       }
     }
 
     function refreshPickMealSearchResults() {
       if (state.modal?.type !== "pickMeal") return;
-      replaceSearchResultsRegion(renderModal(), "pick-meal-search-results", "pick-meal-search-results-count", "clear-pick-meal-search", state.modal.search || "");
+      replaceSearchResultsRegion(renderModal(), "pick-meal-search-results", "pick-meal-search-results-count", "clear-pick-meal-search", state.modal.search || "", "pick-meal-category-filters");
     }
 
     function renderCookOverlay() {
