@@ -3591,6 +3591,7 @@
           state.shoppingList = [];
           state.savedShoppingLists = [];
           state.favoriteRecipeIds = [];
+          state.usageStats = loadLocalUsageStats(hCode);
         }
         if (isSwitchingHousehold || !householdSnap.exists()) {
           state.selectedShoppingMealKeys = null;
@@ -3654,11 +3655,20 @@
           if (!docSnap.exists() || docSnap.metadata.hasPendingWrites || docSnap.metadata.fromCache || Date.now() - lastLocalMutationAt < 4000) return;
           const remote = docSnap.data() || {};
           const remoteStats = normalizeUsageStats(remote.usageStats);
-          const currentResetAt = state.usageStats.resetAt ? Date.parse(state.usageStats.resetAt) : 0;
+          const currentStats = normalizeUsageStats(state.usageStats);
+          const currentResetAt = currentStats.resetAt ? Date.parse(currentStats.resetAt) : 0;
           const remoteResetAt = remoteStats.resetAt ? Date.parse(remoteStats.resetAt) : 0;
-          if (remoteResetAt > currentResetAt) {
-            state.usageStats = remoteStats;
-            saveLocalUsageStats(state.householdCode, remoteStats);
+          const remoteLastSeenAt = remoteStats.lastSeenAt ? Date.parse(remoteStats.lastSeenAt) : 0;
+          const currentLastSeenAt = currentStats.lastSeenAt ? Date.parse(currentStats.lastSeenAt) : 0;
+          if (remoteResetAt > currentResetAt || remoteLastSeenAt > currentLastSeenAt) {
+            const nextStats = remoteStats;
+            if (remoteResetAt <= currentResetAt) {
+              pendingUsageEvents
+                .filter((event) => event.code === normalizeHouseholdCode(state.householdCode) && isUsageEventAfterReset(nextStats, event))
+                .forEach((event) => applyUsageEventToStats(nextStats, event));
+            }
+            state.usageStats = nextStats;
+            saveLocalUsageStats(state.householdCode, nextStats);
           }
           isApplyingRemoteSnapshot = true;
           if (remote.weeklyPlans && typeof remote.weeklyPlans === "object") state.weeklyPlans = JSON.parse(JSON.stringify(remote.weeklyPlans));
@@ -5624,10 +5634,12 @@
                             ${timelineSeries.map((pt) => {
                               const hPct = pt.totalEvents ? Math.max(8, Math.round((pt.totalEvents / maxTimelineVal) * 100)) : 0;
                               return `
-                                <div class="flex flex-col items-center justify-end h-full gap-1">
-                                  <span class="text-[9px] font-bold text-slate-600">${pt.totalEvents}</span>
-                                  <div class="w-full rounded-t-lg bg-gradient-to-t from-indigo-600 to-violet-500 transition-all" style="height:${hPct}%" title="${escapeHtml(pt.label)} : ${pt.totalEvents} actions (${pt.sessions} sessions)"></div>
-                                  <span class="text-[9px] font-semibold text-slate-500 truncate max-w-full">${escapeHtml(pt.label)}</span>
+                                <div class="grid h-full min-w-0 grid-rows-[12px_minmax(0,1fr)_12px] gap-1 text-center" title="${escapeHtml(pt.label)} : ${pt.totalEvents} actions (${pt.sessions} sessions)">
+                                  <span class="h-3 min-w-0 truncate text-[9px] font-bold leading-3 text-slate-600">${pt.totalEvents}</span>
+                                  <div class="flex min-h-0 w-full items-end">
+                                    <div class="w-full shrink-0 rounded-t-lg bg-gradient-to-t from-indigo-600 to-violet-500 transition-all" style="height:${hPct}%"></div>
+                                  </div>
+                                  <span class="h-3 min-w-0 truncate text-[9px] font-semibold leading-3 text-slate-500">${escapeHtml(pt.label)}</span>
                                 </div>
                               `;
                             }).join("")}
