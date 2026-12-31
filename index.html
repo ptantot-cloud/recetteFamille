@@ -3293,11 +3293,11 @@
       return out;
     }
 
-    function getPastMealHistory(householdsList, period, selectedDay, householdFilter, selectedWeek) {
+    function getMealHistory(householdsList, period, selectedDay, householdFilter, selectedWeek) {
       const todayIso = toIsoDate(new Date());
       const now = new Date();
       let startDate = null;
-      let endDate = todayIso;
+      let endDate = null;
       if (period === "day") {
         startDate = selectedDay;
         endDate = selectedDay;
@@ -3306,6 +3306,7 @@
         endDate = toIsoDate(addDaysToIso(selectedWeek, 6));
       } else if (period === "today") {
         startDate = todayIso;
+        endDate = todayIso;
       } else if (period === "7d") {
         const cutoff = new Date(now);
         cutoff.setDate(cutoff.getDate() - 6);
@@ -3328,7 +3329,7 @@
           const match = slotId.match(/^([0-6])-(lunch|dinner)$/);
           if (!match || (!entry?.recipeId && !entry?.freeMeal)) return [];
           const date = toIsoDate(addDaysToIso(weekIso, Number(match[1])));
-          if (date >= todayIso || (startDate && date < startDate) || date > endDate) return [];
+          if ((startDate && date < startDate) || (endDate && date > endDate)) return [];
           const recipe = entry.recipeId ? state.recipes.find((item) => item.id === entry.recipeId) : null;
           const nutrition = recipe?.nutrition && (!recipe.nutrition.basis || recipe.nutrition.basis === "perServing")
             ? recipe.nutrition
@@ -5587,7 +5588,7 @@
           rawUsageStats: state.usageStats
         }];
         const effectiveHouseholdFilter = isAdmin ? statsHouseholdFilter : state.householdCode;
-        const mealHistoryRows = getPastMealHistory(statsHouseholds, statsPeriod, statsSelectedDay, effectiveHouseholdFilter, statsSelectedWeek);
+        const mealHistoryRows = getMealHistory(statsHouseholds, statsPeriod, statsSelectedDay, effectiveHouseholdFilter, statsSelectedWeek);
         const mealHistorySeries = aggregateMealHistoryAverages(mealHistoryRows, statsPeriod);
         const mealHistoryGroupingLabel = statsPeriod === "day" || statsPeriod === "today" || statsPeriod === "7d" || statsPeriod === "week"
           ? "jour"
@@ -5922,7 +5923,7 @@
                       <div class="mt-2 flex min-w-0 items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 no-scrollbar">
                           <button type="button" data-action="stats-set-view" data-view="overview" aria-pressed="${statsViewMode === "overview"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "overview" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Synthèse</button>
                           <button type="button" data-action="stats-set-view" data-view="details" aria-pressed="${statsViewMode === "details"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "details" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Détails</button>
-                          <button type="button" data-action="stats-set-view" data-view="meals" aria-pressed="${statsViewMode === "meals"}" class="h-7 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "meals" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Repas réalisés</button>
+                          <button type="button" data-action="stats-set-view" data-view="meals" aria-pressed="${statsViewMode === "meals"}" class="h-7 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "meals" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Repas réalisés et à venir</button>
                           ${isAdmin ? `<button type="button" data-action="stats-set-view" data-view="compare" aria-pressed="${statsViewMode === "compare"}" class="h-7 rounded-lg px-2.5 text-[11px] font-bold transition ${statsViewMode === "compare" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}">Comparatifs</button>` : ""}
                       </div>
                     </div>
@@ -5930,7 +5931,7 @@
                     ${statsPeriod === "week" ? `
                       <section class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2.5">
                         <label for="stats-week-filter" class="text-xs font-bold text-slate-700">Semaine à consulter</label>
-                        <input id="stats-week-filter" type="week" value="${statsSelectedWeekInput}" max="${currentIsoWeekInput}" aria-label="Sélectionner une semaine" class="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-800 focus:border-indigo-400 focus:outline-none" />
+                        <input id="stats-week-filter" type="week" value="${statsSelectedWeekInput}" aria-label="Sélectionner une semaine" class="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs font-bold text-slate-800 focus:border-indigo-400 focus:outline-none" />
                         <span class="w-full text-[11px] text-slate-500 sm:w-auto">${escapeHtml(statsSelectedWeekLabel)}</span>
                       </section>
                     ` : ""}
@@ -6087,8 +6088,8 @@
                     ` : statsViewMode === "meals" ? `
                       <section class="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5">
                         <div>
-                          <h4 class="text-sm font-extrabold text-slate-900">Historique des repas réalisés</h4>
-                          <p class="mt-1 text-[11px] text-slate-500">Repas conservés au planning dont la date est passée. Les calories affichées en synthèse sont la moyenne par portion; le détail indique aussi le total estimé pour les portions prévues. Les repas libres ou sans données nutritionnelles sont comptés, mais n’ont pas de score ni de calories calculables.</p>
+                          <h4 class="text-sm font-extrabold text-slate-900">Historique des repas réalisés et à venir</h4>
+                          <p class="mt-1 text-[11px] text-slate-500">Repas conservés au planning, passés comme à venir. Les calories affichées en synthèse sont la moyenne par portion; le détail indique aussi le total estimé pour les portions prévues. Les repas libres ou sans données nutritionnelles sont comptés, mais n’ont pas de score ni de calories calculables.</p>
                         </div>
                         <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                           <div class="rounded-xl border border-indigo-100 bg-indigo-50 p-3"><div class="text-[10px] font-bold text-indigo-700">Repas</div><div class="mt-1 text-xl font-extrabold text-indigo-950">${mealHistorySummary.meals}</div></div>
@@ -6161,7 +6162,7 @@
                             </table>
                           </div>
                           ${mealHistoryRows.length > 100 ? `<p class="text-center text-[11px] text-slate-500">Les 100 repas les plus récents sont affichés sur ${mealHistoryRows.length} repas de la période.</p>` : ""}
-                        ` : `<div class="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500">Aucun repas planifié passé pour cette période et ce foyer.</div>`}
+                        ` : `<div class="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500">Aucun repas planifié pour cette période et ce foyer.</div>`}
                       </section>
                     ` : statsViewMode === "compare" && isAdmin ? `
                       <section class="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5">
