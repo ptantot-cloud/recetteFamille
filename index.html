@@ -7117,6 +7117,13 @@
     function render() {
       const appEl = document.getElementById("app");
       if (!appEl) return;
+      const preserveStoreScroll = Boolean(state.storeOverlay);
+      const storeScrollTop = preserveStoreScroll ? document.getElementById("store-mode-scroll")?.scrollTop : null;
+      const storeFocusItemId = preserveStoreScroll
+        ? document.activeElement?.closest?.('[data-action="toggle-shop-item"]')?.dataset.id || ""
+        : "";
+      const pageScrollX = preserveStoreScroll ? window.scrollX : 0;
+      const pageScrollY = preserveStoreScroll ? window.scrollY : 0;
 
       if (state.householdNotFound) {
         appEl.innerHTML = renderHouseholdNotFoundScreen() + renderToast();
@@ -7148,6 +7155,19 @@
       `;
 
       setupRecipesInfiniteScroll();
+      if (preserveStoreScroll) {
+        requestAnimationFrame(() => {
+          if (!state.storeOverlay) return;
+          const storeScroll = document.getElementById("store-mode-scroll");
+          if (storeScroll && Number.isFinite(storeScrollTop)) storeScroll.scrollTop = storeScrollTop;
+          if (storeFocusItemId) {
+            const focusedItem = Array.from(storeScroll?.querySelectorAll('[data-action="toggle-shop-item"]') || [])
+              .find((button) => button.dataset.id === storeFocusItemId);
+            focusedItem?.focus({ preventScroll: true });
+          }
+          window.scrollTo(pageScrollX, pageScrollY);
+        });
+      }
     }
 
     let recipesScrollObserver = null;
