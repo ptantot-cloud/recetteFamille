@@ -5145,7 +5145,12 @@
         ...(recipe?.steps || []).map((step) => typeof step === "string" ? step : step?.text || "")
       ].join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ");
       const words = new Set(searchableText.split(/\s+/).filter(Boolean));
-      return terms.every((term) => words.has(term));
+      const matchesWord = (term) => words.has(term)
+        || (term.endsWith("s") && words.has(term.slice(0, -1)))
+        || (term.endsWith("x") && words.has(term.slice(0, -1)))
+        || words.has(`${term}s`)
+        || words.has(`${term}x`);
+      return terms.every(matchesWord);
     }
 
     function matchesPickMealFilters(recipe) {
