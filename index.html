@@ -4010,6 +4010,42 @@
       return items;
     }
 
+    function getShoppingItemAisle(item) {
+      const computedAisle = guessAisle(item.name);
+      return AISLE_ORDER.includes(computedAisle)
+        ? computedAisle
+        : AISLE_ORDER.includes(item.aisle) ? item.aisle : "Fruits & Légumes";
+    }
+
+    function groupStoreShoppingItems(list) {
+      const grouped = Object.fromEntries(AISLE_ORDER.map((aisle) => [aisle, []]));
+      list.forEach((item) => grouped[getShoppingItemAisle(item)].push(item));
+      AISLE_ORDER.forEach((aisle) => {
+        grouped[aisle] = sortAisleItems(aisle, grouped[aisle]).sort((first, second) => Number(first.checked) - Number(second.checked));
+      });
+      return grouped;
+    }
+
+    function getNextUncheckedShoppingItem(list, checkedItemId) {
+      const currentItem = list.find((item) => item.id === checkedItemId);
+      if (!currentItem) return null;
+      const currentAisle = getShoppingItemAisle(currentItem);
+      const groupedItems = groupStoreShoppingItems(list);
+      const orderedItems = AISLE_ORDER.flatMap((aisle) => groupedItems[aisle]);
+      const aisleItems = orderedItems.filter((item) => getShoppingItemAisle(item) === currentAisle);
+      const currentIndex = aisleItems.findIndex((item) => item.id === checkedItemId);
+      const nextInAisle = aisleItems.slice(currentIndex + 1).find((item) => !item.checked)
+        || aisleItems.slice(0, currentIndex).reverse().find((item) => !item.checked);
+      if (nextInAisle) return nextInAisle;
+
+      const aisleStartIndex = orderedItems.findIndex((item) => getShoppingItemAisle(item) === currentAisle);
+      let aisleEndIndex = orderedItems.length - 1;
+      while (aisleEndIndex > aisleStartIndex && getShoppingItemAisle(orderedItems[aisleEndIndex]) !== currentAisle) aisleEndIndex -= 1;
+      return orderedItems.slice(aisleEndIndex + 1).find((item) => !item.checked)
+        || orderedItems.slice(0, aisleStartIndex).reverse().find((item) => !item.checked)
+        || null;
+    }
+
     function canonicalizeIngredientForShopping(rawName, rawQuantity, rawUnit, rawAisle) {
       const nameClean = String(rawName || "").trim();
       const norm = nameClean.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
@@ -6604,6 +6640,12 @@
             const focusedItem = Array.from(nextStoreScroll.querySelectorAll('[data-action="toggle-shop-item"]'))
               .find((button) => button.dataset.id === focusedItemId);
             focusedItem?.focus({ preventScroll: true });
+            if (focusedItem) {
+              const itemBounds = focusedItem.getBoundingClientRect();
+              const scrollBounds = nextStoreScroll.getBoundingClientRect();
+              if (itemBounds.top < scrollBounds.top) nextStoreScroll.scrollTop += itemBounds.top - scrollBounds.top;
+              else if (itemBounds.bottom > scrollBounds.bottom) nextStoreScroll.scrollTop += itemBounds.bottom - scrollBounds.bottom;
+            }
           }
         }
         window.scrollTo(pageScrollX, pageScrollY);
@@ -6651,16 +6693,7 @@
       const total = shoppingList.length;
       const remaining = shoppingList.filter((i) => !i.checked).length;
       const collapsedAisles = state.storeOverlay.collapsedAisles || (state.storeOverlay.collapsedAisles = {});
-      const grouped = {};
-      AISLE_ORDER.forEach((a) => { grouped[a] = []; });
-      shoppingList.forEach((item) => {
-        const computedAisle = guessAisle(item.name);
-        const a = grouped[computedAisle] ? computedAisle : (grouped[item.aisle] ? item.aisle : "Fruits & Légumes");
-        grouped[a].push(item);
-      });
-      AISLE_ORDER.forEach((a) => {
-        grouped[a] = sortAisleItems(a, grouped[a]).sort((first, second) => Number(first.checked) - Number(second.checked));
-      });
+      const grouped = groupStoreShoppingItems(shoppingList);
       const renderedAisles = AISLE_ORDER.filter((aisle) => grouped[aisle].length > 0).map((aisle) => {
         const aisleComplete = grouped[aisle].every((item) => item.checked);
         const isCollapsed = Object.prototype.hasOwnProperty.call(collapsedAisles, aisle)
@@ -7603,25 +7636,24 @@
           : state.shoppingList;
         const item = activeShoppingList.find((entry) => entry.id === target.dataset.id);
         if (item) {
-          const itemAisle = AISLE_ORDER.includes(guessAisle(item.name))
-            ? guessAisle(item.name)
-            : AISLE_ORDER.includes(item.aisle) ? item.aisle : "Fruits & Légumes";
-          const aisleItems = activeShoppingList.filter((entry) => {
-            const computedAisle = guessAisle(entry.name);
-            const entryAisle = AISLE_ORDER.includes(computedAisle)
-              ? computedAisle
-              : AISLE_ORDER.includes(entry.aisle) ? entry.aisle : "Fruits & Légumes";
-            return entryAisle === itemAisle;
-          });
+          const itemAisle = getShoppingItemAisle(item);
+          const aisleItems = activeShoppingList.filter((entry) => getShoppingItemAisle(entry) === itemAisle);
           const wasAisleComplete = aisleItems.length > 0 && aisleItems.every((entry) => entry.checked);
+          let focusItemId = item.id;
+          if (state.storeOverlay && !item.checked) {
+            const nextItem = getNextUncheckedShoppingItem(activeShoppingList, item.id);
+            if (nextItem) focusItemId = nextItem.id;
+          }
           item.checked = !item.checked;
           const isAisleComplete = aisleItems.every((entry) => entry.checked);
           if (state.storeOverlay) {
             state.storeOverlay.collapsedAisles ||= {};
             if (isAisleComplete || wasAisleComplete) state.storeOverlay.collapsedAisles[itemAisle] = false;
+            const focusItem = activeShoppingList.find((entry) => entry.id === focusItemId);
+            if (focusItem) state.storeOverlay.collapsedAisles[getShoppingItemAisle(focusItem)] = false;
           }
           const persistPromise = persistState(true);
-          if (state.storeOverlay) renderPreservingStoreScroll(item.id);
+          if (state.storeOverlay) renderPreservingStoreScroll(focusItemId);
           else if (state.activeTab === "shopping") renderPreservingShoppingPageScroll();
           else render();
           await persistPromise;
