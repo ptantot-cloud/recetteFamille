@@ -6591,35 +6591,26 @@
       requestAnimationFrame(() => window.scrollTo(pageScrollX, pageScrollY));
     }
 
-    function renderPreservingStoreScroll(anchorItemId = "") {
+    function renderPreservingStoreScroll(focusedItemId = "") {
       const storeScroll = document.getElementById("store-mode-scroll");
       const scrollTop = storeScroll?.scrollTop || 0;
       const pageScrollX = window.scrollX;
       const pageScrollY = window.scrollY;
-      const anchorItem = Array.from(storeScroll?.querySelectorAll('[data-action="toggle-shop-item"]') || [])
-        .find((button) => button.dataset.id === anchorItemId);
-      const anchorOffset = anchorItem && storeScroll
-        ? anchorItem.getBoundingClientRect().top - storeScroll.getBoundingClientRect().top
-        : null;
       const restoreScroll = () => {
         const nextStoreScroll = document.getElementById("store-mode-scroll");
         if (nextStoreScroll) {
-          const nextAnchor = anchorItemId
-            ? Array.from(nextStoreScroll.querySelectorAll('[data-action="toggle-shop-item"]'))
-              .find((button) => button.dataset.id === anchorItemId)
-            : null;
-          if (nextAnchor && Number.isFinite(anchorOffset)) {
-            const nextOffset = nextAnchor.getBoundingClientRect().top - nextStoreScroll.getBoundingClientRect().top;
-            nextStoreScroll.scrollTop += nextOffset - anchorOffset;
-          } else {
-            nextStoreScroll.scrollTop = scrollTop;
+          nextStoreScroll.scrollTop = scrollTop;
+          if (focusedItemId) {
+            const focusedItem = Array.from(nextStoreScroll.querySelectorAll('[data-action="toggle-shop-item"]'))
+              .find((button) => button.dataset.id === focusedItemId);
+            focusedItem?.focus({ preventScroll: true });
           }
         }
         window.scrollTo(pageScrollX, pageScrollY);
       };
       render();
       restoreScroll();
-      requestAnimationFrame(restoreScroll);
+      requestAnimationFrame(() => requestAnimationFrame(restoreScroll));
     }
 
     function renderPreservingInteractionScroll({ categoryRailId = "", categoryAction = "", selectedCategory = "" } = {}) {
