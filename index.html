@@ -5274,7 +5274,7 @@
         if (!sourceMatch || !sourceEntry?.recipeId) return "";
         const sourceRecipe = state.recipes.find((recipe) => recipe.id === sourceEntry.recipeId);
         const sourceSlot = MEAL_SLOTS.find((slot) => slot.key === sourceMatch[2]) || MEAL_SLOTS[0];
-        const destinationWeeks = [-7, 0, 7].map((offset) => toIsoDate(addDaysToIso(weekIso, offset)));
+        const destinationWeeks = getMoveDestinationWeeks(weekIso);
         const destinationGroups = destinationWeeks.map((destinationWeekIso) => `
           <section class="space-y-2">
             <h4 class="sticky top-0 z-10 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-extrabold text-indigo-800">${escapeHtml(formatWeekLabel(destinationWeekIso))}</h4>
@@ -5322,7 +5322,7 @@
               </div>
               <div class="p-5 space-y-4">
                 <p class="text-xs font-bold text-slate-700">Choisir la semaine, le jour et le repas</p>
-                <div class="max-h-[50vh] space-y-3 overflow-y-auto pr-1">${destinationGroups}</div>
+                <div class="max-h-[50vh] space-y-3 overflow-y-auto pr-1">${destinationGroups || `<p class="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Les trois semaines proposées sont terminées. Choisissez une semaine plus récente pour déplacer cette recette.</p>`}</div>
                 <p class="text-xs text-slate-500">Si le créneau est occupé, les deux repas seront échangés.</p>
                 <div class="flex justify-end gap-2">
                   <button type="button" data-action="close-modal" class="h-10 rounded-xl px-4 bg-slate-100 text-slate-700 text-sm font-bold hover:bg-slate-200">Annuler</button>
@@ -7229,6 +7229,12 @@
       render();
     }
 
+    function getMoveDestinationWeeks(weekIso, todayIso = toIsoDate(new Date())) {
+      return [-7, 0, 7]
+        .map((offset) => toIsoDate(addDaysToIso(weekIso, offset)))
+        .filter((destinationWeekIso) => toIsoDate(addDaysToIso(destinationWeekIso, 6)) >= todayIso);
+    }
+
     async function movePlannedMeal(weekIso, sourceSlotId, targetWeekIso, targetSlotId) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(weekIso)
         || weekIso !== state.selectedWeekMonday
@@ -7236,7 +7242,7 @@
         || !/^[0-6]-(lunch|dinner)$/.test(sourceSlotId)
         || !/^[0-6]-(lunch|dinner)$/.test(targetSlotId)
         || (targetWeekIso === weekIso && sourceSlotId === targetSlotId)) return false;
-      const allowedWeeks = [-7, 0, 7].map((offset) => toIsoDate(addDaysToIso(weekIso, offset)));
+      const allowedWeeks = getMoveDestinationWeeks(weekIso);
       if (!allowedWeeks.includes(targetWeekIso)) return false;
 
       const sourcePlan = state.weeklyPlans[weekIso];
@@ -7696,7 +7702,7 @@
         const value = target.dataset.value || "";
         const [targetWeekIso, targetSlotId] = value.split(":");
         const sourceWeek = state.modal.weekIso;
-        const allowedWeeks = [-7, 0, 7].map((offset) => toIsoDate(addDaysToIso(sourceWeek, offset)));
+        const allowedWeeks = getMoveDestinationWeeks(sourceWeek);
         if (!allowedWeeks.includes(targetWeekIso) || !/^[0-6]-(lunch|dinner)$/.test(targetSlotId || "")) return;
         state.modal.target = value;
         document.querySelectorAll('[data-action="select-move-target"]').forEach((button) => {
