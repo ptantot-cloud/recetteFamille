@@ -5274,14 +5274,19 @@
         if (!sourceMatch || !sourceEntry?.recipeId) return "";
         const sourceRecipe = state.recipes.find((recipe) => recipe.id === sourceEntry.recipeId);
         const sourceSlot = MEAL_SLOTS.find((slot) => slot.key === sourceMatch[2]) || MEAL_SLOTS[0];
-        const destinations = DAYS.flatMap((dayName, dayIndex) => MEAL_SLOTS.map((slot) => {
+        const nextWeekIso = toIsoDate(addDaysToIso(weekIso, 7));
+        const destinationsForWeek = (destinationWeekIso) => DAYS.flatMap((dayName, dayIndex) => MEAL_SLOTS.map((slot) => {
           const slotId = `${dayIndex}-${slot.key}`;
-          if (slotId === sourceSlotId) return "";
-          const entry = state.weeklyPlans[weekIso]?.[slotId];
+          if (destinationWeekIso === weekIso && slotId === sourceSlotId) return "";
+          const entry = state.weeklyPlans[destinationWeekIso]?.[slotId];
           const recipe = entry?.recipeId ? state.recipes.find((item) => item.id === entry.recipeId) : null;
           const occupant = recipe?.title || entry?.freeMeal?.label;
-          return `<option value="${slotId}">${dayName} · ${slot.label}${occupant ? ` · échanger avec ${escapeHtml(occupant)}` : ""}</option>`;
+          return `<option value="${destinationWeekIso}:${slotId}">${dayName} · ${slot.label}${occupant ? ` · échanger avec ${escapeHtml(occupant)}` : ""}</option>`;
         })).filter(Boolean).join("");
+        const destinations = `
+          <optgroup label="${escapeHtml(formatWeekLabel(weekIso))}">${destinationsForWeek(weekIso)}</optgroup>
+          <optgroup label="${escapeHtml(formatWeekLabel(nextWeekIso))}">${destinationsForWeek(nextWeekIso)}</optgroup>
+        `;
 
         return `
           <div data-action="close-modal-bg" class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
@@ -5294,7 +5299,7 @@
                 <button type="button" data-action="close-modal" title="Fermer" aria-label="Fermer" class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 transition hover:bg-slate-200">${renderIcon("close")}</button>
               </div>
               <div class="p-5 space-y-4">
-                <label for="move-meal-target" class="block text-xs font-bold text-slate-700">Choisir le nouveau jour et repas</label>
+                <label for="move-meal-target" class="block text-xs font-bold text-slate-700">Choisir la semaine, le jour et le repas</label>
                 <select id="move-meal-target" class="w-full h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-300">${destinations}</select>
                 <p class="text-xs text-slate-500">Si le créneau est occupé, les deux repas seront échangés.</p>
                 <div class="flex justify-end gap-2">
@@ -6557,17 +6562,42 @@
       window.scrollTo(pageScrollX, pageScrollY);
     }
 
-    function renderPreservingStoreScroll() {
+    function renderPreservingShoppingPageScroll() {
+      const pageScrollX = window.scrollX;
+      const pageScrollY = window.scrollY;
+      render();
+      requestAnimationFrame(() => window.scrollTo(pageScrollX, pageScrollY));
+    }
+
+    function renderPreservingStoreScroll(anchorItemId = "") {
       const storeScroll = document.getElementById("store-mode-scroll");
       const scrollTop = storeScroll?.scrollTop || 0;
       const pageScrollX = window.scrollX;
       const pageScrollY = window.scrollY;
-      render();
-      requestAnimationFrame(() => {
+      const anchorItem = Array.from(storeScroll?.querySelectorAll('[data-action="toggle-shop-item"]') || [])
+        .find((button) => button.dataset.id === anchorItemId);
+      const anchorOffset = anchorItem && storeScroll
+        ? anchorItem.getBoundingClientRect().top - storeScroll.getBoundingClientRect().top
+        : null;
+      const restoreScroll = () => {
         const nextStoreScroll = document.getElementById("store-mode-scroll");
-        if (nextStoreScroll) nextStoreScroll.scrollTop = scrollTop;
+        if (nextStoreScroll) {
+          const nextAnchor = anchorItemId
+            ? Array.from(nextStoreScroll.querySelectorAll('[data-action="toggle-shop-item"]'))
+              .find((button) => button.dataset.id === anchorItemId)
+            : null;
+          if (nextAnchor && Number.isFinite(anchorOffset)) {
+            const nextOffset = nextAnchor.getBoundingClientRect().top - nextStoreScroll.getBoundingClientRect().top;
+            nextStoreScroll.scrollTop += nextOffset - anchorOffset;
+          } else {
+            nextStoreScroll.scrollTop = scrollTop;
+          }
+        }
         window.scrollTo(pageScrollX, pageScrollY);
-      });
+      };
+      render();
+      restoreScroll();
+      requestAnimationFrame(restoreScroll);
     }
 
     function renderPreservingInteractionScroll({ categoryRailId = "", categoryAction = "", selectedCategory = "" } = {}) {
@@ -7178,33 +7208,44 @@
     }
 
     function openMoveMealModal(weekIso, sourceSlotId) {
-      if (weekIso !== state.selectedWeekMonday || !/^[0-6]-(lunch|dinner)$/.test(sourceSlotId)) return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(weekIso)
+        || weekIso !== state.selectedWeekMonday
+        || !/^[0-6]-(lunch|dinner)$/.test(sourceSlotId)) return;
       if (!state.weeklyPlans[weekIso]?.[sourceSlotId]?.recipeId) return;
       state.modal = { type: "moveMeal", weekIso, sourceSlotId };
       render();
     }
 
-    async function movePlannedMeal(weekIso, sourceSlotId, targetSlotId) {
-      if (weekIso !== state.selectedWeekMonday
-        || !/^\d{4}-\d{2}-\d{2}$/.test(weekIso)
+    async function movePlannedMeal(weekIso, sourceSlotId, targetWeekIso, targetSlotId) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(weekIso)
+        || weekIso !== state.selectedWeekMonday
+        || !/^\d{4}-\d{2}-\d{2}$/.test(targetWeekIso)
         || !/^[0-6]-(lunch|dinner)$/.test(sourceSlotId)
         || !/^[0-6]-(lunch|dinner)$/.test(targetSlotId)
-        || sourceSlotId === targetSlotId) return false;
+        || (targetWeekIso === weekIso && sourceSlotId === targetSlotId)) return false;
+      const nextWeekIso = toIsoDate(addDaysToIso(weekIso, 7));
+      if (targetWeekIso !== weekIso && targetWeekIso !== nextWeekIso) return false;
 
-      const plan = state.weeklyPlans[weekIso];
-      const sourceEntry = plan?.[sourceSlotId];
+      const sourcePlan = state.weeklyPlans[weekIso];
+      const sourceEntry = sourcePlan?.[sourceSlotId];
       if (!sourceEntry?.recipeId) return false;
-      const targetEntry = plan[targetSlotId];
-      plan[sourceSlotId] = targetEntry;
-      if (!targetEntry) delete plan[sourceSlotId];
-      plan[targetSlotId] = sourceEntry;
-      if (!Object.keys(plan).length) delete state.weeklyPlans[weekIso];
+      const targetPlan = state.weeklyPlans[targetWeekIso] || {};
+      const targetEntry = targetPlan[targetSlotId];
+      if (targetWeekIso === weekIso) {
+        sourcePlan[sourceSlotId] = targetEntry;
+        if (!targetEntry) delete sourcePlan[sourceSlotId];
+      } else {
+        delete sourcePlan[sourceSlotId];
+      }
+      targetPlan[targetSlotId] = sourceEntry;
+      if (!Object.keys(sourcePlan).length) delete state.weeklyPlans[weekIso];
+      if (Object.keys(targetPlan).length) state.weeklyPlans[targetWeekIso] = targetPlan;
 
       const changes = [
-        { weekIso, slotId: sourceSlotId, entry: targetEntry || null },
-        { weekIso, slotId: targetSlotId, entry: sourceEntry }
+        { weekIso, slotId: sourceSlotId, entry: targetWeekIso === weekIso ? targetEntry || null : null },
+        { weekIso: targetWeekIso, slotId: targetSlotId, entry: sourceEntry }
       ];
-      showToast(targetEntry ? "Les deux repas ont été échangés." : "Recette déplacée.");
+      showToast(targetEntry ? "Les deux repas ont été échangés." : `Recette déplacée vers ${formatWeekLabel(targetWeekIso)}.`);
       await persistState(true, { weeklyPlanChanges: changes });
       render();
       return true;
@@ -7311,7 +7352,7 @@
       const match = /^(\d{4}-\d{2}-\d{2}):([0-6]-(?:lunch|dinner))$/.exec(e.dataTransfer.getData("text/plain"));
       if (!match || match[1] !== targetSlot.dataset.planWeek) return;
       e.preventDefault();
-      await movePlannedMeal(match[1], match[2], targetSlot.dataset.planSlot);
+      await movePlannedMeal(match[1], match[2], targetSlot.dataset.planWeek, targetSlot.dataset.planSlot);
     });
 
     document.addEventListener("dragend", () => {
@@ -7562,11 +7603,11 @@
           const isAisleComplete = aisleItems.every((entry) => entry.checked);
           if (state.storeOverlay) {
             state.storeOverlay.collapsedAisles ||= {};
-            if (isAisleComplete) state.storeOverlay.collapsedAisles[itemAisle] = true;
-            else if (wasAisleComplete) state.storeOverlay.collapsedAisles[itemAisle] = false;
+            if (isAisleComplete || wasAisleComplete) state.storeOverlay.collapsedAisles[itemAisle] = false;
           }
           const persistPromise = persistState(true);
-          if (state.storeOverlay) renderPreservingStoreScroll();
+          if (state.storeOverlay) renderPreservingStoreScroll(item.id);
+          else if (state.activeTab === "shopping") renderPreservingShoppingPageScroll();
           else render();
           await persistPromise;
         }
@@ -7644,9 +7685,9 @@
 
       if (action === "confirm-move-planned-meal" && state.modal?.type === "moveMeal") {
         const { weekIso, sourceSlotId } = state.modal;
-        const targetSlotId = document.getElementById("move-meal-target")?.value || "";
+        const [targetWeekIso, targetSlotId] = (document.getElementById("move-meal-target")?.value || "").split(":");
         state.modal = null;
-        const moved = await movePlannedMeal(weekIso, sourceSlotId, targetSlotId);
+        const moved = await movePlannedMeal(weekIso, sourceSlotId, targetWeekIso, targetSlotId);
         if (!moved) {
           showToast("Déplacement impossible : le repas source a changé.", "amber");
           render();
